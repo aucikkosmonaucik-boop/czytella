@@ -4,7 +4,6 @@ import 'package:intl/intl.dart';
 import '../models/chat_message.dart';
 import '../models/user_book.dart';
 import '../providers/czytella_provider.dart';
-import '../widgets/safe_exchange_badge.dart';
 import 'auth_dialog.dart';
 
 class ChatDetailScreen extends StatefulWidget {
@@ -124,11 +123,92 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
             icon: const Icon(Icons.shield_outlined, color: Colors.teal),
             tooltip: 'Zasady bezpieczeństwa',
             onPressed: () {
-              showModalBottomSheet(
+              final isDark = theme.brightness == Brightness.dark;
+              showDialog(
                 context: context,
-                builder: (ctx) => const Padding(
-                  padding: EdgeInsets.all(20),
-                  child: SafeExchangeBadge(),
+                builder: (ctx) => Dialog(
+                  insetPadding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 24,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  backgroundColor:
+                      isDark ? const Color(0xFF162518) : const Color(0xFFE8F5E9),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 480),
+                    child: Container(
+                      padding: const EdgeInsets.all(22),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: isDark
+                              ? const Color(0xFF28502C)
+                              : const Color(0xFFA5D6A7),
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: isDark
+                                      ? const Color(0xFF2E7D32)
+                                      : Colors.green.shade700,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  Icons.lock_outline,
+                                  size: 20,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  'Bezpieczna wymiana w Czytelli',
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                    color: isDark
+                                        ? const Color(0xFF86E875)
+                                        : Colors.green.shade900,
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                icon: Icon(
+                                  Icons.close,
+                                  size: 20,
+                                  color: isDark
+                                      ? const Color(0xFF86E875)
+                                      : Colors.green.shade800,
+                                ),
+                                onPressed: () => Navigator.pop(ctx),
+                                tooltip: 'Zamknij',
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            'Wszystkie szczegóły dogadaj bezpośrednio tutaj na wewnętrznym czacie. Nie ma potrzeby podawania numeru telefonu ani prywatnego profilu na Facebooku.',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontSize: 15,
+                              color: isDark
+                                  ? const Color(0xFFD0ECD0)
+                                  : Colors.green.shade900,
+                              height: 1.45,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
               );
             },
