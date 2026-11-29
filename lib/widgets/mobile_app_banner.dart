@@ -19,11 +19,7 @@ class _MobileAppBannerState extends State<MobileAppBanner> {
     final screenWidth = MediaQuery.of(context).size.width;
     final isDesktop = screenWidth >= 800;
 
-    return Container(
-      margin: EdgeInsets.symmetric(
-        horizontal: isDesktop ? 0 : 12,
-        vertical: 10,
-      ),
+    final androidCard = Container(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
@@ -88,6 +84,207 @@ class _MobileAppBannerState extends State<MobileAppBanner> {
         ],
       ),
     );
+
+    final supportCard = _buildSupportCard(isDesktop: isDesktop);
+
+    return Container(
+      margin: EdgeInsets.symmetric(
+        horizontal: isDesktop ? 0 : 12,
+        vertical: 10,
+      ),
+      child: isDesktop
+          ? IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(flex: 7, child: androidCard),
+                  const SizedBox(width: 14),
+                  Expanded(flex: 3, child: supportCard),
+                ],
+              ),
+            )
+          : Column(
+              children: [
+                androidCard,
+                const SizedBox(height: 10),
+                supportCard,
+              ],
+            ),
+    );
+  }
+
+  Widget _buildSupportCard({required bool isDesktop}) {
+    return Container(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [
+            Color(0xFF2D2218),
+            Color(0xFF43301D),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: const Color(0xFFFFB300).withOpacity(0.35),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.18),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            right: -18,
+            bottom: -18,
+            child: Icon(
+              Icons.coffee_rounded,
+              size: 110,
+              color: const Color(0xFFFFB300).withOpacity(0.08),
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.all(isDesktop ? 20 : 14),
+            child: isDesktop
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFFB300).withOpacity(0.18),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: const Icon(
+                                  Icons.coffee_rounded,
+                                  color: Color(0xFFFFCA28),
+                                  size: 22,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              const Expanded(
+                                child: Text(
+                                  'Wesprzyj Czytellę',
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w900,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            'Podoba Ci się portal? Postaw symboliczną kawę na utrzymanie serwera i domeny czytella.pl.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Colors.white.withOpacity(0.85),
+                              height: 1.4,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFFFFB300),
+                            foregroundColor: const Color(0xFF1E140A),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          icon: const Icon(Icons.coffee_rounded, size: 18),
+                          label: const Text(
+                            'Wesprzyj',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          onPressed: () => UrlLauncherService.openBuyCoffee(),
+                        ),
+                      ),
+                    ],
+                  )
+                : Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFB300).withOpacity(0.18),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(
+                          Icons.coffee_rounded,
+                          color: Color(0xFFFFCA28),
+                          size: 22,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Wesprzyj czytella.pl',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white,
+                              ),
+                            ),
+                            Text(
+                              'Postaw kawę na serwer i domenę',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: Colors.white.withOpacity(0.8),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFFFFB300),
+                          foregroundColor: const Color(0xFF1E140A),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 10),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        icon: const Icon(Icons.coffee_rounded, size: 16),
+                        label: const Text(
+                          'Wesprzyj',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        onPressed: () => UrlLauncherService.openBuyCoffee(),
+                      ),
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildDesktopLayout(BuildContext context) {
@@ -119,7 +316,10 @@ class _MobileAppBannerState extends State<MobileAppBanner> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -137,7 +337,6 @@ class _MobileAppBannerState extends State<MobileAppBanner> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
                   Text(
                     'Pobierz plik APK na Androida',
                     style: TextStyle(

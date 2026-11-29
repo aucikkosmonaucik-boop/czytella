@@ -19,8 +19,9 @@ void main() {
     expect(find.text('Czytella'), findsWidgets);
     expect(find.text('Dodaj ogłoszenie'), findsOneWidget);
 
-    // Desktop "Wesprzyj" and "Pobierz APK" buttons are present in the navbar
-    expect(find.text('Wesprzyj'), findsOneWidget);
+    // Desktop "Wesprzyj" (navbar + banner card) and "Pobierz APK" buttons are present
+    expect(find.text('Wesprzyj'), findsNWidgets(2));
+    expect(find.text('Wesprzyj Czytellę'), findsOneWidget);
     expect(find.text('Pobierz APK'), findsWidgets);
 
     // MobileAppBanner is visible on desktop
