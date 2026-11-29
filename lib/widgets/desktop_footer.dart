@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/url_launcher_service.dart';
 import 'apk_download_dialog.dart';
+import 'support_section.dart';
 
 class DesktopFooter extends StatelessWidget {
   final Function(int)? onNavigate;
@@ -131,6 +132,8 @@ class DesktopFooter extends StatelessWidget {
                   _buildTag('🔒 Bezpieczny czat'),
                 ],
               ),
+              const SizedBox(height: 18),
+              const SupportSection(isDark: true),
             ],
           ),
         ),
@@ -336,6 +339,8 @@ class DesktopFooter extends StatelessWidget {
             ],
           ),
         ),
+        const SizedBox(height: 12),
+        const SupportSection(isDark: true),
       ],
     );
   }

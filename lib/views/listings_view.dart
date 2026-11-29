@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/listing.dart';
 import '../providers/czytella_provider.dart';
+import '../services/url_launcher_service.dart';
 import '../widgets/book_card.dart';
 import '../widgets/desktop_footer.dart';
 import '../widgets/location_filter_sheet.dart';
@@ -264,96 +265,6 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
                           ),
                         ),
 
-                        Container(
-                          width: 1,
-                          height: 24,
-                          color: isDark
-                              ? const Color(0xFF2E3D30)
-                              : Colors.grey.shade300,
-                        ),
-
-                        // Radius quick filters
-                        FilterChip(
-                          avatar: Icon(Icons.radar,
-                              size: 16,
-                              color: provider.radiusFilterKm == 5.0
-                                  ? (isDark ? const Color(0xFFA5F098) : const Color(0xFF1E5128))
-                                  : (isDark ? Colors.grey.shade400 : Colors.grey.shade700)),
-                          label: const Text('W promieniu 5 km'),
-                          selected: provider.radiusFilterKm == 5.0,
-                          selectedColor: isDark
-                              ? const Color(0xFF28542B)
-                              : const Color(0xFFD6E8D5),
-                          backgroundColor: isDark ? const Color(0xFF161E17) : null,
-                          side: BorderSide(
-                            color: provider.radiusFilterKm == 5.0
-                                ? (isDark ? const Color(0xFF5DBB4D) : const Color(0xFF1E5128))
-                                : (isDark ? const Color(0xFF2E3D30) : Colors.grey.shade300),
-                          ),
-                          labelStyle: TextStyle(
-                            fontSize: 12,
-                            fontWeight: provider.radiusFilterKm == 5.0
-                                ? FontWeight.bold
-                                : FontWeight.normal,
-                            color: provider.radiusFilterKm == 5.0
-                                ? (isDark ? const Color(0xFFA5F098) : const Color(0xFF1E5128))
-                                : (isDark ? Colors.grey.shade300 : Colors.grey.shade800),
-                          ),
-                          onSelected: (selected) {
-                            provider.setRadiusFilter(selected ? 5.0 : null);
-                          },
-                        ),
-                        FilterChip(
-                          label: const Text('Do 10 km'),
-                          selected: provider.radiusFilterKm == 10.0,
-                          selectedColor: isDark
-                              ? const Color(0xFF28542B)
-                              : const Color(0xFFD6E8D5),
-                          backgroundColor: isDark ? const Color(0xFF161E17) : null,
-                          side: BorderSide(
-                            color: provider.radiusFilterKm == 10.0
-                                ? (isDark ? const Color(0xFF5DBB4D) : const Color(0xFF1E5128))
-                                : (isDark ? const Color(0xFF2E3D30) : Colors.grey.shade300),
-                          ),
-                          labelStyle: TextStyle(
-                            fontSize: 12,
-                            fontWeight: provider.radiusFilterKm == 10.0
-                                ? FontWeight.bold
-                                : FontWeight.normal,
-                            color: provider.radiusFilterKm == 10.0
-                                ? (isDark ? const Color(0xFFA5F098) : const Color(0xFF1E5128))
-                                : (isDark ? Colors.grey.shade300 : Colors.grey.shade800),
-                          ),
-                          onSelected: (selected) {
-                            provider.setRadiusFilter(selected ? 10.0 : null);
-                          },
-                        ),
-                        FilterChip(
-                          label: const Text('Do 25 km'),
-                          selected: provider.radiusFilterKm == 25.0,
-                          selectedColor: isDark
-                              ? const Color(0xFF28542B)
-                              : const Color(0xFFD6E8D5),
-                          backgroundColor: isDark ? const Color(0xFF161E17) : null,
-                          side: BorderSide(
-                            color: provider.radiusFilterKm == 25.0
-                                ? (isDark ? const Color(0xFF5DBB4D) : const Color(0xFF1E5128))
-                                : (isDark ? const Color(0xFF2E3D30) : Colors.grey.shade300),
-                          ),
-                          labelStyle: TextStyle(
-                            fontSize: 12,
-                            fontWeight: provider.radiusFilterKm == 25.0
-                                ? FontWeight.bold
-                                : FontWeight.normal,
-                            color: provider.radiusFilterKm == 25.0
-                                ? (isDark ? const Color(0xFFA5F098) : const Color(0xFF1E5128))
-                                : (isDark ? Colors.grey.shade300 : Colors.grey.shade800),
-                          ),
-                          onSelected: (selected) {
-                            provider.setRadiusFilter(selected ? 25.0 : null);
-                          },
-                        ),
-
                         // Clear filters button
                         if (provider.radiusFilterKm != null ||
                             provider.typeFilter != null ||
@@ -597,6 +508,16 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
               ),
               actions: [
                 IconButton(
+                  icon: Icon(
+                    Icons.coffee_rounded,
+                    color: isDark
+                        ? const Color(0xFFFFCA28)
+                        : const Color(0xFFB27B00),
+                  ),
+                  tooltip: 'Wesprzyj czytella.pl na BuyCoffee',
+                  onPressed: () => UrlLauncherService.openBuyCoffee(),
+                ),
+                IconButton(
                   icon: Badge(
                     isLabelVisible: hasActiveLocationFilter,
                     child: const Icon(Icons.tune),
@@ -709,39 +630,6 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
                       scrollDirection: Axis.horizontal,
                       padding: const EdgeInsets.symmetric(horizontal: 14),
                       children: [
-                        // Radius 5 km filter (highlighted preset)
-                        FilterChip(
-                          avatar: Icon(Icons.radar,
-                              size: 16,
-                              color: provider.radiusFilterKm == 5.0
-                                  ? (isDark ? const Color(0xFFA5F098) : Colors.green.shade900)
-                                  : (isDark ? Colors.grey.shade400 : Colors.grey.shade700)),
-                          label: const Text('W promieniu 5 km'),
-                          selected: provider.radiusFilterKm == 5.0,
-                          selectedColor: isDark
-                              ? const Color(0xFF28542B)
-                              : Colors.green.shade100,
-                          backgroundColor: isDark ? const Color(0xFF161E17) : null,
-                          side: BorderSide(
-                            color: provider.radiusFilterKm == 5.0
-                                ? (isDark ? const Color(0xFF5DBB4D) : Colors.green.shade400)
-                                : (isDark ? const Color(0xFF2E3D30) : Colors.grey.shade300),
-                          ),
-                          labelStyle: TextStyle(
-                            fontSize: 12,
-                            fontWeight: provider.radiusFilterKm == 5.0
-                                ? FontWeight.bold
-                                : FontWeight.normal,
-                            color: provider.radiusFilterKm == 5.0
-                                ? (isDark ? const Color(0xFFA5F098) : Colors.green.shade900)
-                                : (isDark ? Colors.grey.shade300 : null),
-                          ),
-                          onSelected: (selected) {
-                            provider.setRadiusFilter(selected ? 5.0 : null);
-                          },
-                        ),
-                        const SizedBox(width: 8),
-
                         // City quick chip
                         ActionChip(
                           avatar: const Icon(Icons.place, size: 16),

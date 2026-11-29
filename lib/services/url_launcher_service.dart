@@ -9,6 +9,7 @@ class UrlLauncherService {
       'https://github.com/aucikkosmonaucik-boop/czytella/releases/new';
   static const String githubRepoUrl =
       'https://github.com/aucikkosmonaucik-boop/czytella';
+  static const String buyCoffeeUrl = 'https://buycoffee.to/czytella';
 
   static Future<bool> openUrl(String url) async {
     final uri = Uri.parse(url);
@@ -31,4 +32,7 @@ class UrlLauncherService {
     await openUrl(githubRepoUrl);
   }
 
+  static Future<void> openBuyCoffee() async {
+    await openUrl(buyCoffeeUrl);
+  }
 }

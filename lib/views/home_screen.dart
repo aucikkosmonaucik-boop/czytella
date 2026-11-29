@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../providers/czytella_provider.dart';
 import '../models/listing.dart';
 import '../services/api_service.dart';
+import '../services/url_launcher_service.dart';
 import 'listing_detail_screen.dart';
 import 'listings_view.dart';
 import 'my_shelf_view.dart';
@@ -221,6 +222,49 @@ class _HomeScreenState extends State<HomeScreen> {
                                     ),
 
                                     const SizedBox(width: 10),
+
+                                    // BuyCoffee support button
+                                    OutlinedButton.icon(
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: isDark
+                                            ? const Color(0xFFFFCA28)
+                                            : const Color(0xFF9A6700),
+                                        side: BorderSide(
+                                          color: isDark
+                                              ? const Color(0xFFFFB300)
+                                              : const Color(0xFFE0A800),
+                                          width: 1.2,
+                                        ),
+                                        backgroundColor: isDark
+                                            ? const Color(0xFFFFB300)
+                                                .withOpacity(0.12)
+                                            : const Color(0xFFFFF8E1),
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 10, vertical: 8),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                        ),
+                                      ),
+                                      icon: Icon(
+                                        Icons.coffee_rounded,
+                                        size: 16,
+                                        color: isDark
+                                            ? const Color(0xFFFFCA28)
+                                            : const Color(0xFFB27B00),
+                                      ),
+                                      label: const Text(
+                                        'Wesprzyj',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                      onPressed: () =>
+                                          UrlLauncherService.openBuyCoffee(),
+                                    ),
+
+                                    const SizedBox(width: 8),
 
                                     // Mobile APK button
                                     OutlinedButton.icon(
