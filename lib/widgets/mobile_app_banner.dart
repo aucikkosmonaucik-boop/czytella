@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import '../services/url_launcher_service.dart';
 import 'apk_download_dialog.dart';
@@ -11,6 +13,56 @@ class MobileAppBanner extends StatefulWidget {
 
 class _MobileAppBannerState extends State<MobileAppBanner> {
   bool _dismissed = false;
+  int _currentPage = 0;
+  bool _isHovered = false;
+  bool? _lastIsDesktop;
+  PageController? _pageController;
+  Timer? _autoSlideTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _autoSlideTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!mounted || _isHovered || _dismissed || _pageController == null) {
+        return;
+      }
+      if (!_pageController!.hasClients) return;
+      final nextPage = (_currentPage + 1) % 2;
+      _pageController!.animateToPage(
+        nextPage,
+        duration: const Duration(milliseconds: 550),
+        curve: Curves.easeInOutCubic,
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _autoSlideTimer?.cancel();
+    _pageController?.dispose();
+    super.dispose();
+  }
+
+  void _goToPage(int page) {
+    if (_pageController == null || !_pageController!.hasClients) return;
+    _pageController!.animateToPage(
+      page,
+      duration: const Duration(milliseconds: 450),
+      curve: Curves.easeInOutCubic,
+    );
+  }
+
+  PageController _ensureController(bool isDesktop) {
+    if (_pageController == null || _lastIsDesktop != isDesktop) {
+      _pageController?.dispose();
+      _lastIsDesktop = isDesktop;
+      _pageController = PageController(
+        initialPage: _currentPage,
+        viewportFraction: isDesktop ? 0.88 : 0.94,
+      );
+    }
+    return _pageController!;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -18,6 +70,7 @@ class _MobileAppBannerState extends State<MobileAppBanner> {
 
     final screenWidth = MediaQuery.of(context).size.width;
     final isDesktop = screenWidth >= 800;
+    final controller = _ensureController(isDesktop);
 
     final androidCard = Container(
       decoration: BoxDecoration(
@@ -86,30 +139,114 @@ class _MobileAppBannerState extends State<MobileAppBanner> {
     );
 
     final supportCard = _buildSupportCard(isDesktop: isDesktop);
+    final cards = [androidCard, supportCard];
 
     return Container(
       margin: EdgeInsets.symmetric(
         horizontal: isDesktop ? 0 : 12,
         vertical: 10,
       ),
-      child: isDesktop
-          ? IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(flex: 7, child: androidCard),
-                  const SizedBox(width: 14),
-                  Expanded(flex: 3, child: supportCard),
-                ],
-              ),
-            )
-          : Column(
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _isHovered = true),
+        onExit: (_) => setState(() => _isHovered = false),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Stack(
+              alignment: Alignment.center,
               children: [
-                androidCard,
-                const SizedBox(height: 10),
-                supportCard,
+                SizedBox(
+                  height: isDesktop ? 330 : 260,
+                  child: ScrollConfiguration(
+                    behavior: const MaterialScrollBehavior().copyWith(
+                      dragDevices: {
+                        PointerDeviceKind.touch,
+                        PointerDeviceKind.mouse,
+                        PointerDeviceKind.trackpad,
+                      },
+                    ),
+                    child: PageView.builder(
+                      controller: controller,
+                      padEnds: false,
+                      itemCount: cards.length,
+                      onPageChanged: (index) {
+                        setState(() => _currentPage = index);
+                      },
+                      itemBuilder: (context, index) {
+                        return Padding(
+                          padding: EdgeInsets.only(
+                            right: index == cards.length - 1 ? 0 : 14,
+                          ),
+                          child: cards[index],
+                        );
+                      },
+                    ),
+                  ),
+                ),
+                if (isDesktop) ...[
+                  Positioned(
+                    left: 8,
+                    child: _buildNavArrow(
+                      icon: Icons.chevron_left_rounded,
+                      tooltip: 'Poprzedni baner',
+                      onTap: () => _goToPage((_currentPage - 1 + 2) % 2),
+                    ),
+                  ),
+                  Positioned(
+                    right: 8,
+                    child: _buildNavArrow(
+                      icon: Icons.chevron_right_rounded,
+                      tooltip: 'Następny baner',
+                      onTap: () => _goToPage((_currentPage + 1) % 2),
+                    ),
+                  ),
+                ],
               ],
             ),
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: List.generate(cards.length, (index) {
+                final isActive = _currentPage == index;
+                return GestureDetector(
+                  onTap: () => _goToPage(index),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 250),
+                    margin: const EdgeInsets.symmetric(horizontal: 4),
+                    width: isActive ? 22 : 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: isActive
+                          ? (index == 1
+                              ? const Color(0xFFFFB300)
+                              : const Color(0xFF4CAF50))
+                          : Colors.grey.withOpacity(0.45),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                );
+              }),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNavArrow({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.black.withOpacity(0.45),
+      shape: const CircleBorder(),
+      child: IconButton(
+        visualDensity: VisualDensity.compact,
+        icon: Icon(icon, color: Colors.white, size: 22),
+        tooltip: tooltip,
+        onPressed: onTap,
+      ),
     );
   }
 
