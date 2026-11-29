@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import '../models/book.dart';
 
-class BookCoverWidget extends StatelessWidget {
+class BookCoverWidget extends StatefulWidget {
   final Book book;
   final double width;
   final double height;
@@ -16,6 +18,142 @@ class BookCoverWidget extends StatelessWidget {
     this.borderRadius,
     this.boxShadow,
   });
+
+  @override
+  State<BookCoverWidget> createState() => _BookCoverWidgetState();
+}
+
+class _BookCoverWidgetState extends State<BookCoverWidget> {
+  static final Map<String, Future<String?>> _coverFutureCache = {};
+  static final Map<String, String?> _resolvedCoverCache = {};
+
+  String? _fetchedUrl;
+  bool _primaryFailed = false;
+  bool _fetchedFailed = false;
+
+  String get _cacheKey {
+    final isbn = widget.book.isbn.replaceAll(RegExp(r'[^0-9Xx]'), '');
+    if (isbn.isNotEmpty) return 'isbn:$isbn';
+    return 'title:${widget.book.title.trim().toLowerCase()}|${widget.book.author.trim().toLowerCase()}';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _initCoverLookup();
+  }
+
+  @override
+  void didUpdateWidget(covariant BookCoverWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.book.title != widget.book.title ||
+        oldWidget.book.author != widget.book.author ||
+        oldWidget.book.isbn != widget.book.isbn ||
+        oldWidget.book.coverUrl != widget.book.coverUrl) {
+      _primaryFailed = false;
+      _fetchedFailed = false;
+      _fetchedUrl = null;
+      _initCoverLookup();
+    }
+  }
+
+  void _initCoverLookup() {
+    final hasPrimary =
+        widget.book.coverUrl != null && widget.book.coverUrl!.trim().isNotEmpty;
+    if (!hasPrimary) {
+      _triggerAutoFetch();
+    }
+  }
+
+  void _triggerAutoFetch() {
+    final key = _cacheKey;
+    if (_resolvedCoverCache.containsKey(key)) {
+      _fetchedUrl = _resolvedCoverCache[key];
+      return;
+    }
+
+    final future = _coverFutureCache.putIfAbsent(
+      key,
+      () => _fetchAutomaticCoverUrl(widget.book),
+    );
+    future.then((url) {
+      _resolvedCoverCache[key] = url;
+      if (mounted && url != null && url.isNotEmpty) {
+        setState(() => _fetchedUrl = url);
+      }
+    });
+  }
+
+  static String _cleanQueryPart(String raw) {
+    return raw
+        .replaceAll(RegExp(r'[/]+$'), '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+  }
+
+  static Future<String?> _fetchAutomaticCoverUrl(Book book) async {
+    final cleanIsbn = book.isbn.replaceAll(RegExp(r'[^0-9Xx]'), '');
+    final cleanTitle = _cleanQueryPart(book.title);
+    final cleanAuthor = _cleanQueryPart(book.author);
+
+    // 1. Try Google Books API (by ISBN first, then by title + author)
+    try {
+      final query = cleanIsbn.length >= 10
+          ? 'isbn:$cleanIsbn'
+          : (cleanAuthor.isNotEmpty
+              ? 'intitle:${Uri.encodeQueryComponent(cleanTitle)}+inauthor:${Uri.encodeQueryComponent(cleanAuthor)}'
+              : 'intitle:${Uri.encodeQueryComponent(cleanTitle)}');
+
+      final gbUri = Uri.parse(
+        'https://www.googleapis.com/books/v1/volumes?q=$query&maxResults=1',
+      );
+      final res = await http.get(gbUri).timeout(const Duration(seconds: 4));
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        final items = data['items'] as List<dynamic>?;
+        if (items != null && items.isNotEmpty) {
+          final volumeInfo =
+              (items.first as Map<String, dynamic>)['volumeInfo']
+                  as Map<String, dynamic>?;
+          final imageLinks =
+              volumeInfo?['imageLinks'] as Map<String, dynamic>?;
+          final rawThumb = (imageLinks?['thumbnail'] ??
+              imageLinks?['smallThumbnail']) as String?;
+          if (rawThumb != null && rawThumb.isNotEmpty) {
+            return rawThumb.replaceFirst('http://', 'https://');
+          }
+        }
+      }
+    } catch (_) {
+      // Fall through to OpenLibrary search
+    }
+
+    // 2. Fallback: OpenLibrary Search API
+    if (cleanTitle.isNotEmpty) {
+      try {
+        final olUri = Uri.parse(
+          'https://openlibrary.org/search.json?title=${Uri.encodeQueryComponent(cleanTitle)}'
+          '${cleanAuthor.isNotEmpty ? '&author=${Uri.encodeQueryComponent(cleanAuthor)}' : ''}'
+          '&limit=1',
+        );
+        final res = await http.get(olUri).timeout(const Duration(seconds: 4));
+        if (res.statusCode == 200) {
+          final data = jsonDecode(res.body) as Map<String, dynamic>;
+          final docs = data['docs'] as List<dynamic>?;
+          if (docs != null && docs.isNotEmpty) {
+            final coverId = (docs.first as Map<String, dynamic>)['cover_i'];
+            if (coverId != null) {
+              return 'https://covers.openlibrary.org/b/id/$coverId-M.jpg?default=false';
+            }
+          }
+        }
+      } catch (_) {
+        // Ignore network errors and show stylized jacket
+      }
+    }
+
+    return null;
+  }
 
   Color _getCoverThemeColor(String title) {
     const palette = [
@@ -35,25 +173,34 @@ class BookCoverWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final radius = borderRadius ?? BorderRadius.circular(8);
+    final book = widget.book;
+    final width = widget.width;
+    final height = widget.height;
+    final radius = widget.borderRadius ?? BorderRadius.circular(8);
     final themeColor = _getCoverThemeColor(book.title);
 
     // Normalize URL - add default=false to openlibrary to avoid transparent 43-byte gifs
-    String? effectiveUrl = book.coverUrl;
-    if (effectiveUrl != null &&
-        effectiveUrl.contains('openlibrary.org') &&
-        !effectiveUrl.contains('default=false')) {
-      effectiveUrl = effectiveUrl.contains('?')
-          ? '$effectiveUrl&default=false'
-          : '$effectiveUrl?default=false';
+    String? primaryUrl = book.coverUrl;
+    if (primaryUrl != null &&
+        primaryUrl.contains('openlibrary.org') &&
+        !primaryUrl.contains('default=false')) {
+      primaryUrl = primaryUrl.contains('?')
+          ? '$primaryUrl&default=false'
+          : '$primaryUrl?default=false';
     }
+
+    final String? effectiveUrl = (!_primaryFailed &&
+            primaryUrl != null &&
+            primaryUrl.trim().isNotEmpty)
+        ? primaryUrl
+        : (!_fetchedFailed ? _fetchedUrl : null);
 
     return Container(
       width: width,
       height: height,
       decoration: BoxDecoration(
         borderRadius: radius,
-        boxShadow: boxShadow ??
+        boxShadow: widget.boxShadow ??
             [
               BoxShadow(
                 color: Colors.black.withOpacity(0.12),
@@ -69,7 +216,25 @@ class BookCoverWidget extends StatelessWidget {
               width: width,
               height: height,
               fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => _buildStylizedJacket(themeColor),
+              errorBuilder: (_, __, ___) {
+                if (!_primaryFailed &&
+                    primaryUrl != null &&
+                    primaryUrl.trim().isNotEmpty) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted) {
+                      setState(() => _primaryFailed = true);
+                      _triggerAutoFetch();
+                    }
+                  });
+                } else if (!_fetchedFailed) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted) {
+                      setState(() => _fetchedFailed = true);
+                    }
+                  });
+                }
+                return _buildStylizedJacket(themeColor);
+              },
               loadingBuilder: (context, child, loadingProgress) {
                 if (loadingProgress == null) return child;
                 return Container(
@@ -97,6 +262,9 @@ class BookCoverWidget extends StatelessWidget {
   }
 
   Widget _buildStylizedJacket(Color themeColor) {
+    final book = widget.book;
+    final width = widget.width;
+    final height = widget.height;
     return Container(
       width: width,
       height: height,

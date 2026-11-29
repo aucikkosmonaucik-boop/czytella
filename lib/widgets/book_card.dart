@@ -7,7 +7,7 @@ import '../services/distance_service.dart';
 import '../views/listing_detail_screen.dart';
 import 'book_cover_widget.dart';
 
-class ListingCard extends StatelessWidget {
+class ListingCard extends StatefulWidget {
   final Listing listing;
   final EdgeInsetsGeometry? margin;
 
@@ -18,46 +18,92 @@ class ListingCard extends StatelessWidget {
   });
 
   @override
+  State<ListingCard> createState() => _ListingCardState();
+}
+
+class _ListingCardState extends State<ListingCard> {
+  bool _isHovered = false;
+
+  @override
   Widget build(BuildContext context) {
+    final listing = widget.listing;
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final provider = context.watch<CzytellaProvider>();
     final distanceKm = provider.getDistanceFromUser(listing);
     final isNearby = distanceKm <= 5.0;
 
-    return Card(
-      elevation: 1.5,
-      margin: margin ?? const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: isNearby
-            ? BorderSide(
-                color: theme.brightness == Brightness.dark
-                    ? Colors.green.shade600
-                    : Colors.green.shade400,
-                width: 1.2)
-            : BorderSide(
-                color: theme.brightness == Brightness.dark
-                    ? Colors.grey.shade800
-                    : Colors.grey.shade200),
-      ),
-      child: InkWell(
-        onTap: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (ctx) => ListingDetailScreen(listing: listing),
+    final highlightColor =
+        isDark ? const Color(0xFF66BB6A) : const Color(0xFF2E7D32);
+    final borderColor = _isHovered
+        ? highlightColor
+        : (isNearby
+            ? (isDark ? Colors.green.shade600 : Colors.green.shade400)
+            : (isDark ? Colors.grey.shade800 : Colors.grey.shade200));
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _isHovered = true),
+      onExit: (_) => setState(() => _isHovered = false),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+        transform: Matrix4.translationValues(0, _isHovered ? -3 : 0, 0),
+        margin: widget.margin ??
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: _isHovered
+              ? [
+                  BoxShadow(
+                    color: highlightColor.withOpacity(isDark ? 0.28 : 0.22),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                  ),
+                ]
+              : [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(isDark ? 0.2 : 0.05),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+        ),
+        child: Material(
+          color: _isHovered
+              ? (isDark
+                  ? Color.alphaBlend(
+                      highlightColor.withOpacity(0.10), theme.cardColor)
+                  : Color.alphaBlend(
+                      highlightColor.withOpacity(0.04), theme.cardColor))
+              : theme.cardColor,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(
+              color: borderColor,
+              width: _isHovered ? 1.6 : (isNearby ? 1.2 : 1.0),
             ),
-          );
-        },
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Book Cover
-              _buildBookCover(listing.book),
-              const SizedBox(width: 14),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            hoverColor: highlightColor.withOpacity(isDark ? 0.08 : 0.04),
+            splashColor: highlightColor.withOpacity(0.12),
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (ctx) => ListingDetailScreen(listing: listing),
+                ),
+              );
+            },
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Book Cover
+                  _buildBookCover(listing.book),
+                  const SizedBox(width: 14),
 
               // Book Details
               Expanded(
@@ -217,6 +263,8 @@ class ListingCard extends StatelessWidget {
           ),
         ),
       ),
+    ),
+    ),
     );
   }
 
