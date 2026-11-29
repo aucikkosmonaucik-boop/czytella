@@ -32,8 +32,8 @@ void main() {
     expect(find.text('Skaner ISBN'), findsOneWidget);
     expect(find.text('Czat'), findsOneWidget);
 
-    // Radius filter chip is visible on the listings tab
-    expect(find.text('W promieniu 5 km'), findsOneWidget);
+    // Radius quick filter chip is removed on the listings tab
+    expect(find.text('W promieniu 5 km'), findsNothing);
 
     // Navigate to "Moja Półka"
     await tester.tap(find.text('Moja Półka'));
@@ -118,7 +118,7 @@ void main() {
     expect(find.byTooltip('Przełącz na motyw jasny'), findsOneWidget);
 
     // Verify ListingsView filter card and chips are properly visible
-    expect(find.text('W promieniu 5 km'), findsOneWidget);
+    expect(find.text('W promieniu 5 km'), findsNothing);
     expect(find.text('Wszystkie'), findsWidgets);
 
     // Switch back to light mode

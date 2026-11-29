@@ -19,7 +19,8 @@ void main() {
     expect(find.text('Czytella'), findsWidgets);
     expect(find.text('Dodaj ogłoszenie'), findsOneWidget);
 
-    // Desktop "Pobierz APK" button is present in the navbar
+    // Desktop "Wesprzyj" and "Pobierz APK" buttons are present in the navbar
+    expect(find.text('Wesprzyj'), findsOneWidget);
     expect(find.text('Pobierz APK'), findsWidgets);
 
     // MobileAppBanner is visible on desktop
@@ -27,8 +28,8 @@ void main() {
     expect(find.textContaining('NOWOŚĆ • WERSJA MOBILNA'), findsOneWidget);
     expect(find.textContaining('Pobierz darmowy plik APK z GitHub Releases'), findsOneWidget);
 
-    // Desktop filter elements are visible
-    expect(find.text('W promieniu 5 km'), findsWidgets);
+    // Desktop filter elements are visible (km radius chips removed)
+    expect(find.text('W promieniu 5 km'), findsNothing);
     expect(find.textContaining('Wszystkie'), findsWidgets);
 
     // Tap the navbar "Pobierz APK" button to open the modal

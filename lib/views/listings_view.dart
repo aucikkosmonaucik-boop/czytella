@@ -463,14 +463,17 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
                               ? const Color(0xFF86E875)
                               : const Color(0xFF2E7D32)),
                       const SizedBox(width: 8),
-                      Text(
-                        'Czytella',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: -0.5,
-                          color: isDark
-                              ? const Color(0xFF86E875)
-                              : const Color(0xFF1E5128),
+                      Flexible(
+                        child: Text(
+                          'Czytella',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: -0.5,
+                            color: isDark
+                                ? const Color(0xFF86E875)
+                                : const Color(0xFF1E5128),
+                          ),
                         ),
                       ),
                     ],
@@ -508,6 +511,7 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
               ),
               actions: [
                 IconButton(
+                  visualDensity: VisualDensity.compact,
                   icon: Icon(
                     Icons.coffee_rounded,
                     color: isDark
@@ -518,6 +522,7 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
                   onPressed: () => UrlLauncherService.openBuyCoffee(),
                 ),
                 IconButton(
+                  visualDensity: VisualDensity.compact,
                   icon: Badge(
                     isLabelVisible: hasActiveLocationFilter,
                     child: const Icon(Icons.tune),
@@ -526,6 +531,7 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
                   onPressed: () => LocationFilterSheet.show(context),
                 ),
                 IconButton(
+                  visualDensity: VisualDensity.compact,
                   icon: Icon(
                     provider.themeMode == ThemeMode.dark
                         ? Icons.light_mode_rounded
@@ -540,6 +546,7 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
                   onPressed: () => provider.toggleTheme(),
                 ),
                 IconButton(
+                  visualDensity: VisualDensity.compact,
                   icon: provider.isAuthenticated
                     ? CircleAvatar(
                         radius: 13,
