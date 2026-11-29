@@ -75,7 +75,8 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
     List<Listing> listings,
   ) {
     final screenWidth = MediaQuery.of(context).size.width;
-    final int crossAxisCount = screenWidth >= 1150 ? 3 : 2;
+    final int crossAxisCount =
+        screenWidth >= 1420 ? 4 : (screenWidth >= 1020 ? 3 : 2);
     final isDark = theme.brightness == Brightness.dark;
 
     return Scaffold(
@@ -325,9 +326,9 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
               sliver: SliverGrid(
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: crossAxisCount,
-                  mainAxisExtent: 185,
-                  crossAxisSpacing: 14,
-                  mainAxisSpacing: 14,
+                  mainAxisExtent: 204,
+                  crossAxisSpacing: 16,
+                  mainAxisSpacing: 16,
                 ),
                 delegate: SliverChildBuilderDelegate(
                   (context, index) {

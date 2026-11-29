@@ -122,7 +122,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: SafeArea(
                   child: Center(
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 1300),
+                      constraints: const BoxConstraints(maxWidth: 1580),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 16, vertical: 8),
@@ -511,7 +511,7 @@ class _HomeScreenState extends State<HomeScreen> {
       body: Center(
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            maxWidth: isDesktop ? 1300 : double.infinity,
+            maxWidth: isDesktop ? 1580 : double.infinity,
           ),
           child: _buildActiveView(),
         ),

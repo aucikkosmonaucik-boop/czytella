@@ -269,11 +269,12 @@ class _ListingCardState extends State<ListingCard> {
   }
 
   Widget _buildBookCover(Book book) {
+    final isDesktop = MediaQuery.of(context).size.width >= 800;
     return BookCoverWidget(
       book: book,
-      width: 80,
-      height: 115,
-      borderRadius: BorderRadius.circular(8),
+      width: isDesktop ? 108 : 88,
+      height: isDesktop ? 156 : 126,
+      borderRadius: BorderRadius.circular(10),
     );
   }
 

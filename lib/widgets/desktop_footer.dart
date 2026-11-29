@@ -21,7 +21,7 @@ class DesktopFooter extends StatelessWidget {
       ),
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1300),
+          constraints: const BoxConstraints(maxWidth: 1580),
           child: Column(
             children: [
               if (isDesktop) _buildDesktopGrid(context) else _buildMobileLayout(context),
