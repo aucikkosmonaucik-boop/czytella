@@ -570,6 +570,7 @@ $shareUrl'''
     final isNearby = distanceKm <= 5.0;
     final isMine = _isMyListing(provider);
     final isDark = theme.brightness == Brightness.dark;
+    final isDesktop = MediaQuery.of(context).size.width >= 800;
 
     return Scaffold(
       appBar: AppBar(
@@ -603,9 +604,17 @@ $shareUrl'''
         ],
       ),
       body: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 880),
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: isDesktop ? 24 : 0,
+                vertical: isDesktop ? 20 : 0,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
             // Banner if user's own listing
             if (isMine)
               Container(
@@ -661,16 +670,31 @@ $shareUrl'''
 
             // Top Cover & Main Details Banner
             Container(
-              color: theme.colorScheme.surfaceVariant.withOpacity(0.35),
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceVariant.withOpacity(0.35),
+                borderRadius: isDesktop
+                    ? BorderRadius.circular(18)
+                    : BorderRadius.zero,
+                border: isDesktop
+                    ? Border.all(
+                        color: isDark
+                            ? const Color(0xFF28352A)
+                            : Colors.grey.shade200,
+                      )
+                    : null,
+              ),
+              padding: EdgeInsets.symmetric(
+                horizontal: isDesktop ? 28 : 20,
+                vertical: isDesktop ? 26 : 24,
+              ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // Book Cover using BookCoverWidget
                   BookCoverWidget(
                     book: _currentListing.book,
-                    width: 110,
-                    height: 165,
+                    width: isDesktop ? 130 : 110,
+                    height: isDesktop ? 195 : 165,
                     borderRadius: BorderRadius.circular(10),
                     boxShadow: [
                       BoxShadow(
@@ -878,11 +902,15 @@ $shareUrl'''
             ),
           ],
         ),
+            ),
+          ),
+        ),
       ),
 
       // Bottom Bar with Action Buttons
       bottomNavigationBar: Container(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        padding: EdgeInsets.fromLTRB(
+            isDesktop ? 24 : 16, 12, isDesktop ? 24 : 16, 16),
         decoration: BoxDecoration(
           color: theme.colorScheme.surface,
           boxShadow: [
@@ -894,7 +922,11 @@ $shareUrl'''
           ],
         ),
         child: SafeArea(
-          child: isMine
+          child: Center(
+            heightFactor: 1.0,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 880),
+              child: isMine
               ? Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -1042,6 +1074,8 @@ $shareUrl'''
                     ),
                   ],
                 ),
+            ),
+          ),
         ),
       ),
     );
