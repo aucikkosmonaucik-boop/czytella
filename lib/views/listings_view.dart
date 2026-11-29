@@ -23,17 +23,6 @@ class ListingsView extends StatefulWidget {
 class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver {
   final TextEditingController _searchController = TextEditingController();
 
-  final List<String> _popularCategories = const [
-    'Wszystkie',
-    'Kryminał',
-    'Fantastyka',
-    'Literatura piękna',
-    'Sci-Fi',
-    'Klasyka',
-    'Reportaż',
-    'Biografia',
-  ];
-
   @override
   void initState() {
     super.initState();
@@ -280,56 +269,6 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
                             },
                           ),
                       ],
-                    ),
-                    const SizedBox(height: 12),
-
-                    // Category chips
-                    SizedBox(
-                      height: 32,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: _popularCategories.length,
-                        separatorBuilder: (_, __) => const SizedBox(width: 8),
-                        itemBuilder: (context, idx) {
-                          final cat = _popularCategories[idx];
-                          final isAll = cat == 'Wszystkie';
-                          final isSelected = isAll
-                              ? provider.categoryFilter == null
-                              : provider.categoryFilter == cat;
-
-                          return ChoiceChip(
-                            label: Text(
-                              cat,
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: isSelected
-                                    ? FontWeight.bold
-                                    : FontWeight.normal,
-                                color: isSelected
-                                    ? (isDark ? Colors.white : Colors.green.shade900)
-                                    : (isDark ? Colors.grey.shade300 : Colors.grey.shade800),
-                              ),
-                            ),
-                            selected: isSelected,
-                            selectedColor: isDark
-                                ? const Color(0xFF2E6B32)
-                                : Colors.green.shade100,
-                            backgroundColor: isDark ? const Color(0xFF161E17) : null,
-                            side: BorderSide(
-                              color: isSelected
-                                  ? (isDark ? const Color(0xFF5DBB4D) : Colors.green.shade300)
-                                  : (isDark ? const Color(0xFF2E3D30) : Colors.grey.shade300),
-                            ),
-                            onSelected: (selected) {
-                              if (isAll) {
-                                provider.setCategoryFilter(null);
-                              } else {
-                                provider.setCategoryFilter(selected ? cat : null);
-                              }
-                            },
-                          );
-                        },
-                      ),
                     ),
                   ],
                 ),

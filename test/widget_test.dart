@@ -119,7 +119,8 @@ void main() {
 
     // Verify ListingsView filter card and chips are properly visible
     expect(find.text('W promieniu 5 km'), findsNothing);
-    expect(find.text('Wszystkie'), findsWidgets);
+    expect(find.text('Kryminał'), findsNothing);
+    expect(find.textContaining('Wymiana'), findsWidgets);
 
     // Switch back to light mode
     await tester.tap(find.byTooltip('Przełącz na motyw jasny'));
