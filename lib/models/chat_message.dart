@@ -195,4 +195,43 @@ class ChatConversation {
 
   DateTime get lastActivity =>
       messages.isNotEmpty ? messages.last.timestamp : updatedAt;
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'listingId': listingId,
+      'bookTitle': bookTitle,
+      'bookAuthor': bookAuthor,
+      'bookCoverUrl': bookCoverUrl,
+      'otherUserId': otherUserId,
+      'otherUserName': otherUserName,
+      'otherUserCity': otherUserCity,
+      'messages': messages.map((m) => m.toJson()).toList(),
+      'updatedAt': updatedAt.toIso8601String(),
+      'unreadCount': unreadCount,
+    };
+  }
+
+  factory ChatConversation.fromJson(Map<String, dynamic> json) {
+    final rawMsgs = json['messages'] as List<dynamic>? ?? [];
+    return ChatConversation(
+      id: json['id'] ?? '',
+      listingId: json['listingId'] ?? '',
+      bookTitle: json['bookTitle'] ?? '',
+      bookAuthor: json['bookAuthor'] ?? '',
+      bookCoverUrl: json['bookCoverUrl'],
+      otherUserId: json['otherUserId'] ?? '',
+      otherUserName: (json['otherUserName'] ?? '').toString().isNotEmpty
+          ? json['otherUserName']
+          : 'Czytelnik',
+      otherUserCity: json['otherUserCity'] ?? 'Warszawa',
+      messages: rawMsgs
+          .map((m) => ChatMessage.fromJson(Map<String, dynamic>.from(m)))
+          .toList(),
+      updatedAt: json['updatedAt'] != null
+          ? DateTime.tryParse(json['updatedAt'].toString()) ?? DateTime.now()
+          : DateTime.now(),
+      unreadCount: json['unreadCount'] ?? 0,
+    );
+  }
 }

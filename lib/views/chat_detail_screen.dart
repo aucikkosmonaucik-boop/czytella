@@ -83,7 +83,9 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
               radius: 18,
               backgroundColor: theme.colorScheme.primaryContainer,
               child: Text(
-                liveConv.otherUserName.substring(0, 1),
+                liveConv.otherUserName.isNotEmpty
+                    ? liveConv.otherUserName.substring(0, 1).toUpperCase()
+                    : '?',
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
                   color: theme.colorScheme.primary,
@@ -475,7 +477,9 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
               radius: 14,
               backgroundColor: Colors.grey.shade300,
               child: Text(
-                msg.senderName.substring(0, 1),
+                msg.senderName.isNotEmpty
+                    ? msg.senderName.substring(0, 1).toUpperCase()
+                    : '?',
                 style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
               ),
             ),

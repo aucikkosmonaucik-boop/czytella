@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/listing.dart';
 import '../models/user_profile.dart';
+import '../models/chat_message.dart';
 
 class ApiService {
   static const String _defaultProductionUrl =
@@ -236,5 +237,130 @@ class ApiService {
       debugPrint('ApiService.fetchAdminStats error: $e');
     }
     return {};
+  }
+
+  // ── Chat & Messages API ────────────────────────────────────────────────────
+
+  /// Fetch all conversations and messages for the logged-in user
+  static Future<List<ChatConversation>> fetchConversations(String userId) async {
+    try {
+      final cleanId = Uri.encodeQueryComponent(userId);
+      final uri = _getUri('/api/conversations?userId=$cleanId');
+      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      if (res.statusCode == 200) {
+        final List data = json.decode(utf8.decode(res.bodyBytes));
+        return data
+            .map((item) =>
+                ChatConversation.fromJson(Map<String, dynamic>.from(item)))
+            .toList();
+      }
+    } catch (e) {
+      debugPrint('ApiService.fetchConversations error: $e');
+    }
+    return [];
+  }
+
+  /// Create or retrieve an existing conversation on the backend
+  static Future<ChatConversation?> createOrGetConversation({
+    required String id,
+    required String listingId,
+    required String bookTitle,
+    required String bookAuthor,
+    String? bookCoverUrl,
+    required String buyerId,
+    required String buyerName,
+    required String buyerCity,
+    required String sellerId,
+    required String sellerName,
+    required String sellerCity,
+  }) async {
+    try {
+      final uri = _getUri('/api/conversations');
+      final res = await http
+          .post(
+            uri,
+            headers: {'Content-Type': 'application/json; charset=utf-8'},
+            body: json.encode({
+              'id': id,
+              'listingId': listingId,
+              'bookTitle': bookTitle,
+              'bookAuthor': bookAuthor,
+              'bookCoverUrl': bookCoverUrl,
+              'buyerId': buyerId,
+              'buyerName': buyerName,
+              'buyerCity': buyerCity,
+              'sellerId': sellerId,
+              'sellerName': sellerName,
+              'sellerCity': sellerCity,
+            }),
+          )
+          .timeout(const Duration(seconds: 8));
+      if (res.statusCode == 200 || res.statusCode == 201) {
+        final Map<String, dynamic> data =
+            json.decode(utf8.decode(res.bodyBytes));
+        return ChatConversation.fromJson(data);
+      }
+    } catch (e) {
+      debugPrint('ApiService.createOrGetConversation error: $e');
+    }
+    return null;
+  }
+
+  /// Send a chat message to the backend
+  static Future<bool> sendChatMessage(
+      String conversationId, ChatMessage message) async {
+    try {
+      final uri = _getUri('/api/conversations/$conversationId/messages');
+      final res = await http
+          .post(
+            uri,
+            headers: {'Content-Type': 'application/json; charset=utf-8'},
+            body: json.encode({
+              'id': message.id,
+              'senderId': message.senderId,
+              'senderName': message.senderName,
+              'text': message.text,
+              'timestamp': message.timestamp.toIso8601String(),
+              'proposal': message.proposal?.toJson(),
+            }),
+          )
+          .timeout(const Duration(seconds: 8));
+      return res.statusCode == 200 || res.statusCode == 201;
+    } catch (e) {
+      debugPrint('ApiService.sendChatMessage error: $e');
+      return false;
+    }
+  }
+
+  /// Update an exchange proposal status on the backend
+  static Future<bool> updateProposalStatus(
+      String conversationId, String proposalId, ProposalStatus status) async {
+    try {
+      final uri =
+          _getUri('/api/conversations/$conversationId/proposals/$proposalId');
+      final res = await http
+          .patch(
+            uri,
+            headers: {'Content-Type': 'application/json; charset=utf-8'},
+            body: json.encode({'status': status.name}),
+          )
+          .timeout(const Duration(seconds: 8));
+      return res.statusCode == 200;
+    } catch (e) {
+      debugPrint('ApiService.updateProposalStatus error: $e');
+      return false;
+    }
+  }
+
+  /// Delete a conversation on the backend
+  static Future<bool> deleteConversation(String conversationId) async {
+    try {
+      final uri = _getUri('/api/conversations/$conversationId');
+      final res = await http.delete(uri).timeout(const Duration(seconds: 8));
+      return res.statusCode == 200;
+    } catch (e) {
+      debugPrint('ApiService.deleteConversation error: $e');
+      return false;
+    }
   }
 }

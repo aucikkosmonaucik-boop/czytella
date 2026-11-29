@@ -299,7 +299,9 @@ class _ChatListViewState extends State<ChatListView> {
                       ? (isDark ? const Color(0xFF2E7D32) : const Color(0xFF1E5128))
                       : (isDark ? const Color(0xFF1E3520) : theme.colorScheme.primaryContainer),
                   child: Text(
-                    conv.otherUserName.substring(0, 1),
+                    conv.otherUserName.isNotEmpty
+                        ? conv.otherUserName.substring(0, 1).toUpperCase()
+                        : '?',
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       color: isSelected

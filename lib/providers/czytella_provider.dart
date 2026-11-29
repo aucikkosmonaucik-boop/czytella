@@ -67,6 +67,11 @@ class CzytellaProvider with ChangeNotifier {
 
   bool _isInitialized = false;
   Timer? _autoSyncTimer;
+  int _syncTick = 0;
+
+  String get _userScope => _currentUser?.id ?? 'guest';
+  String get _userBooksPrefKey => 'czytella_user_books_$_userScope';
+  String get _wishlistPrefKey => 'czytella_wishlist_$_userScope';
 
   CzytellaProvider({bool? autoSync}) {
     _loadInitialData();
@@ -87,9 +92,15 @@ class CzytellaProvider with ChangeNotifier {
 
   void _startAutoSync() {
     _autoSyncTimer?.cancel();
-    // Silently poll backend listings every 25 seconds in the background
-    _autoSyncTimer = Timer.periodic(const Duration(seconds: 25), (_) {
-      _syncWithBackendListings();
+    // Poll backend chat every 10s and listings every 20s in the background
+    _autoSyncTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+      _syncTick++;
+      if (_currentUser != null) {
+        _syncConversationsWithBackend();
+      }
+      if (_syncTick % 2 == 0) {
+        _syncWithBackendListings();
+      }
     });
   }
 
@@ -512,33 +523,55 @@ class CzytellaProvider with ChangeNotifier {
 
   // Chat methods
   ChatConversation getOrCreateConversationForListing(Listing listing) {
-    // Check if conversation already exists for this listing
+    final buyerId = _currentUser?.id ?? 'guest';
+    final convId = 'conv_${listing.id}_$buyerId';
+
+    // Check if conversation already exists for this listing & seller
     final existingIndex = _conversations.indexWhere((c) =>
-        c.listingId == listing.id ||
-        (c.otherUserId == listing.sellerId && c.bookTitle == listing.book.title));
+        c.id == convId ||
+        c.listingId == listing.id && c.otherUserId == listing.sellerId);
 
     if (existingIndex != -1) {
       return _conversations[existingIndex];
     }
 
+    final sellerCity = listing.district != null
+        ? '${listing.city}, ${listing.district}'
+        : listing.city;
+
     // Create new conversation
     final newConv = ChatConversation(
-      id: 'conv_${DateTime.now().millisecondsSinceEpoch}',
+      id: convId,
       listingId: listing.id,
       bookTitle: listing.book.title,
       bookAuthor: listing.book.author,
       bookCoverUrl: listing.book.coverUrl,
       otherUserId: listing.sellerId,
       otherUserName: listing.sellerName,
-      otherUserCity: listing.district != null
-          ? '${listing.city}, ${listing.district}'
-          : listing.city,
+      otherUserCity: sellerCity,
       messages: [],
     );
 
     _conversations.insert(0, newConv);
     notifyListeners();
     _saveState();
+
+    if (_currentUser != null) {
+      ApiService.createOrGetConversation(
+        id: convId,
+        listingId: listing.id,
+        bookTitle: listing.book.title,
+        bookAuthor: listing.book.author,
+        bookCoverUrl: listing.book.coverUrl,
+        buyerId: _currentUser!.id,
+        buyerName: _currentUser!.name,
+        buyerCity: _currentCity,
+        sellerId: listing.sellerId,
+        sellerName: listing.sellerName,
+        sellerCity: sellerCity,
+      );
+    }
+
     return newConv;
   }
 
@@ -555,6 +588,7 @@ class CzytellaProvider with ChangeNotifier {
     _conversations.removeWhere((c) => c.id == conversationId);
     notifyListeners();
     _saveState();
+    ApiService.deleteConversation(conversationId);
   }
 
   void sendMessage(
@@ -576,16 +610,34 @@ class CzytellaProvider with ChangeNotifier {
       proposal: proposal,
     );
 
-    final currentMessages = List<ChatMessage>.from(_conversations[idx].messages);
+    final conv = _conversations[idx];
+    final currentMessages = List<ChatMessage>.from(conv.messages);
     currentMessages.add(userMessage);
 
-    _conversations[idx] = _conversations[idx].copyWith(
+    _conversations[idx] = conv.copyWith(
       messages: currentMessages,
       updatedAt: DateTime.now(),
     );
 
     notifyListeners();
     _saveState();
+
+    // Ensure conversation exists on backend and send message
+    ApiService.createOrGetConversation(
+      id: conv.id,
+      listingId: conv.listingId,
+      bookTitle: conv.bookTitle,
+      bookAuthor: conv.bookAuthor,
+      bookCoverUrl: conv.bookCoverUrl,
+      buyerId: _currentUser!.id,
+      buyerName: _currentUser!.name,
+      buyerCity: _currentCity,
+      sellerId: conv.otherUserId,
+      sellerName: conv.otherUserName,
+      sellerCity: conv.otherUserCity,
+    ).then((_) {
+      ApiService.sendChatMessage(conv.id, userMessage);
+    });
   }
 
   void updateProposalStatus(
@@ -616,6 +668,7 @@ class CzytellaProvider with ChangeNotifier {
     _conversations[convIdx] = conv.copyWith(messages: updatedMessages);
     notifyListeners();
     _saveState();
+    ApiService.updateProposalStatus(conversationId, proposalId, newStatus);
   }
 
   // --- USER AUTH & PROFILE ---
@@ -642,13 +695,21 @@ class CzytellaProvider with ChangeNotifier {
       completedExchanges: 0,
     );
 
+    final wasDifferentUser =
+        _currentUser != null && _currentUser!.email != cleanEmail;
     _currentUser = profile;
     _currentCity = profile.city;
+    final prefs = await SharedPreferences.getInstance();
+    _loadUserScopedShelfAndWishlist(prefs);
+    if (wasDifferentUser) {
+      _conversations = [];
+    }
     _recalculateListingOwnership();
     _syncUserBooksWithListings();
     await _saveState();
     notifyListeners();
     ApiService.saveUserProfile(profile);
+    _syncConversationsWithBackend();
     return true;
   }
 
@@ -656,17 +717,6 @@ class CzytellaProvider with ChangeNotifier {
     if (_currentUser == null) return false;
     if (l.sellerId == _currentUser!.id) return true;
     if (previousId != null && l.sellerId == previousId) return true;
-    if (l.sellerName == _currentUser!.name) return true;
-    if (previousName != null && l.sellerName == previousName) return true;
-    if (l.sellerId == 'current_user' && (l.isUserListing || l.sellerName == 'Grun')) return true;
-    if (_userBooks.any((ub) =>
-        ub.book.id == l.book.id ||
-        (ub.book.title.trim().toLowerCase() ==
-                l.book.title.trim().toLowerCase() &&
-            ub.book.author.trim().toLowerCase() ==
-                l.book.author.trim().toLowerCase()))) {
-      return true;
-    }
     return false;
   }
 
@@ -746,20 +796,26 @@ class CzytellaProvider with ChangeNotifier {
     final cleanEmail = email.trim().toLowerCase();
     if (cleanEmail.isEmpty) return false;
 
+    final prefs = await SharedPreferences.getInstance();
+    final wasDifferentUser =
+        _currentUser != null && _currentUser!.email != cleanEmail;
+
     // 1. Try to fetch existing profile from PostgreSQL database first
     final remoteProfile = await ApiService.fetchUserProfile(cleanEmail);
     if (remoteProfile != null) {
       _currentUser = remoteProfile;
       _currentCity = remoteProfile.city;
+      _loadUserScopedShelfAndWishlist(prefs);
+      if (wasDifferentUser) _conversations = [];
       _recalculateListingOwnership();
       _syncUserBooksWithListings();
       await _saveState();
       notifyListeners();
+      _syncConversationsWithBackend();
       return true;
     }
 
     // 2. Check local storage
-    final prefs = await SharedPreferences.getInstance();
     final savedProfileJson = prefs.getString('czytella_user_profile');
     if (savedProfileJson != null) {
       try {
@@ -768,11 +824,14 @@ class CzytellaProvider with ChangeNotifier {
         if (profile.email.toLowerCase() == cleanEmail) {
           _currentUser = profile;
           _currentCity = profile.city;
+          _loadUserScopedShelfAndWishlist(prefs);
+          if (wasDifferentUser) _conversations = [];
           _recalculateListingOwnership();
           _syncUserBooksWithListings();
           await _saveState();
           notifyListeners();
           ApiService.saveUserProfile(profile);
+          _syncConversationsWithBackend();
           return true;
         }
       } catch (_) {}
@@ -794,16 +853,22 @@ class CzytellaProvider with ChangeNotifier {
       completedExchanges: 0,
     );
     _currentUser = newProfile;
+    _loadUserScopedShelfAndWishlist(prefs);
+    if (wasDifferentUser) _conversations = [];
     _recalculateListingOwnership();
     _syncUserBooksWithListings();
     await _saveState();
     notifyListeners();
     ApiService.saveUserProfile(newProfile);
+    _syncConversationsWithBackend();
     return true;
   }
 
   Future<void> logout() async {
     _currentUser = null;
+    _userBooks = [];
+    _wishlist = [];
+    _conversations = [];
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('czytella_user_profile');
     await prefs.setBool('czytella_is_logged_in', false);
@@ -886,6 +951,44 @@ class CzytellaProvider with ChangeNotifier {
 
   // --- PERSISTENCE ---
 
+  void _loadUserScopedShelfAndWishlist(SharedPreferences prefs) {
+    if (_currentUser == null) {
+      _userBooks = [];
+      _wishlist = [];
+      return;
+    }
+
+    final userBooksJson = prefs.getString(_userBooksPrefKey);
+    if (userBooksJson != null) {
+      try {
+        final List decoded = json.decode(userBooksJson);
+        _userBooks = decoded
+            .map((e) => UserBook.fromJson(e))
+            .where((b) => b.id != 'ub_1' && b.id != 'ub_2')
+            .toList();
+      } catch (_) {
+        _userBooks = [];
+      }
+    } else {
+      _userBooks = [];
+    }
+
+    final wishlistJson = prefs.getString(_wishlistPrefKey);
+    if (wishlistJson != null) {
+      try {
+        final List decoded = json.decode(wishlistJson);
+        _wishlist = decoded
+            .map((e) => WishlistBook.fromJson(e))
+            .where((w) => w.id != 'w_1' && w.id != 'w_2' && w.id != 'w_3')
+            .toList();
+      } catch (_) {
+        _wishlist = [];
+      }
+    } else {
+      _wishlist = [];
+    }
+  }
+
   Future<void> _loadInitialData() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -950,29 +1053,12 @@ class CzytellaProvider with ChangeNotifier {
         _listings = [];
       }
 
-      // User books (clean up any legacy cached sample books ub_1, ub_2)
-      final userBooksJson = prefs.getString('czytella_user_books');
-      if (userBooksJson != null) {
-        final List decoded = json.decode(userBooksJson);
-        _userBooks = decoded
-            .map((e) => UserBook.fromJson(e))
-            .where((b) => b.id != 'ub_1' && b.id != 'ub_2')
-            .toList();
-      } else {
-        _userBooks = [];
-      }
+      // Remove legacy un-scoped shelf/wishlist keys so old data never leaks across accounts
+      prefs.remove('czytella_user_books');
+      prefs.remove('czytella_wishlist');
 
-      // Wishlist (clean up any legacy cached sample wishlist books w_1, w_2, w_3)
-      final wishlistJson = prefs.getString('czytella_wishlist');
-      if (wishlistJson != null) {
-        final List decoded = json.decode(wishlistJson);
-        _wishlist = decoded
-            .map((e) => WishlistBook.fromJson(e))
-            .where((w) => w.id != 'w_1' && w.id != 'w_2' && w.id != 'w_3')
-            .toList();
-      } else {
-        _wishlist = [];
-      }
+      // Load per-user shelf and wishlist
+      _loadUserScopedShelfAndWishlist(prefs);
 
       // Conversations
       _conversations = SampleData.getInitialConversations();
@@ -989,6 +1075,61 @@ class CzytellaProvider with ChangeNotifier {
       _syncUserBooksWithListings();
       notifyListeners();
       _syncWithBackendListings();
+      if (_currentUser != null) {
+        _syncConversationsWithBackend();
+      }
+    }
+  }
+
+  Future<void> _syncConversationsWithBackend() async {
+    if (_currentUser == null) return;
+    try {
+      final remoteConvs =
+          await ApiService.fetchConversations(_currentUser!.id);
+      if (remoteConvs.isEmpty && _conversations.isEmpty) return;
+
+      final merged = <ChatConversation>[];
+      for (final rc in remoteConvs) {
+        final existingIdx = _conversations.indexWhere((c) => c.id == rc.id);
+        if (existingIdx != -1) {
+          final existing = _conversations[existingIdx];
+          int unread = existing.unreadCount;
+          if (rc.messages.length > existing.messages.length) {
+            final newIncoming = rc.messages
+                .skip(existing.messages.length)
+                .where((m) => !m.isMe)
+                .length;
+            unread += newIncoming;
+          }
+          merged.add(rc.copyWith(unreadCount: unread));
+        } else {
+          final hasIncoming = rc.messages.any((m) => !m.isMe);
+          merged.add(rc.copyWith(
+            unreadCount: hasIncoming ? rc.messages.where((m) => !m.isMe).length : 0,
+          ));
+        }
+      }
+
+      // Preserve any local-only empty conversations just created on this client
+      for (final local in _conversations) {
+        if (!merged.any((m) => m.id == local.id) && local.messages.isEmpty) {
+          merged.add(local);
+        }
+      }
+
+      final hasChanged = _conversations.length != merged.length ||
+          !_conversations.every((existing) => merged.any((m) =>
+              m.id == existing.id &&
+              m.messages.length == existing.messages.length &&
+              m.otherUserName == existing.otherUserName &&
+              m.unreadCount == existing.unreadCount));
+
+      if (hasChanged) {
+        _conversations = merged;
+        notifyListeners();
+      }
+    } catch (e) {
+      debugPrint('Sync conversations error: $e');
     }
   }
 
@@ -1049,13 +1190,15 @@ class CzytellaProvider with ChangeNotifier {
           json.encode(_listings.map((l) => l.toJson()).toList());
       await prefs.setString('czytella_listings_v2', listingsJson);
 
-      final userBooksJson =
-          json.encode(_userBooks.map((b) => b.toJson()).toList());
-      await prefs.setString('czytella_user_books', userBooksJson);
+      if (_currentUser != null) {
+        final userBooksJson =
+            json.encode(_userBooks.map((b) => b.toJson()).toList());
+        await prefs.setString(_userBooksPrefKey, userBooksJson);
 
-      final wishlistJson =
-          json.encode(_wishlist.map((w) => w.toJson()).toList());
-      await prefs.setString('czytella_wishlist', wishlistJson);
+        final wishlistJson =
+            json.encode(_wishlist.map((w) => w.toJson()).toList());
+        await prefs.setString(_wishlistPrefKey, wishlistJson);
+      }
     } catch (e) {
       debugPrint('Error saving state: $e');
     }

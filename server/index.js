@@ -40,6 +40,8 @@ if (databaseUrl) {
 // In-memory fallback if no DB connected
 let inMemoryListings = [];
 let inMemoryUsers = {};
+let inMemoryConversations = [];
+let inMemoryMessages = [];
 
 async function initTables() {
   if (!pool) return;
@@ -67,9 +69,25 @@ async function initTables() {
       created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
     );
 
+    CREATE TABLE IF NOT EXISTS conversations (
+      id VARCHAR(128) PRIMARY KEY,
+      listing_id VARCHAR(64) NOT NULL,
+      book_title VARCHAR(255) NOT NULL,
+      book_author VARCHAR(255) NOT NULL,
+      book_cover_url TEXT,
+      buyer_id VARCHAR(64) NOT NULL,
+      buyer_name VARCHAR(120) NOT NULL,
+      buyer_city VARCHAR(100) DEFAULT 'Warszawa',
+      seller_id VARCHAR(64) NOT NULL,
+      seller_name VARCHAR(120) NOT NULL,
+      seller_city VARCHAR(100) DEFAULT 'Warszawa',
+      updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    );
+
     CREATE TABLE IF NOT EXISTS messages (
       id VARCHAR(64) PRIMARY KEY,
-      conversation_id VARCHAR(64) NOT NULL,
+      conversation_id VARCHAR(128) NOT NULL,
       sender_id VARCHAR(64) NOT NULL,
       sender_name VARCHAR(120) NOT NULL,
       text TEXT,
@@ -615,7 +633,7 @@ app.post('/api/users', async (req, res) => {
       ];
       const { rows } = await pool.query(query, values);
 
-      // Sync seller name, city, and seller_id to existing listings of this seller (updating columns AND raw_json)
+      // Sync seller name, city, and seller_id ONLY to existing listings owned by this user's ID
       try {
         await pool.query(
           `UPDATE listings
@@ -630,14 +648,10 @@ app.post('/api/users', async (req, res) => {
                  '{sellerId}', to_jsonb($3::text)
                )
            WHERE seller_id = $3
-              OR ($4::text IS NOT NULL AND (seller_name = $4 OR raw_json->>'sellerName' = $4))
-              OR ($5::text IS NOT NULL AND seller_id = $5)
-              OR (seller_id = 'current_user' AND ($4::text IS NOT NULL AND (seller_name = $4 OR raw_json->>'sellerName' = $4)))
-              OR (seller_id = 'current_user' AND (seller_name = 'Grun' OR raw_json->>'sellerName' = 'Grun'))
-              OR (seller_name = 'Grun' AND $1 != 'Grun');`,
-          [name, city, id, oldName, oldId]
+              OR ($4::text IS NOT NULL AND seller_id = $4);`,
+          [name, city, id, oldId]
         );
-        console.log(`✅ Synchronized listings seller details for user ${name} (previous: ${oldName || 'none'})`);
+        console.log(`✅ Synchronized listings seller details for user ${name} (id: ${id})`);
       } catch (listErr) {
         console.warn('Could not update listings seller name:', listErr.message);
       }
@@ -651,10 +665,7 @@ app.post('/api/users', async (req, res) => {
 
   inMemoryUsers[email] = normalizedProfile;
   inMemoryListings = inMemoryListings.map(l => {
-    if (l.sellerId === id ||
-        (oldName && (l.sellerName === oldName || l.sellerId === oldId)) ||
-        (l.sellerName === 'Grun' && name !== 'Grun') ||
-        l.sellerId === 'current_user') {
+    if (l.sellerId === id || (oldId && l.sellerId === oldId)) {
       return {
         ...l,
         sellerName: name,
@@ -803,6 +814,302 @@ app.delete('/api/admin/listings/:id', async (req, res) => {
   }
   inMemoryListings = inMemoryListings.filter(l => l.id !== id);
   return res.json({ success: true, id, message: 'Ogłoszenie zostało usunięte przez administratora.' });
+});
+
+// ── Chat & Messages API Endpoints ──────────────────────────────────────────────
+
+function formatConversationForUser(conv, messages, userId) {
+  const isBuyer = conv.buyer_id === userId;
+  return {
+    id: conv.id,
+    listingId: conv.listing_id,
+    bookTitle: conv.book_title,
+    bookAuthor: conv.book_author,
+    bookCoverUrl: conv.book_cover_url || null,
+    otherUserId: isBuyer ? conv.seller_id : conv.buyer_id,
+    otherUserName: (isBuyer ? conv.seller_name : conv.buyer_name) || 'Czytelnik',
+    otherUserCity: (isBuyer ? conv.seller_city : conv.buyer_city) || 'Warszawa',
+    updatedAt: conv.updated_at,
+    unreadCount: 0,
+    messages: (messages || []).map(m => ({
+      id: m.id,
+      senderId: m.sender_id,
+      senderName: m.sender_name || 'Czytelnik',
+      text: m.text || '',
+      timestamp: m.created_at,
+      isMe: m.sender_id === userId,
+      proposal: m.proposal_data || null,
+    })),
+  };
+}
+
+// GET /api/conversations?userId=...
+app.get('/api/conversations', async (req, res) => {
+  const userId = String(req.query.userId || '').trim();
+  if (!userId) {
+    return res.status(400).json({ error: 'Missing userId query parameter' });
+  }
+
+  if (pool) {
+    try {
+      const convRes = await pool.query(
+        `SELECT * FROM conversations
+         WHERE buyer_id = $1 OR seller_id = $1
+         ORDER BY updated_at DESC`,
+        [userId]
+      );
+      if (convRes.rows.length === 0) {
+        return res.json([]);
+      }
+
+      const convIds = convRes.rows.map(c => c.id);
+      const msgRes = await pool.query(
+        `SELECT * FROM messages
+         WHERE conversation_id = ANY($1::varchar[])
+         ORDER BY created_at ASC`,
+        [convIds]
+      );
+
+      const msgsByConv = {};
+      for (const m of msgRes.rows) {
+        if (!msgsByConv[m.conversation_id]) msgsByConv[m.conversation_id] = [];
+        msgsByConv[m.conversation_id].push(m);
+      }
+
+      const formatted = convRes.rows.map(c =>
+        formatConversationForUser(c, msgsByConv[c.id] || [], userId)
+      );
+      return res.json(formatted);
+    } catch (err) {
+      console.error('Error fetching conversations:', err.message);
+      return res.status(500).json({ error: 'Failed to fetch conversations' });
+    }
+  }
+
+  const userConvs = inMemoryConversations
+    .filter(c => c.buyer_id === userId || c.seller_id === userId)
+    .sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at));
+  return res.json(
+    userConvs.map(c =>
+      formatConversationForUser(
+        c,
+        inMemoryMessages.filter(m => m.conversation_id === c.id),
+        userId
+      )
+    )
+  );
+});
+
+// POST /api/conversations
+app.post('/api/conversations', async (req, res) => {
+  const body = req.body || {};
+  const {
+    id,
+    listingId,
+    bookTitle,
+    bookAuthor,
+    bookCoverUrl,
+    buyerId,
+    buyerName,
+    buyerCity,
+    sellerId,
+    sellerName,
+    sellerCity,
+  } = body;
+
+  if (!listingId || !buyerId || !sellerId) {
+    return res.status(400).json({ error: 'Missing listingId, buyerId, or sellerId' });
+  }
+
+  const convId = id || `conv_${listingId}_${buyerId}`;
+
+  if (pool) {
+    try {
+      const existing = await pool.query(
+        `SELECT * FROM conversations
+         WHERE id = $1 OR (listing_id = $2 AND buyer_id = $3 AND seller_id = $4)
+         LIMIT 1`,
+        [convId, listingId, buyerId, sellerId]
+      );
+      if (existing.rows.length > 0) {
+        const conv = existing.rows[0];
+        const msgs = await pool.query(
+          'SELECT * FROM messages WHERE conversation_id = $1 ORDER BY created_at ASC',
+          [conv.id]
+        );
+        return res.json(formatConversationForUser(conv, msgs.rows, buyerId));
+      }
+
+      const insertRes = await pool.query(
+        `INSERT INTO conversations (
+          id, listing_id, book_title, book_author, book_cover_url,
+          buyer_id, buyer_name, buyer_city, seller_id, seller_name, seller_city,
+          updated_at, created_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), NOW())
+        RETURNING *`,
+        [
+          convId,
+          listingId,
+          bookTitle || 'Książka',
+          bookAuthor || 'Autor nieznany',
+          bookCoverUrl || null,
+          buyerId,
+          buyerName || 'Czytelnik',
+          buyerCity || 'Warszawa',
+          sellerId,
+          sellerName || 'Czytelnik',
+          sellerCity || 'Warszawa',
+        ]
+      );
+      return res.status(201).json(formatConversationForUser(insertRes.rows[0], [], buyerId));
+    } catch (err) {
+      console.error('Error creating conversation:', err.message);
+      return res.status(500).json({ error: 'Failed to create conversation' });
+    }
+  }
+
+  let conv = inMemoryConversations.find(
+    c => c.id === convId || (c.listing_id === listingId && c.buyer_id === buyerId && c.seller_id === sellerId)
+  );
+  if (!conv) {
+    conv = {
+      id: convId,
+      listing_id: listingId,
+      book_title: bookTitle || 'Książka',
+      book_author: bookAuthor || 'Autor nieznany',
+      book_cover_url: bookCoverUrl || null,
+      buyer_id: buyerId,
+      buyer_name: buyerName || 'Czytelnik',
+      buyer_city: buyerCity || 'Warszawa',
+      seller_id: sellerId,
+      seller_name: sellerName || 'Czytelnik',
+      seller_city: sellerCity || 'Warszawa',
+      updated_at: new Date().toISOString(),
+    };
+    inMemoryConversations.unshift(conv);
+  }
+  const msgs = inMemoryMessages.filter(m => m.conversation_id === conv.id);
+  return res.status(201).json(formatConversationForUser(conv, msgs, buyerId));
+});
+
+// POST /api/conversations/:id/messages
+app.post('/api/conversations/:id/messages', async (req, res) => {
+  const convId = req.params.id;
+  const { id, senderId, senderName, text, proposal, timestamp } = req.body || {};
+
+  if (!senderId) {
+    return res.status(400).json({ error: 'Missing senderId' });
+  }
+
+  const msgId = id || `msg_${Date.now()}`;
+  const createdAt = timestamp || new Date().toISOString();
+
+  if (pool) {
+    try {
+      await pool.query(
+        `INSERT INTO messages (
+          id, conversation_id, sender_id, sender_name, text, is_me, proposal_data, created_at
+        ) VALUES ($1, $2, $3, $4, $5, false, $6, $7)
+        ON CONFLICT (id) DO NOTHING`,
+        [
+          msgId,
+          convId,
+          senderId,
+          senderName || 'Czytelnik',
+          text || '',
+          proposal ? JSON.stringify(proposal) : null,
+          createdAt,
+        ]
+      );
+      await pool.query(
+        'UPDATE conversations SET updated_at = NOW() WHERE id = $1',
+        [convId]
+      );
+      return res.status(201).json({
+        id: msgId,
+        senderId,
+        senderName: senderName || 'Czytelnik',
+        text: text || '',
+        timestamp: createdAt,
+        proposal: proposal || null,
+      });
+    } catch (err) {
+      console.error('Error sending message:', err.message);
+      return res.status(500).json({ error: 'Failed to send message' });
+    }
+  }
+
+  const msg = {
+    id: msgId,
+    conversation_id: convId,
+    sender_id: senderId,
+    sender_name: senderName || 'Czytelnik',
+    text: text || '',
+    proposal_data: proposal || null,
+    created_at: createdAt,
+  };
+  inMemoryMessages.push(msg);
+  const conv = inMemoryConversations.find(c => c.id === convId);
+  if (conv) conv.updated_at = createdAt;
+  return res.status(201).json({
+    id: msgId,
+    senderId,
+    senderName: msg.sender_name,
+    text: msg.text,
+    timestamp: createdAt,
+    proposal: proposal || null,
+  });
+});
+
+// PATCH /api/conversations/:id/proposals/:proposalId
+app.patch('/api/conversations/:id/proposals/:proposalId', async (req, res) => {
+  const { id: convId, proposalId } = req.params;
+  const { status } = req.body || {};
+  if (!['pending', 'accepted', 'declined'].includes(status)) {
+    return res.status(400).json({ error: 'Invalid proposal status' });
+  }
+
+  if (pool) {
+    try {
+      await pool.query(
+        `UPDATE messages
+         SET proposal_data = jsonb_set(proposal_data, '{status}', to_jsonb($1::text))
+         WHERE conversation_id = $2
+           AND proposal_data IS NOT NULL
+           AND proposal_data->>'id' = $3`,
+        [status, convId, proposalId]
+      );
+      return res.json({ success: true, proposalId, status });
+    } catch (err) {
+      console.error('Error updating proposal status:', err.message);
+      return res.status(500).json({ error: 'Failed to update proposal status' });
+    }
+  }
+
+  for (const m of inMemoryMessages) {
+    if (m.conversation_id === convId && m.proposal_data && m.proposal_data.id === proposalId) {
+      m.proposal_data.status = status;
+    }
+  }
+  return res.json({ success: true, proposalId, status });
+});
+
+// DELETE /api/conversations/:id
+app.delete('/api/conversations/:id', async (req, res) => {
+  const convId = req.params.id;
+  if (pool) {
+    try {
+      await pool.query('DELETE FROM messages WHERE conversation_id = $1', [convId]);
+      await pool.query('DELETE FROM conversations WHERE id = $1', [convId]);
+      return res.json({ success: true, id: convId });
+    } catch (err) {
+      console.error('Error deleting conversation:', err.message);
+      return res.status(500).json({ error: 'Failed to delete conversation' });
+    }
+  }
+  inMemoryMessages = inMemoryMessages.filter(m => m.conversation_id !== convId);
+  inMemoryConversations = inMemoryConversations.filter(c => c.id !== convId);
+  return res.json({ success: true, id: convId });
 });
 
 // ── Dynamic Open Graph & Static Flutter Web Serving ────────────────────────────
