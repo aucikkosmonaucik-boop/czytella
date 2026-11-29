@@ -28,7 +28,7 @@ class LocationFilterSheet extends StatelessWidget {
       top: false,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(context).size.height * 0.88,
+          maxHeight: MediaQuery.of(context).size.height * 0.72,
         ),
         child: Padding(
           padding: EdgeInsets.only(
@@ -79,7 +79,7 @@ class LocationFilterSheet extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Filtr lokalizacji i odległości',
+                          'Filtr lokalizacji',
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.bold,
                             color: isDark ? Colors.white : Colors.black87,
@@ -117,63 +117,15 @@ class LocationFilterSheet extends StatelessWidget {
               ),
               const SizedBox(height: 14),
 
-              // Scrollable body containing all sections
-              Expanded(
+              // Scrollable body containing location sections
+              Flexible(
                 child: SingleChildScrollView(
                   physics: const BouncingScrollPhysics(),
                   child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Section 1: Promień wyszukiwania
-                      Text(
-                        'Promień wyszukiwania od Ciebie:',
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: isDark
-                              ? Colors.white
-                              : theme.colorScheme.onSurface,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          _buildRadiusChip(
-                            context: context,
-                            label: '🎯 W promieniu 5 km',
-                            radius: 5.0,
-                            isSelected: provider.radiusFilterKm == 5.0,
-                            onSelected: () => provider.setRadiusFilter(5.0),
-                          ),
-                          _buildRadiusChip(
-                            context: context,
-                            label: '10 km',
-                            radius: 10.0,
-                            isSelected: provider.radiusFilterKm == 10.0,
-                            onSelected: () => provider.setRadiusFilter(10.0),
-                          ),
-                          _buildRadiusChip(
-                            context: context,
-                            label: '25 km',
-                            radius: 25.0,
-                            isSelected: provider.radiusFilterKm == 25.0,
-                            onSelected: () => provider.setRadiusFilter(25.0),
-                          ),
-                          _buildRadiusChip(
-                            context: context,
-                            label: 'Bez limitu km',
-                            radius: null,
-                            isSelected: provider.radiusFilterKm == null,
-                            onSelected: () => provider.setRadiusFilter(null),
-                          ),
-                        ],
-                      ),
-
-                      const SizedBox(height: 20),
-
-                      // Section 2: Filtrowanie po mieście
+                      // Filtrowanie po mieście
                       Text(
                         'Filtruj po mieście oferty:',
                         style: theme.textTheme.labelLarge?.copyWith(
@@ -239,7 +191,7 @@ class LocationFilterSheet extends StatelessWidget {
                         ],
                       ),
 
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 14),
                       Divider(
                         color: isDark
                             ? const Color(0xFF28352A)
@@ -316,13 +268,13 @@ class LocationFilterSheet extends StatelessWidget {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 8),
                     ],
                   ),
                 ),
               ),
 
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
 
               // Fixed bottom button - ALWAYS visible above the navigation bar / bottom insets
               SizedBox(
@@ -350,30 +302,6 @@ class LocationFilterSheet extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-
-  Widget _buildRadiusChip({
-    required BuildContext context,
-    required String label,
-    required double? radius,
-    required bool isSelected,
-    required VoidCallback onSelected,
-  }) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    return ChoiceChip(
-      label: Text(label),
-      selected: isSelected,
-      selectedColor:
-          isDark ? const Color(0xFF2E6B32) : const Color(0xFFD6E8D5),
-      labelStyle: TextStyle(
-        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-        color: isSelected
-            ? Colors.white
-            : (isDark ? Colors.grey.shade300 : Colors.grey.shade800),
-      ),
-      onSelected: (_) => onSelected(),
     );
   }
 }
