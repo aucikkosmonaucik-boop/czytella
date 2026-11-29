@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:czytella/main.dart';
 import 'package:czytella/widgets/apk_download_dialog.dart';
-import 'package:czytella/widgets/mobile_app_banner.dart';
 import 'package:czytella/views/isbn_scanner_view.dart';
 
 void main() {
@@ -19,15 +18,12 @@ void main() {
     expect(find.text('Czytella'), findsWidgets);
     expect(find.text('Dodaj ogłoszenie'), findsOneWidget);
 
-    // Desktop "Wesprzyj" (navbar + banner card) and "Pobierz APK" buttons are present
-    expect(find.text('Wesprzyj'), findsNWidgets(2));
-    expect(find.text('Wesprzyj Czytellę'), findsOneWidget);
+    // Desktop "Wesprzyj" and "Pobierz APK" buttons are present in the navbar
+    expect(find.text('Wesprzyj'), findsOneWidget);
     expect(find.text('Pobierz APK'), findsWidgets);
 
-    // MobileAppBanner is visible on desktop
-    expect(find.byType(MobileAppBanner), findsOneWidget);
-    expect(find.textContaining('NOWOŚĆ • WERSJA MOBILNA'), findsOneWidget);
-    expect(find.textContaining('Pobierz darmowy plik APK z GitHub Releases'), findsOneWidget);
+    // Promo banners are removed
+    expect(find.textContaining('NOWOŚĆ • WERSJA MOBILNA'), findsNothing);
 
     // Desktop filter elements are visible (km radius chips removed)
     expect(find.text('W promieniu 5 km'), findsNothing);

@@ -6,7 +6,6 @@ import '../services/url_launcher_service.dart';
 import '../widgets/book_card.dart';
 import '../widgets/desktop_footer.dart';
 import '../widgets/location_filter_sheet.dart';
-import '../widgets/mobile_app_banner.dart';
 import 'create_listing_dialog.dart';
 import 'auth_dialog.dart';
 import 'user_profile_dialog.dart';
@@ -83,18 +82,10 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
       backgroundColor: theme.scaffoldBackgroundColor,
       body: CustomScrollView(
         slivers: [
-          // Banner for Mobile APK release
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-              child: const MobileAppBanner(),
-            ),
-          ),
-
           // Modern Desktop Filter Card
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
               child: Container(
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
@@ -625,11 +616,6 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
                 ],
               ),
             ),
-          ),
-
-          // Mobile APK promo banner
-          const SliverToBoxAdapter(
-            child: MobileAppBanner(),
           ),
 
           // Subheader: Result Count & Active Filters summary
