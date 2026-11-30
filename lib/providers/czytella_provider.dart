@@ -776,6 +776,34 @@ class CzytellaProvider with ChangeNotifier {
 
   // --- USER AUTH & PROFILE ---
 
+  String? _lastAuthError;
+  String? get lastAuthError => _lastAuthError;
+
+  bool _lastAuthRequiresVerification = false;
+  bool get lastAuthRequiresVerification => _lastAuthRequiresVerification;
+
+  String? _pendingVerificationEmail;
+  String? get pendingVerificationEmail => _pendingVerificationEmail;
+
+  Future<void> _completeSignIn(UserProfile profile) async {
+    final prefs = await SharedPreferences.getInstance();
+    final wasDifferentUser =
+        _currentUser != null && _currentUser!.email != profile.email;
+    _currentUser = profile;
+    _currentCity = profile.city;
+    _lastAuthError = null;
+    _lastAuthRequiresVerification = false;
+    _pendingVerificationEmail = null;
+    _loadUserScopedShelfAndWishlist(prefs);
+    if (wasDifferentUser) _conversations = [];
+    _recalculateListingOwnership();
+    _syncUserBooksWithListings();
+    await _saveState();
+    notifyListeners();
+    _syncConversationsWithBackend();
+    _syncWithBackendListings();
+  }
+
   Future<bool> register({
     required String name,
     required String email,
@@ -785,35 +813,73 @@ class CzytellaProvider with ChangeNotifier {
   }) async {
     final cleanEmail = email.trim().toLowerCase();
     final cleanName = name.trim();
-    if (cleanEmail.isEmpty || cleanName.isEmpty) return false;
+    if (cleanEmail.isEmpty || cleanName.isEmpty || password.length < 6) {
+      _lastAuthError = 'Uzupełnij poprawnie wszystkie wymagane pola.';
+      notifyListeners();
+      return false;
+    }
 
-    final profile = UserProfile(
-      id: 'user_${DateTime.now().millisecondsSinceEpoch}',
+    _lastAuthError = null;
+    _lastAuthRequiresVerification = false;
+
+    final res = await ApiService.registerAccount(
       name: cleanName,
       email: cleanEmail,
+      password: password,
       city: city.trim().isNotEmpty ? city.trim() : _currentCity,
       bio: bio?.trim(),
-      createdAt: DateTime.now(),
-      rating: 5.0,
-      completedExchanges: 0,
     );
 
-    final wasDifferentUser =
-        _currentUser != null && _currentUser!.email != cleanEmail;
-    _currentUser = profile;
-    _currentCity = profile.city;
-    final prefs = await SharedPreferences.getInstance();
-    _loadUserScopedShelfAndWishlist(prefs);
-    if (wasDifferentUser) {
-      _conversations = [];
+    if (res.success) {
+      _pendingVerificationEmail = res.email ?? cleanEmail;
+      _lastAuthRequiresVerification = true;
+      notifyListeners();
+      return true;
     }
-    _recalculateListingOwnership();
-    _syncUserBooksWithListings();
-    await _saveState();
+
+    _lastAuthError = res.error ?? 'Nie udało się utworzyć konta.';
     notifyListeners();
-    ApiService.saveUserProfile(profile);
-    _syncConversationsWithBackend();
-    return true;
+    return false;
+  }
+
+  Future<bool> verifyEmail({
+    required String email,
+    required String code,
+  }) async {
+    final cleanEmail = email.trim().toLowerCase();
+    final cleanCode = code.trim();
+    if (cleanEmail.isEmpty || cleanCode.isEmpty) {
+      _lastAuthError = 'Wpisz kod weryfikacyjny.';
+      notifyListeners();
+      return false;
+    }
+
+    _lastAuthError = null;
+    final res = await ApiService.verifyEmailCode(
+      email: cleanEmail,
+      code: cleanCode,
+    );
+
+    if (res.success && res.user != null) {
+      await _completeSignIn(res.user!);
+      return true;
+    }
+
+    _lastAuthError = res.error ?? 'Nieprawidłowy kod weryfikacyjny.';
+    notifyListeners();
+    return false;
+  }
+
+  Future<bool> resendVerificationCode({required String email}) async {
+    final cleanEmail = email.trim().toLowerCase();
+    if (cleanEmail.isEmpty) return false;
+    _lastAuthError = null;
+    final res = await ApiService.resendVerificationCode(email: cleanEmail);
+    if (!res.success) {
+      _lastAuthError = res.error ?? 'Nie udało się ponownie wysłać kodu.';
+    }
+    notifyListeners();
+    return res.success;
   }
 
   bool _isListingMine(Listing l, {String? previousName, String? previousId}) {
@@ -897,75 +963,48 @@ class CzytellaProvider with ChangeNotifier {
     required String password,
   }) async {
     final cleanEmail = email.trim().toLowerCase();
-    if (cleanEmail.isEmpty) return false;
-
-    final prefs = await SharedPreferences.getInstance();
-    final wasDifferentUser =
-        _currentUser != null && _currentUser!.email != cleanEmail;
-
-    // 1. Try to fetch existing profile from PostgreSQL database first
-    final remoteProfile = await ApiService.fetchUserProfile(cleanEmail);
-    if (remoteProfile != null) {
-      _currentUser = remoteProfile;
-      _currentCity = remoteProfile.city;
-      _loadUserScopedShelfAndWishlist(prefs);
-      if (wasDifferentUser) _conversations = [];
-      _recalculateListingOwnership();
-      _syncUserBooksWithListings();
-      await _saveState();
+    if (cleanEmail.isEmpty || password.isEmpty) {
+      _lastAuthError = 'Podaj adres e-mail i hasło.';
+      _lastAuthRequiresVerification = false;
       notifyListeners();
-      _syncConversationsWithBackend();
-      _syncWithBackendListings();
+      return false;
+    }
+
+    _lastAuthError = null;
+    _lastAuthRequiresVerification = false;
+
+    final res = await ApiService.loginAccount(
+      email: cleanEmail,
+      password: password,
+    );
+
+    if (res.success && res.user != null) {
+      final user = res.user!;
+      if (!user.isVerified) {
+        _lastAuthError =
+            'Konto nie zostało jeszcze zweryfikowane. Sprawdź skrzynkę e-mail.';
+        _lastAuthRequiresVerification = true;
+        _pendingVerificationEmail = user.email;
+        notifyListeners();
+        return false;
+      }
+      if (user.isBlocked && !user.isSuperAdmin) {
+        _lastAuthError =
+            'Twoje konto zostało zablokowane przez administratora.';
+        notifyListeners();
+        return false;
+      }
+      await _completeSignIn(user);
       return true;
     }
 
-    // 2. Check local storage
-    final savedProfileJson = prefs.getString('czytella_user_profile');
-    if (savedProfileJson != null) {
-      try {
-        final decoded = json.decode(savedProfileJson);
-        final profile = UserProfile.fromJson(decoded);
-        if (profile.email.toLowerCase() == cleanEmail) {
-          _currentUser = profile;
-          _currentCity = profile.city;
-          _loadUserScopedShelfAndWishlist(prefs);
-          if (wasDifferentUser) _conversations = [];
-          _recalculateListingOwnership();
-          _syncUserBooksWithListings();
-          await _saveState();
-          notifyListeners();
-          ApiService.saveUserProfile(profile);
-          _syncConversationsWithBackend();
-          return true;
-        }
-      } catch (_) {}
+    _lastAuthError = res.error ?? 'Nieprawidłowy adres e-mail lub hasło.';
+    _lastAuthRequiresVerification = res.requiresVerification;
+    if (res.requiresVerification) {
+      _pendingVerificationEmail = res.email ?? cleanEmail;
     }
-
-    // 3. Create fresh profile and persist to PostgreSQL
-    final namePart = cleanEmail.split('@').first;
-    final formattedName = namePart.isNotEmpty
-        ? '${namePart[0].toUpperCase()}${namePart.substring(1)}'
-        : 'Czytelnik';
-
-    final newProfile = UserProfile(
-      id: 'user_${DateTime.now().millisecondsSinceEpoch}',
-      name: formattedName,
-      email: cleanEmail,
-      city: _currentCity,
-      createdAt: DateTime.now(),
-      rating: 5.0,
-      completedExchanges: 0,
-    );
-    _currentUser = newProfile;
-    _loadUserScopedShelfAndWishlist(prefs);
-    if (wasDifferentUser) _conversations = [];
-    _recalculateListingOwnership();
-    _syncUserBooksWithListings();
-    await _saveState();
     notifyListeners();
-    ApiService.saveUserProfile(newProfile);
-    _syncConversationsWithBackend();
-    return true;
+    return false;
   }
 
   Future<void> logout() async {
@@ -1120,7 +1159,10 @@ class CzytellaProvider with ChangeNotifier {
         if (isLoggedIn && profileJson != null) {
           try {
             final decoded = json.decode(profileJson);
-            _currentUser = UserProfile.fromJson(decoded);
+            final cached = UserProfile.fromJson(decoded);
+            if (cached.isVerified && (!cached.isBlocked || cached.isSuperAdmin)) {
+              _currentUser = cached;
+            }
           } catch (_) {
             _currentUser = null;
           }
@@ -1130,8 +1172,12 @@ class CzytellaProvider with ChangeNotifier {
         // Sync profile from PostgreSQL in background
         ApiService.fetchUserProfile(_currentUser!.email).then((remote) {
           if (remote != null) {
-            _currentUser = remote;
-            _currentCity = remote.city;
+            if (!remote.isVerified || (remote.isBlocked && !remote.isSuperAdmin)) {
+              _currentUser = null;
+            } else {
+              _currentUser = remote;
+              _currentCity = remote.city;
+            }
             _saveState();
             notifyListeners();
           }

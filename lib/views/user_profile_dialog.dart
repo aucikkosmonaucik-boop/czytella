@@ -256,9 +256,10 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                                       ],
                                     ),
                                   ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 8, vertical: 3),
+                                if (profile.isVerified)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 3),
                                   decoration: BoxDecoration(
                                     color: theme.brightness == Brightness.dark
                                         ? Colors.green.shade900.withOpacity(0.3)

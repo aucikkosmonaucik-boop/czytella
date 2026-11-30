@@ -5,6 +5,15 @@ const fs = require('fs');
 const { Pool } = require('pg');
 require('dotenv').config();
 const { moderatePayload, checkImageWithExternalApiIfConfigured } = require('./moderation');
+const {
+  hashPassword,
+  verifyPassword,
+  generateVerificationCode,
+  getVerificationExpiry,
+  isValidEmail,
+  sendVerificationEmail,
+  sanitizeUserProfile,
+} = require('./auth');
 
 const app = express();
 const port = process.env.PORT || 8080;
@@ -127,10 +136,14 @@ async function initTables() {
       await pool.query(`
         ALTER TABLE users ADD COLUMN IF NOT EXISTS is_blocked BOOLEAN DEFAULT false;
         ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin BOOLEAN DEFAULT false;
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS is_verified BOOLEAN DEFAULT false;
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_code VARCHAR(16);
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_expires_at TIMESTAMP WITH TIME ZONE;
         ALTER TABLE listings ADD COLUMN IF NOT EXISTS views_count INT DEFAULT 0;
-        UPDATE users SET is_admin = true WHERE LOWER(email) = 'aucikkosmonaucik@gmail.com';
+        UPDATE users SET is_admin = true, is_verified = true WHERE LOWER(email) = 'aucikkosmonaucik@gmail.com';
       `);
-      console.log('✅ Admin, blocking, and views_count columns initialized.');
+      console.log('✅ Admin, auth, blocking, and views_count columns initialized.');
     } catch (colErr) {
       console.warn('Schema column note:', colErr.message);
     }
@@ -708,6 +721,481 @@ app.get('/googleaf4f33ce5f01eea5.html', (req, res) => {
   res.status(200).send('google-site-verification: googleaf4f33ce5f01eea5.html\n');
 });
 
+// ── Auth & Email Verification API ─────────────────────────────────────────────
+
+// POST /api/auth/register
+app.post('/api/auth/register', async (req, res) => {
+  const { name, email, password, city, bio } = req.body || {};
+  const cleanEmail = (email || '').trim().toLowerCase();
+  const cleanName = (name || '').trim();
+  const cleanCity = (city || 'Warszawa').trim() || 'Warszawa';
+  const cleanBio = bio ? String(bio).trim() : null;
+
+  if (!isValidEmail(cleanEmail)) {
+    return res.status(400).json({ error: 'Podaj poprawny adres e-mail.' });
+  }
+  if (!cleanName) {
+    return res.status(400).json({ error: 'Podaj imię lub pseudonim.' });
+  }
+  if (!password || String(password).length < 6) {
+    return res.status(400).json({ error: 'Hasło musi mieć minimum 6 znaków.' });
+  }
+
+  const modResult = moderatePayload({ name: cleanName, city: cleanCity, bio: cleanBio });
+  if (!modResult.ok) {
+    return res.status(400).json({
+      error: modResult.reason,
+      code: 'CONTENT_MODERATION_BLOCKED',
+      category: modResult.category,
+      field: modResult.field,
+    });
+  }
+
+  const passwordHash = hashPassword(password);
+  const verificationCode = generateVerificationCode();
+  const expiresAt = getVerificationExpiry();
+  const isSuperAdminEmail = cleanEmail === 'aucikkosmonaucik@gmail.com';
+  const baseUrl = `${req.protocol}://${req.get('host')}`;
+
+  if (pool) {
+    try {
+      const existing = await pool.query(
+        'SELECT id, is_verified, is_blocked, is_admin, rating, completed_exchanges, created_at FROM users WHERE LOWER(email) = $1 LIMIT 1',
+        [cleanEmail]
+      );
+
+      if (existing.rows.length > 0 && existing.rows[0].is_verified) {
+        return res.status(409).json({
+          error: 'Konto z tym adresem e-mail już istnieje. Zaloguj się.',
+          code: 'EMAIL_ALREADY_REGISTERED',
+        });
+      }
+
+      const id = existing.rows.length > 0 ? existing.rows[0].id : `user_${Date.now()}`;
+      const createdAt = existing.rows.length > 0 ? existing.rows[0].created_at : new Date();
+      const rating = existing.rows.length > 0 ? Number(existing.rows[0].rating || 5.0) : 5.0;
+      const completedExchanges = existing.rows.length > 0 ? Number(existing.rows[0].completed_exchanges || 0) : 0;
+      const isAdmin = isSuperAdminEmail || (existing.rows.length > 0 && !!existing.rows[0].is_admin);
+      const isBlocked = isSuperAdminEmail ? false : (existing.rows.length > 0 && !!existing.rows[0].is_blocked);
+
+      const profileJson = {
+        id,
+        name: cleanName,
+        email: cleanEmail,
+        city: cleanCity,
+        bio: cleanBio,
+        avatarUrl: null,
+        createdAt: new Date(createdAt).toISOString(),
+        rating,
+        completedExchanges,
+        isAdmin,
+        isBlocked,
+        isVerified: false,
+      };
+
+      await pool.query(
+        `
+        INSERT INTO users (
+          id, email, name, city, bio, avatar_url, rating, completed_exchanges,
+          is_admin, is_blocked, password_hash, is_verified, verification_code, verification_expires_at,
+          raw_json, updated_at
+        ) VALUES (
+          $1, $2, $3, $4, $5, NULL, $6, $7, $8, $9, $10, false, $11, $12, $13, NOW()
+        )
+        ON CONFLICT (email) DO UPDATE SET
+          name = EXCLUDED.name,
+          city = EXCLUDED.city,
+          bio = EXCLUDED.bio,
+          password_hash = EXCLUDED.password_hash,
+          is_verified = false,
+          verification_code = EXCLUDED.verification_code,
+          verification_expires_at = EXCLUDED.verification_expires_at,
+          raw_json = EXCLUDED.raw_json,
+          updated_at = NOW()
+        `,
+        [
+          id, cleanEmail, cleanName, cleanCity, cleanBio, rating, completedExchanges,
+          isAdmin, isBlocked, passwordHash, verificationCode, expiresAt, JSON.stringify(profileJson),
+        ]
+      );
+
+      const emailResult = await sendVerificationEmail({
+        email: cleanEmail,
+        name: cleanName,
+        code: verificationCode,
+        baseUrl,
+      });
+
+      return res.status(existing.rows.length > 0 ? 200 : 201).json({
+        success: true,
+        requiresVerification: true,
+        email: cleanEmail,
+        emailSent: emailResult.sent,
+        message: emailResult.sent
+          ? 'Wysłaliśmy 6-cyfrowy kod weryfikacyjny na Twój adres e-mail.'
+          : 'Konto utworzone. Skontaktuj się z administratorem lub sprawdź logi serwera, aby uzyskać kod weryfikacyjny.',
+      });
+    } catch (err) {
+      console.error('Error registering user in DB:', err.message);
+      return res.status(500).json({ error: 'Błąd serwera podczas rejestracji.' });
+    }
+  }
+
+  // In-memory fallback
+  const existingMem = inMemoryUsers[cleanEmail];
+  if (existingMem && existingMem.isVerified) {
+    return res.status(409).json({
+      error: 'Konto z tym adresem e-mail już istnieje. Zaloguj się.',
+      code: 'EMAIL_ALREADY_REGISTERED',
+    });
+  }
+
+  const id = existingMem ? existingMem.id : `user_${Date.now()}`;
+  inMemoryUsers[cleanEmail] = {
+    id,
+    name: cleanName,
+    email: cleanEmail,
+    city: cleanCity,
+    bio: cleanBio,
+    avatarUrl: null,
+    createdAt: existingMem ? existingMem.createdAt : new Date().toISOString(),
+    rating: existingMem ? existingMem.rating : 5.0,
+    completedExchanges: existingMem ? existingMem.completedExchanges : 0,
+    isAdmin: isSuperAdminEmail,
+    isBlocked: false,
+    isVerified: false,
+    passwordHash,
+    verificationCode,
+    verificationExpiresAt: expiresAt.toISOString(),
+  };
+
+  const emailResult = await sendVerificationEmail({
+    email: cleanEmail,
+    name: cleanName,
+    code: verificationCode,
+    baseUrl,
+  });
+
+  return res.status(existingMem ? 200 : 201).json({
+    success: true,
+    requiresVerification: true,
+    email: cleanEmail,
+    emailSent: emailResult.sent,
+    message: emailResult.sent
+      ? 'Wysłaliśmy 6-cyfrowy kod weryfikacyjny na Twój adres e-mail.'
+      : 'Konto utworzone. Skontaktuj się z administratorem lub sprawdź logi serwera, aby uzyskać kod weryfikacyjny.',
+  });
+});
+
+async function handleVerifyEmail(email, code) {
+  const cleanEmail = (email || '').trim().toLowerCase();
+  const cleanCode = (code || '').trim();
+
+  if (!isValidEmail(cleanEmail) || !cleanCode) {
+    return { status: 400, body: { error: 'Podaj adres e-mail oraz kod weryfikacyjny.' } };
+  }
+
+  if (pool) {
+    try {
+      const { rows } = await pool.query(
+        `SELECT id, email, name, city, bio, avatar_url, rating, completed_exchanges,
+                is_admin, is_blocked, is_verified, verification_code, verification_expires_at,
+                created_at, raw_json
+         FROM users WHERE LOWER(email) = $1 LIMIT 1`,
+        [cleanEmail]
+      );
+      if (rows.length === 0) {
+        return { status: 404, body: { error: 'Nie znaleziono konta dla tego adresu e-mail.' } };
+      }
+
+      const row = rows[0];
+      const isSuperAdminEmail = cleanEmail === 'aucikkosmonaucik@gmail.com';
+      if (row.is_blocked && !isSuperAdminEmail) {
+        return { status: 403, body: { error: 'Konto zostało zablokowane przez administratora.' } };
+      }
+
+      if (!row.is_verified) {
+        if (!row.verification_code || row.verification_code !== cleanCode) {
+          return { status: 400, body: { error: 'Nieprawidłowy kod weryfikacyjny.' } };
+        }
+        if (row.verification_expires_at && new Date(row.verification_expires_at) < new Date()) {
+          return {
+            status: 400,
+            body: { error: 'Kod weryfikacyjny wygasł. Wyślij nowy kod.', code: 'CODE_EXPIRED' },
+          };
+        }
+      }
+
+      const baseJson = row.raw_json || {
+        id: row.id,
+        name: row.name,
+        email: row.email,
+        city: row.city,
+        bio: row.bio,
+        avatarUrl: row.avatar_url,
+        createdAt: new Date(row.created_at).toISOString(),
+        rating: Number(row.rating || 5.0),
+        completedExchanges: Number(row.completed_exchanges || 0),
+      };
+      const verifiedUser = sanitizeUserProfile({
+        ...baseJson,
+        isAdmin: isSuperAdminEmail || !!row.is_admin || !!baseJson.isAdmin,
+        isBlocked: isSuperAdminEmail ? false : !!row.is_blocked,
+        isVerified: true,
+      });
+
+      await pool.query(
+        `UPDATE users
+         SET is_verified = true,
+             verification_code = NULL,
+             verification_expires_at = NULL,
+             raw_json = $1,
+             updated_at = NOW()
+         WHERE LOWER(email) = $2`,
+        [JSON.stringify(verifiedUser), cleanEmail]
+      );
+
+      return { status: 200, body: { success: true, user: verifiedUser } };
+    } catch (err) {
+      console.error('Error verifying user in DB:', err.message);
+      return { status: 500, body: { error: 'Błąd serwera podczas weryfikacji.' } };
+    }
+  }
+
+  const user = inMemoryUsers[cleanEmail];
+  if (!user) {
+    return { status: 404, body: { error: 'Nie znaleziono konta dla tego adresu e-mail.' } };
+  }
+  const isSuperAdminEmail = cleanEmail === 'aucikkosmonaucik@gmail.com';
+  if (user.isBlocked && !isSuperAdminEmail) {
+    return { status: 403, body: { error: 'Konto zostało zablokowane przez administratora.' } };
+  }
+  if (!user.isVerified) {
+    if (!user.verificationCode || user.verificationCode !== cleanCode) {
+      return { status: 400, body: { error: 'Nieprawidłowy kod weryfikacyjny.' } };
+    }
+    if (user.verificationExpiresAt && new Date(user.verificationExpiresAt) < new Date()) {
+      return {
+        status: 400,
+        body: { error: 'Kod weryfikacyjny wygasł. Wyślij nowy kod.', code: 'CODE_EXPIRED' },
+      };
+    }
+  }
+
+  user.isVerified = true;
+  user.verificationCode = null;
+  user.verificationExpiresAt = null;
+  return { status: 200, body: { success: true, user: sanitizeUserProfile(user) } };
+}
+
+// POST /api/auth/verify
+app.post('/api/auth/verify', async (req, res) => {
+  const { email, code } = req.body || {};
+  const result = await handleVerifyEmail(email, code);
+  res.status(result.status).json(result.body);
+});
+
+// GET /api/auth/verify (clickable link from email)
+app.get('/api/auth/verify', async (req, res) => {
+  const { email, code } = req.query || {};
+  const result = await handleVerifyEmail(email, code);
+  res.type('text/html');
+  if (result.status === 200) {
+    return res.status(200).send(`
+      <!doctype html>
+      <html lang="pl">
+      <head><meta charset="utf-8"><title>Czytella – E-mail zweryfikowany</title></head>
+      <body style="font-family: Arial, sans-serif; max-width: 520px; margin: 48px auto; padding: 24px; text-align: center; color: #222;">
+        <h2 style="color: #2E7D32;">Adres e-mail zweryfikowany!</h2>
+        <p>Twoje konto czytelnika w Czytelli jest już aktywne. Możesz wrócić do aplikacji i zalogować się.</p>
+      </body>
+      </html>
+    `);
+  }
+  return res.status(result.status).send(`
+    <!doctype html>
+    <html lang="pl">
+    <head><meta charset="utf-8"><title>Czytella – Błąd weryfikacji</title></head>
+    <body style="font-family: Arial, sans-serif; max-width: 520px; margin: 48px auto; padding: 24px; text-align: center; color: #222;">
+      <h2 style="color: #C62828;">Nie udało się zweryfikować konta</h2>
+      <p>${result.body.error || 'Wystąpił błąd.'}</p>
+    </body>
+    </html>
+  `);
+});
+
+// POST /api/auth/resend-code
+app.post('/api/auth/resend-code', async (req, res) => {
+  const cleanEmail = ((req.body && req.body.email) || '').trim().toLowerCase();
+  if (!isValidEmail(cleanEmail)) {
+    return res.status(400).json({ error: 'Podaj poprawny adres e-mail.' });
+  }
+
+  const verificationCode = generateVerificationCode();
+  const expiresAt = getVerificationExpiry();
+  const baseUrl = `${req.protocol}://${req.get('host')}`;
+
+  if (pool) {
+    try {
+      const { rows } = await pool.query(
+        'SELECT name, is_verified FROM users WHERE LOWER(email) = $1 LIMIT 1',
+        [cleanEmail]
+      );
+      if (rows.length === 0) {
+        return res.status(404).json({ error: 'Nie znaleziono konta dla tego adresu e-mail.' });
+      }
+      if (rows[0].is_verified) {
+        return res.status(400).json({ error: 'To konto jest już zweryfikowane. Możesz się zalogować.' });
+      }
+
+      await pool.query(
+        'UPDATE users SET verification_code = $1, verification_expires_at = $2, updated_at = NOW() WHERE LOWER(email) = $3',
+        [verificationCode, expiresAt, cleanEmail]
+      );
+
+      const emailResult = await sendVerificationEmail({
+        email: cleanEmail,
+        name: rows[0].name,
+        code: verificationCode,
+        baseUrl,
+      });
+
+      return res.json({
+        success: true,
+        emailSent: emailResult.sent,
+        message: emailResult.sent
+          ? 'Wysłaliśmy nowy kod weryfikacyjny na Twój adres e-mail.'
+          : 'Wygenerowano nowy kod weryfikacyjny (sprawdź logi serwera).',
+      });
+    } catch (err) {
+      console.error('Error resending verification code:', err.message);
+      return res.status(500).json({ error: 'Błąd serwera podczas wysyłania kodu.' });
+    }
+  }
+
+  const user = inMemoryUsers[cleanEmail];
+  if (!user) {
+    return res.status(404).json({ error: 'Nie znaleziono konta dla tego adresu e-mail.' });
+  }
+  if (user.isVerified) {
+    return res.status(400).json({ error: 'To konto jest już zweryfikowane. Możesz się zalogować.' });
+  }
+  user.verificationCode = verificationCode;
+  user.verificationExpiresAt = expiresAt.toISOString();
+
+  const emailResult = await sendVerificationEmail({
+    email: cleanEmail,
+    name: user.name,
+    code: verificationCode,
+    baseUrl,
+  });
+
+  return res.json({
+    success: true,
+    emailSent: emailResult.sent,
+    message: emailResult.sent
+      ? 'Wysłaliśmy nowy kod weryfikacyjny na Twój adres e-mail.'
+      : 'Wygenerowano nowy kod weryfikacyjny (sprawdź logi serwera).',
+  });
+});
+
+// POST /api/auth/login
+app.post('/api/auth/login', async (req, res) => {
+  const { email, password } = req.body || {};
+  const cleanEmail = (email || '').trim().toLowerCase();
+
+  if (!isValidEmail(cleanEmail) || !password) {
+    return res.status(400).json({ error: 'Podaj adres e-mail i hasło.' });
+  }
+
+  const isSuperAdminEmail = cleanEmail === 'aucikkosmonaucik@gmail.com';
+
+  if (pool) {
+    try {
+      const { rows } = await pool.query(
+        `SELECT id, email, name, city, bio, avatar_url, rating, completed_exchanges,
+                is_admin, is_blocked, is_verified, password_hash, created_at, raw_json
+         FROM users WHERE LOWER(email) = $1 LIMIT 1`,
+        [cleanEmail]
+      );
+      if (rows.length === 0) {
+        return res.status(401).json({ error: 'Nieprawidłowy adres e-mail lub hasło.' });
+      }
+
+      const row = rows[0];
+      if (!row.password_hash || !verifyPassword(password, row.password_hash)) {
+        return res.status(401).json({ error: 'Nieprawidłowy adres e-mail lub hasło.' });
+      }
+
+      if (row.is_blocked && !isSuperAdminEmail) {
+        return res.status(403).json({
+          error: 'Twoje konto zostało zablokowane przez administratora.',
+          code: 'ACCOUNT_BLOCKED',
+        });
+      }
+
+      if (!row.is_verified) {
+        return res.status(403).json({
+          error: 'Konto nie zostało jeszcze zweryfikowane. Wpisz kod z wiadomości e-mail.',
+          code: 'EMAIL_NOT_VERIFIED',
+          email: cleanEmail,
+        });
+      }
+
+      const baseJson = row.raw_json || {
+        id: row.id,
+        name: row.name,
+        email: row.email,
+        city: row.city,
+        bio: row.bio,
+        avatarUrl: row.avatar_url,
+        createdAt: new Date(row.created_at).toISOString(),
+        rating: Number(row.rating || 5.0),
+        completedExchanges: Number(row.completed_exchanges || 0),
+      };
+      const userJson = sanitizeUserProfile({
+        ...baseJson,
+        isAdmin: isSuperAdminEmail || !!row.is_admin || !!baseJson.isAdmin,
+        isBlocked: isSuperAdminEmail ? false : !!row.is_blocked,
+        isVerified: true,
+      });
+
+      return res.json({ success: true, user: userJson });
+    } catch (err) {
+      console.error('Error logging in user:', err.message);
+      return res.status(500).json({ error: 'Błąd serwera podczas logowania.' });
+    }
+  }
+
+  const user = inMemoryUsers[cleanEmail];
+  if (!user || !user.passwordHash || !verifyPassword(password, user.passwordHash)) {
+    return res.status(401).json({ error: 'Nieprawidłowy adres e-mail lub hasło.' });
+  }
+  if (user.isBlocked && !isSuperAdminEmail) {
+    return res.status(403).json({
+      error: 'Twoje konto zostało zablokowane przez administratora.',
+      code: 'ACCOUNT_BLOCKED',
+    });
+  }
+  if (!user.isVerified) {
+    return res.status(403).json({
+      error: 'Konto nie zostało jeszcze zweryfikowane. Wpisz kod z wiadomości e-mail.',
+      code: 'EMAIL_NOT_VERIFIED',
+      email: cleanEmail,
+    });
+  }
+
+  return res.json({
+    success: true,
+    user: sanitizeUserProfile({
+      ...user,
+      isAdmin: isSuperAdminEmail || !!user.isAdmin,
+      isBlocked: isSuperAdminEmail ? false : !!user.isBlocked,
+      isVerified: true,
+    }),
+  });
+});
+
 // ── Users & Profiles API ───────────────────────────────────────────────────────
 
 // GET /api/users/:email
@@ -717,11 +1205,15 @@ app.get('/api/users/:email', async (req, res) => {
 
   if (pool) {
     try {
-      const { rows } = await pool.query('SELECT raw_json, is_blocked, is_admin FROM users WHERE LOWER(email) = $1 LIMIT 1', [email]);
+      const { rows } = await pool.query(
+        'SELECT raw_json, is_blocked, is_admin, is_verified FROM users WHERE LOWER(email) = $1 LIMIT 1',
+        [email]
+      );
       if (rows.length > 0 && rows[0].raw_json) {
-        const userJson = rows[0].raw_json;
+        const userJson = sanitizeUserProfile(rows[0].raw_json);
         userJson.isBlocked = isSuperAdminEmail ? false : !!rows[0].is_blocked;
         userJson.isAdmin = isSuperAdminEmail || !!rows[0].is_admin || !!userJson.isAdmin;
+        userJson.isVerified = !!rows[0].is_verified;
         return res.json(userJson);
       }
       return res.status(404).json({ error: 'User not found' });
@@ -732,9 +1224,11 @@ app.get('/api/users/:email', async (req, res) => {
   }
   const user = inMemoryUsers[email];
   if (user) {
-    user.isAdmin = isSuperAdminEmail || !!user.isAdmin;
-    user.isBlocked = isSuperAdminEmail ? false : !!user.isBlocked;
-    return res.json(user);
+    const safeUser = sanitizeUserProfile(user);
+    safeUser.isAdmin = isSuperAdminEmail || !!user.isAdmin;
+    safeUser.isBlocked = isSuperAdminEmail ? false : !!user.isBlocked;
+    safeUser.isVerified = !!user.isVerified;
+    return res.json(safeUser);
   }
   res.status(404).json({ error: 'User not found' });
 });
@@ -787,7 +1281,7 @@ app.post('/api/users', async (req, res) => {
   const isAdmin = isSuperAdminEmail || !!profile.isAdmin;
   const isBlocked = isSuperAdminEmail ? false : !!profile.isBlocked;
 
-  const normalizedProfile = {
+  const normalizedProfile = sanitizeUserProfile({
     ...profile,
     id,
     email,
@@ -799,7 +1293,8 @@ app.post('/api/users', async (req, res) => {
     completedExchanges,
     isAdmin,
     isBlocked,
-  };
+    isVerified: false,
+  });
 
   if (pool) {
     try {
@@ -807,7 +1302,7 @@ app.post('/api/users', async (req, res) => {
       let oldId = null;
       try {
         const existing = await pool.query(
-          'SELECT id, name, is_admin, is_blocked FROM users WHERE LOWER(email) = $1 LIMIT 1',
+          'SELECT id, name, is_admin, is_blocked, is_verified FROM users WHERE LOWER(email) = $1 LIMIT 1',
           [email]
         );
         if (existing.rows.length > 0) {
@@ -815,6 +1310,7 @@ app.post('/api/users', async (req, res) => {
           oldId = existing.rows[0].id;
           if (existing.rows[0].is_admin) normalizedProfile.isAdmin = true;
           if (existing.rows[0].is_blocked && !isSuperAdminEmail) normalizedProfile.isBlocked = true;
+          normalizedProfile.isVerified = !!existing.rows[0].is_verified;
         }
       } catch (_) {}
 

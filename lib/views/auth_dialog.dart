@@ -42,6 +42,14 @@ class _AuthDialogState extends State<AuthDialog>
   bool _registerLoading = false;
   bool _acceptTerms = true;
 
+  // Email verification step
+  final _verificationCodeController = TextEditingController();
+  bool _awaitingVerification = false;
+  String _verificationEmail = '';
+  bool _verifyLoading = false;
+  bool _resendLoading = false;
+  String? _authErrorMessage;
+
   @override
   void initState() {
     super.initState();
@@ -70,12 +78,16 @@ class _AuthDialogState extends State<AuthDialog>
     _registerPasswordController.dispose();
     _registerCityController.dispose();
     _registerBioController.dispose();
+    _verificationCodeController.dispose();
     super.dispose();
   }
 
   Future<void> _handleLogin() async {
     if (!_loginFormKey.currentState!.validate()) return;
-    setState(() => _loginLoading = true);
+    setState(() {
+      _loginLoading = true;
+      _authErrorMessage = null;
+    });
 
     final provider = context.read<CzytellaProvider>();
     final success = await provider.login(
@@ -116,6 +128,18 @@ class _AuthDialogState extends State<AuthDialog>
           ),
         ),
       );
+    } else if (provider.lastAuthRequiresVerification) {
+      setState(() {
+        _awaitingVerification = true;
+        _verificationEmail = provider.pendingVerificationEmail ??
+            _loginEmailController.text.trim().toLowerCase();
+        _authErrorMessage = provider.lastAuthError;
+      });
+    } else {
+      setState(() {
+        _authErrorMessage =
+            provider.lastAuthError ?? 'Nieprawidłowy adres e-mail lub hasło.';
+      });
     }
   }
 
@@ -131,7 +155,10 @@ class _AuthDialogState extends State<AuthDialog>
       return;
     }
 
-    setState(() => _registerLoading = true);
+    setState(() {
+      _registerLoading = true;
+      _authErrorMessage = null;
+    });
     final provider = context.read<CzytellaProvider>();
     final success = await provider.register(
       name: _registerNameController.text,
@@ -147,17 +174,52 @@ class _AuthDialogState extends State<AuthDialog>
     setState(() => _registerLoading = false);
 
     if (success) {
+      setState(() {
+        _awaitingVerification = true;
+        _verificationEmail = provider.pendingVerificationEmail ??
+            _registerEmailController.text.trim().toLowerCase();
+        _authErrorMessage = null;
+      });
+    } else {
+      setState(() {
+        _authErrorMessage =
+            provider.lastAuthError ?? 'Nie udało się utworzyć konta.';
+      });
+    }
+  }
+
+  Future<void> _handleVerifyCode() async {
+    final code = _verificationCodeController.text.trim();
+    if (code.length < 6) {
+      setState(() => _authErrorMessage = 'Wpisz 6-cyfrowy kod weryfikacyjny.');
+      return;
+    }
+
+    setState(() {
+      _verifyLoading = true;
+      _authErrorMessage = null;
+    });
+    final provider = context.read<CzytellaProvider>();
+    final success = await provider.verifyEmail(
+      email: _verificationEmail,
+      code: code,
+    );
+
+    if (!mounted) return;
+    setState(() => _verifyLoading = false);
+
+    if (success) {
       Navigator.of(context).pop(true);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Row(
             children: [
-              const Icon(Icons.check_circle_rounded,
+              const Icon(Icons.verified_user_rounded,
                   color: Colors.white, size: 22),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  'Konto utworzone pomyślnie! Witaj w Czytella, ${provider.currentUser?.name}!',
+                  'Konto zweryfikowane! Witaj w Czytella, ${provider.currentUser?.name ?? "Czytelniku"}!',
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 15,
@@ -176,6 +238,37 @@ class _AuthDialogState extends State<AuthDialog>
           ),
         ),
       );
+    } else {
+      setState(() {
+        _authErrorMessage =
+            provider.lastAuthError ?? 'Nieprawidłowy kod weryfikacyjny.';
+      });
+    }
+  }
+
+  Future<void> _handleResendCode() async {
+    setState(() {
+      _resendLoading = true;
+      _authErrorMessage = null;
+    });
+    final provider = context.read<CzytellaProvider>();
+    final success =
+        await provider.resendVerificationCode(email: _verificationEmail);
+    if (!mounted) return;
+    setState(() => _resendLoading = false);
+
+    if (success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Wysłaliśmy nowy kod weryfikacyjny na Twój e-mail.'),
+          backgroundColor: Color(0xFF2E7D32),
+        ),
+      );
+    } else {
+      setState(() {
+        _authErrorMessage =
+            provider.lastAuthError ?? 'Nie udało się wysłać nowego kodu.';
+      });
     }
   }
 
@@ -233,34 +326,43 @@ class _AuthDialogState extends State<AuthDialog>
                   tooltip: 'Zamknij',
                 ),
               ],
-              bottom: TabBar(
-                controller: _tabController,
-                indicatorColor: theme.colorScheme.primary,
-                indicatorWeight: 3,
-                labelColor: theme.colorScheme.primary,
-                unselectedLabelColor: theme.brightness == Brightness.dark
-                    ? Colors.grey.shade400
-                    : Colors.grey.shade600,
-                labelStyle: const TextStyle(fontWeight: FontWeight.bold),
-                tabs: const [
-                  Tab(
-                    icon: Icon(Icons.login_rounded, size: 20),
-                    text: 'Logowanie',
-                  ),
-                  Tab(
-                    icon: Icon(Icons.person_add_alt_1_rounded, size: 20),
-                    text: 'Rejestracja',
-                  ),
-                ],
-              ),
+              bottom: _awaitingVerification
+                  ? null
+                  : TabBar(
+                      controller: _tabController,
+                      indicatorColor: theme.colorScheme.primary,
+                      indicatorWeight: 3,
+                      labelColor: theme.colorScheme.primary,
+                      unselectedLabelColor: theme.brightness == Brightness.dark
+                          ? Colors.grey.shade400
+                          : Colors.grey.shade600,
+                      labelStyle: const TextStyle(fontWeight: FontWeight.bold),
+                      onTap: (_) {
+                        if (_authErrorMessage != null) {
+                          setState(() => _authErrorMessage = null);
+                        }
+                      },
+                      tabs: const [
+                        Tab(
+                          icon: Icon(Icons.login_rounded, size: 20),
+                          text: 'Logowanie',
+                        ),
+                        Tab(
+                          icon: Icon(Icons.person_add_alt_1_rounded, size: 20),
+                          text: 'Rejestracja',
+                        ),
+                      ],
+                    ),
             ),
-            body: TabBarView(
-              controller: _tabController,
-              children: [
-                _buildLoginTab(theme),
-                _buildRegisterTab(theme),
-              ],
-            ),
+            body: _awaitingVerification
+                ? _buildVerificationView(theme)
+                : TabBarView(
+                    controller: _tabController,
+                    children: [
+                      _buildLoginTab(theme),
+                      _buildRegisterTab(theme),
+                    ],
+                  ),
           ),
         ),
       ),
@@ -294,6 +396,10 @@ class _AuthDialogState extends State<AuthDialog>
               ),
             ),
             const SizedBox(height: 20),
+            if (_authErrorMessage != null) ...[
+              _buildErrorBanner(_authErrorMessage!),
+              const SizedBox(height: 14),
+            ],
 
             // Email
             TextFormField(
@@ -562,12 +668,161 @@ class _AuthDialogState extends State<AuthDialog>
             // Switch to login tab
             Center(
               child: TextButton(
-                onPressed: () => _tabController.animateTo(0),
+                onPressed: () {
+                  setState(() => _authErrorMessage = null);
+                  _tabController.animateTo(0);
+                },
                 child: const Text('Masz już konto? Zaloguj się'),
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildErrorBanner(String message) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.red.shade50,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.red.shade300),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.error_outline_rounded,
+              color: Colors.red.shade700, size: 20),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: TextStyle(
+                color: Colors.red.shade900,
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildVerificationView(ThemeData theme) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.primary.withValues(alpha: 0.1),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.mark_email_read_outlined,
+                size: 40,
+                color: theme.colorScheme.primary,
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Potwierdź adres e-mail',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+              color: theme.colorScheme.primary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Wysłaliśmy 6-cyfrowy kod weryfikacyjny na adres $_verificationEmail. Wpisz go poniżej lub kliknij link w wiadomości, aby aktywować konto czytelnika.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 13,
+              color: theme.brightness == Brightness.dark
+                  ? Colors.grey.shade400
+                  : Colors.grey.shade700,
+            ),
+          ),
+          const SizedBox(height: 20),
+          if (_authErrorMessage != null) ...[
+            _buildErrorBanner(_authErrorMessage!),
+            const SizedBox(height: 14),
+          ],
+          TextFormField(
+            controller: _verificationCodeController,
+            keyboardType: TextInputType.number,
+            maxLength: 6,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 6,
+            ),
+            decoration: InputDecoration(
+              labelText: 'Kod weryfikacyjny (6 cyfr)',
+              hintText: '123456',
+              counterText: '',
+              prefixIcon: const Icon(Icons.verified_user_outlined),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: theme.colorScheme.primary,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            icon: _verifyLoading
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                        color: Colors.white, strokeWidth: 2),
+                  )
+                : const Icon(Icons.check_circle_outline_rounded, size: 20),
+            label: Text(
+              _verifyLoading ? 'Weryfikacja...' : 'Zweryfikuj i zaloguj się',
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+            ),
+            onPressed: _verifyLoading ? null : _handleVerifyCode,
+          ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              TextButton(
+                onPressed: _resendLoading ? null : _handleResendCode,
+                child: Text(
+                  _resendLoading ? 'Wysyłanie...' : 'Wyślij kod ponownie',
+                ),
+              ),
+              TextButton(
+                onPressed: () {
+                  setState(() {
+                    _awaitingVerification = false;
+                    _authErrorMessage = null;
+                    _verificationCodeController.clear();
+                  });
+                },
+                child: const Text('Wróć do logowania'),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

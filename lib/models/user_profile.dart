@@ -10,6 +10,7 @@ class UserProfile {
   final int completedExchanges;
   final bool isAdmin;
   final bool isBlocked;
+  final bool isVerified;
 
   const UserProfile({
     required this.id,
@@ -23,6 +24,7 @@ class UserProfile {
     this.completedExchanges = 0,
     this.isAdmin = false,
     this.isBlocked = false,
+    this.isVerified = false,
   });
 
   bool get isSuperAdmin =>
@@ -48,6 +50,7 @@ class UserProfile {
     int? completedExchanges,
     bool? isAdmin,
     bool? isBlocked,
+    bool? isVerified,
   }) {
     return UserProfile(
       id: id ?? this.id,
@@ -61,6 +64,7 @@ class UserProfile {
       completedExchanges: completedExchanges ?? this.completedExchanges,
       isAdmin: isAdmin ?? this.isAdmin,
       isBlocked: isBlocked ?? this.isBlocked,
+      isVerified: isVerified ?? this.isVerified,
     );
   }
 
@@ -77,6 +81,7 @@ class UserProfile {
       'completedExchanges': completedExchanges,
       'isAdmin': isSuperAdmin,
       'isBlocked': isBlocked,
+      'isVerified': isVerified,
     };
   }
 
@@ -97,6 +102,7 @@ class UserProfile {
       completedExchanges: (json['completedExchanges'] as num?)?.toInt() ?? 0,
       isAdmin: isSuper || (json['isAdmin'] as bool? ?? false),
       isBlocked: isSuper ? false : (json['isBlocked'] as bool? ?? false),
+      isVerified: json['isVerified'] as bool? ?? false,
     );
   }
 }

@@ -6,6 +6,26 @@ import '../models/listing.dart';
 import '../models/user_profile.dart';
 import '../models/chat_message.dart';
 
+class AuthApiResult {
+  final bool success;
+  final bool requiresVerification;
+  final String? email;
+  final String? error;
+  final String? code;
+  final String? message;
+  final UserProfile? user;
+
+  const AuthApiResult({
+    required this.success,
+    this.requiresVerification = false,
+    this.email,
+    this.error,
+    this.code,
+    this.message,
+    this.user,
+  });
+}
+
 class ApiService {
   static const String _defaultProductionUrl =
       'https://czytella-production.up.railway.app';
@@ -13,6 +33,23 @@ class ApiService {
   
   // Default Railway production URL
   static String _baseUrl = _defaultProductionUrl;
+
+  @visibleForTesting
+  static http.Client? testHttpClient;
+
+  static Future<http.Response> _postJson(Uri uri, Map<String, dynamic> body) {
+    final client = testHttpClient;
+    final headers = {'Content-Type': 'application/json; charset=utf-8'};
+    final encoded = json.encode(body);
+    if (client != null) {
+      return client
+          .post(uri, headers: headers, body: encoded)
+          .timeout(const Duration(seconds: 8));
+    }
+    return http
+        .post(uri, headers: headers, body: encoded)
+        .timeout(const Duration(seconds: 8));
+  }
 
   static String get baseUrl => _baseUrl;
 
@@ -195,6 +232,145 @@ class ApiService {
       return false;
     }
   }
+  /// Register a new reader account (requires email verification before login)
+  static Future<AuthApiResult> registerAccount({
+    required String name,
+    required String email,
+    required String password,
+    required String city,
+    String? bio,
+  }) async {
+    try {
+      final uri = _getUri('/api/auth/register');
+      final res = await _postJson(uri, {
+        'name': name,
+        'email': email,
+        'password': password,
+        'city': city,
+        if (bio != null && bio.trim().isNotEmpty) 'bio': bio.trim(),
+      });
+      final Map<String, dynamic> data =
+          json.decode(utf8.decode(res.bodyBytes));
+      if (res.statusCode == 200 || res.statusCode == 201) {
+        return AuthApiResult(
+          success: true,
+          requiresVerification: data['requiresVerification'] as bool? ?? true,
+          email: data['email'] as String? ?? email.trim().toLowerCase(),
+          message: data['message'] as String?,
+        );
+      }
+      return AuthApiResult(
+        success: false,
+        error: data['error'] as String? ?? 'Nie udało się utworzyć konta.',
+        code: data['code'] as String?,
+      );
+    } catch (e) {
+      debugPrint('ApiService.registerAccount error: $e');
+      return const AuthApiResult(
+        success: false,
+        error: 'Brak połączenia z serwerem. Spróbuj ponownie za chwilę.',
+      );
+    }
+  }
+
+  /// Verify a registered email address using the 6-digit code
+  static Future<AuthApiResult> verifyEmailCode({
+    required String email,
+    required String code,
+  }) async {
+    try {
+      final uri = _getUri('/api/auth/verify');
+      final res = await _postJson(uri, {
+        'email': email,
+        'code': code,
+      });
+      final Map<String, dynamic> data =
+          json.decode(utf8.decode(res.bodyBytes));
+      if (res.statusCode == 200 && data['user'] != null) {
+        return AuthApiResult(
+          success: true,
+          user: UserProfile.fromJson(Map<String, dynamic>.from(data['user'])),
+        );
+      }
+      return AuthApiResult(
+        success: false,
+        error: data['error'] as String? ?? 'Nieprawidłowy kod weryfikacyjny.',
+        code: data['code'] as String?,
+      );
+    } catch (e) {
+      debugPrint('ApiService.verifyEmailCode error: $e');
+      return const AuthApiResult(
+        success: false,
+        error: 'Brak połączenia z serwerem podczas weryfikacji.',
+      );
+    }
+  }
+
+  /// Resend the 6-digit email verification code
+  static Future<AuthApiResult> resendVerificationCode({
+    required String email,
+  }) async {
+    try {
+      final uri = _getUri('/api/auth/resend-code');
+      final res = await _postJson(uri, {'email': email});
+      final Map<String, dynamic> data =
+          json.decode(utf8.decode(res.bodyBytes));
+      if (res.statusCode == 200) {
+        return AuthApiResult(
+          success: true,
+          email: email.trim().toLowerCase(),
+          message: data['message'] as String?,
+        );
+      }
+      return AuthApiResult(
+        success: false,
+        error: data['error'] as String? ?? 'Nie udało się wysłać kodu.',
+        code: data['code'] as String?,
+      );
+    } catch (e) {
+      debugPrint('ApiService.resendVerificationCode error: $e');
+      return const AuthApiResult(
+        success: false,
+        error: 'Brak połączenia z serwerem.',
+      );
+    }
+  }
+
+  /// Authenticate a verified reader account with email and password
+  static Future<AuthApiResult> loginAccount({
+    required String email,
+    required String password,
+  }) async {
+    try {
+      final uri = _getUri('/api/auth/login');
+      final res = await _postJson(uri, {
+        'email': email,
+        'password': password,
+      });
+      final Map<String, dynamic> data =
+          json.decode(utf8.decode(res.bodyBytes));
+      if (res.statusCode == 200 && data['user'] != null) {
+        return AuthApiResult(
+          success: true,
+          user: UserProfile.fromJson(Map<String, dynamic>.from(data['user'])),
+        );
+      }
+      return AuthApiResult(
+        success: false,
+        requiresVerification: data['code'] == 'EMAIL_NOT_VERIFIED',
+        email: data['email'] as String?,
+        error: data['error'] as String? ?? 'Nieprawidłowy e-mail lub hasło.',
+        code: data['code'] as String?,
+      );
+    } catch (e) {
+      debugPrint('ApiService.loginAccount error: $e');
+      return const AuthApiResult(
+        success: false,
+        error: 'Brak połączenia z serwerem. Spróbuj ponownie za chwilę.',
+      );
+    }
+  }
+
   /// Fetch user profile by email from PostgreSQL backend
   static Future<UserProfile?> fetchUserProfile(String email) async {
     try {

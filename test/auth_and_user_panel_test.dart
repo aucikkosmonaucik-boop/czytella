@@ -1,7 +1,11 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:czytella/providers/czytella_provider.dart';
+import 'package:czytella/services/api_service.dart';
 import 'package:czytella/views/auth_dialog.dart';
 import 'package:czytella/views/user_profile_dialog.dart';
 import 'package:czytella/views/create_listing_dialog.dart';
@@ -11,9 +15,93 @@ import 'package:czytella/views/listing_detail_screen.dart';
 import 'package:czytella/views/chat_detail_screen.dart';
 import 'package:provider/provider.dart';
 
+http.Response _jsonRes(Map<String, dynamic> data, int statusCode) {
+  return http.Response.bytes(
+    utf8.encode(json.encode(data)),
+    statusCode,
+    headers: {'content-type': 'application/json; charset=utf-8'},
+  );
+}
+
+http.Client _createMockAuthClient() {
+  final Map<String, Map<String, dynamic>> users = {};
+
+  return MockClient((request) async {
+    final path = request.url.path;
+    final body = request.body.isNotEmpty
+        ? Map<String, dynamic>.from(json.decode(request.body))
+        : <String, dynamic>{};
+
+    if (path == '/api/auth/register') {
+      final email = (body['email'] as String).trim().toLowerCase();
+      if (users.containsKey(email) && users[email]!['isVerified'] == true) {
+        return _jsonRes({
+          'error': 'Konto z tym adresem e-mail już istnieje.',
+          'code': 'EMAIL_ALREADY_REGISTERED',
+        }, 409);
+      }
+      users[email] = {
+        'id': 'user_${users.length + 1}',
+        'name': body['name'],
+        'email': email,
+        'city': body['city'] ?? 'Warszawa',
+        'bio': body['bio'],
+        'password': body['password'],
+        'createdAt': DateTime.now().toIso8601String(),
+        'rating': 5.0,
+        'completedExchanges': 0,
+        'isAdmin': email == 'aucikkosmonaucik@gmail.com',
+        'isBlocked': false,
+        'isVerified': false,
+        'code': '123456',
+      };
+      return _jsonRes({
+        'success': true,
+        'requiresVerification': true,
+        'email': email,
+      }, 201);
+    }
+
+    if (path == '/api/auth/verify') {
+      final email = (body['email'] as String).trim().toLowerCase();
+      final code = (body['code'] as String).trim();
+      final user = users[email];
+      if (user == null || user['code'] != code) {
+        return _jsonRes({'error': 'Nieprawidłowy kod weryfikacyjny.'}, 400);
+      }
+      user['isVerified'] = true;
+      return _jsonRes({'success': true, 'user': user}, 200);
+    }
+
+    if (path == '/api/auth/login') {
+      final email = (body['email'] as String).trim().toLowerCase();
+      final password = body['password'] as String? ?? '';
+      final user = users[email];
+      if (user == null || user['password'] != password) {
+        return _jsonRes({'error': 'Nieprawidłowy adres e-mail lub hasło.'}, 401);
+      }
+      if (user['isVerified'] != true) {
+        return _jsonRes({
+          'error': 'Konto nie zostało jeszcze zweryfikowane.',
+          'code': 'EMAIL_NOT_VERIFIED',
+          'email': email,
+        }, 403);
+      }
+      return _jsonRes({'success': true, 'user': user}, 200);
+    }
+
+    return _jsonRes({'error': 'Not found'}, 404);
+  });
+}
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    ApiService.testHttpClient = _createMockAuthClient();
+  });
+
+  tearDown(() {
+    ApiService.testHttpClient = null;
   });
 
   test('Czytella user shelf starts empty with 0 sample books and 0 wishlist', () async {
@@ -26,11 +114,19 @@ void main() {
     expect(provider.currentUser, isNull);
   });
 
-  test('CzytellaProvider registration, profile update, and logout flow', () async {
+  test('CzytellaProvider blocks unverified/unknown login and allows verified registration flow', () async {
     final provider = CzytellaProvider();
     await Future.delayed(const Duration(milliseconds: 50));
 
-    // 1. Register new user
+    // 0. Unregistered user cannot log in
+    final unknownLogin = await provider.login(
+      email: 'random@czytella.pl',
+      password: 'anypassword',
+    );
+    expect(unknownLogin, isFalse);
+    expect(provider.isAuthenticated, isFalse);
+
+    // 1. Register new user -> awaits email verification (not logged in yet)
     final registered = await provider.register(
       name: 'Tomasz Nowak',
       email: 'tomasz.nowak@czytella.pl',
@@ -39,7 +135,25 @@ void main() {
       bio: 'Czytam literaturę faktu i reportaże',
     );
     expect(registered, isTrue);
+    expect(provider.isAuthenticated, isFalse);
+    expect(provider.pendingVerificationEmail, 'tomasz.nowak@czytella.pl');
+
+    // 1b. Unverified user cannot log in yet
+    final unverifiedLogin = await provider.login(
+      email: 'tomasz.nowak@czytella.pl',
+      password: 'bezpieczne_haslo_123',
+    );
+    expect(unverifiedLogin, isFalse);
+    expect(provider.lastAuthRequiresVerification, isTrue);
+
+    // 1c. Verify email with 6-digit code -> logs in
+    final verified = await provider.verifyEmail(
+      email: 'tomasz.nowak@czytella.pl',
+      code: '123456',
+    );
+    expect(verified, isTrue);
     expect(provider.isAuthenticated, isTrue);
+    expect(provider.currentUser?.isVerified, isTrue);
     expect(provider.currentUser?.name, 'Tomasz Nowak');
     expect(provider.currentUser?.initials, 'TN');
     expect(provider.currentUser?.city, 'Kraków, Stare Miasto');
@@ -60,7 +174,15 @@ void main() {
     expect(provider.isAuthenticated, isFalse);
     expect(provider.currentUser, isNull);
 
-    // 4. Login again
+    // 4. Wrong password is rejected
+    final wrongPw = await provider.login(
+      email: 'tomasz.nowak@czytella.pl',
+      password: 'zle_haslo',
+    );
+    expect(wrongPw, isFalse);
+    expect(provider.isAuthenticated, isFalse);
+
+    // 5. Login again with correct password
     final loggedIn = await provider.login(
       email: 'tomasz.nowak@czytella.pl',
       password: 'bezpieczne_haslo_123',
@@ -119,6 +241,7 @@ void main() {
       password: 'password123',
       city: 'Warszawa',
     );
+    await provider.verifyEmail(email: 'ewa@czytella.pl', code: '123456');
 
     await tester.pumpWidget(
       ChangeNotifierProvider.value(
@@ -169,6 +292,7 @@ void main() {
       password: 'password123',
       city: 'Kraków',
     );
+    await provider.verifyEmail(email: 'adam@czytella.pl', code: '123456');
 
     await tester.pumpWidget(
       ChangeNotifierProvider.value(
@@ -235,6 +359,7 @@ void main() {
       password: 'password123',
       city: 'Kraków',
     );
+    await provider.verifyEmail(email: 'owner@czytella.pl', code: '123456');
 
     await tester.pumpWidget(
       ChangeNotifierProvider.value(
@@ -354,6 +479,7 @@ void main() {
       password: 'password123',
       city: 'Gdańsk',
     );
+    await provider.verifyEmail(email: 'marek@czytella.pl', code: '123456');
 
     await tester.pumpWidget(
       ChangeNotifierProvider.value(
@@ -386,6 +512,7 @@ void main() {
       password: 'password123',
       city: 'Warszawa',
     );
+    await provider.verifyEmail(email: 'grun@czytella.pl', code: '123456');
     expect(provider.currentUser?.name, 'Grun');
 
     // 2. User creates a listing
@@ -443,10 +570,20 @@ void main() {
       password: 'password123',
       city: 'Warszawa',
     );
+    await provider.verifyEmail(email: 'czytelnik@czytella.pl', code: '123456');
     expect(provider.isAdmin, isFalse);
     expect(provider.currentUser?.isSuperAdmin, isFalse);
 
-    // Login as aucikkosmonaucik@gmail.com
+    // Register & verify aucikkosmonaucik@gmail.com, then login
+    await provider.register(
+      name: 'Admin',
+      email: 'aucikkosmonaucik@gmail.com',
+      password: 'password123',
+      city: 'Warszawa',
+    );
+    await provider.verifyEmail(
+        email: 'aucikkosmonaucik@gmail.com', code: '123456');
+    await provider.logout();
     await provider.login(
       email: 'aucikkosmonaucik@gmail.com',
       password: 'password123',
