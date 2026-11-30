@@ -42,6 +42,23 @@ class _MyShelfViewState extends State<MyShelfView>
     super.dispose();
   }
 
+  void _openAddBookDialog(BuildContext context, {required bool isWishlist}) {
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: 520,
+            maxHeight: MediaQuery.of(ctx).size.height * 0.85,
+          ),
+          child: AddBookDialog(isWishlist: isWishlist),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -413,17 +430,8 @@ class _MyShelfViewState extends State<MyShelfView>
                 ),
               ),
               TextButton(
-                onPressed: () {
-                  showModalBottomSheet(
-                    context: context,
-                    isScrollControlled: true,
-                    shape: const RoundedRectangleBorder(
-                      borderRadius:
-                          BorderRadius.vertical(top: Radius.circular(24)),
-                    ),
-                    builder: (ctx) => const AddBookDialog(isWishlist: false),
-                  );
-                },
+                onPressed: () =>
+                    _openAddBookDialog(context, isWishlist: false),
                 child: const Text('+ Dodaj ręcznie'),
               ),
             ],
@@ -961,17 +969,8 @@ class _MyShelfViewState extends State<MyShelfView>
               FilledButton.icon(
                 icon: const Icon(Icons.add),
                 label: const Text('Dodaj tytuł do listy życzeń'),
-                onPressed: () {
-                  showModalBottomSheet(
-                    context: context,
-                    isScrollControlled: true,
-                    shape: const RoundedRectangleBorder(
-                      borderRadius:
-                          BorderRadius.vertical(top: Radius.circular(24)),
-                    ),
-                    builder: (ctx) => const AddBookDialog(isWishlist: true),
-                  );
-                },
+                onPressed: () =>
+                    _openAddBookDialog(context, isWishlist: true),
               ),
             ],
           ),
@@ -1006,17 +1005,8 @@ class _MyShelfViewState extends State<MyShelfView>
                 ),
               ),
               TextButton(
-                onPressed: () {
-                  showModalBottomSheet(
-                    context: context,
-                    isScrollControlled: true,
-                    shape: const RoundedRectangleBorder(
-                      borderRadius:
-                          BorderRadius.vertical(top: Radius.circular(24)),
-                    ),
-                    builder: (ctx) => const AddBookDialog(isWishlist: true),
-                  );
-                },
+                onPressed: () =>
+                    _openAddBookDialog(context, isWishlist: true),
                 child: const Text('+ Dodaj'),
               ),
             ],

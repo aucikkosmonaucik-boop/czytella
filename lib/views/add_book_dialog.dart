@@ -43,12 +43,7 @@ class _AddBookDialogState extends State<AddBookDialog> {
     final provider = context.read<CzytellaProvider>();
 
     return Padding(
-      padding: EdgeInsets.only(
-        top: 20,
-        left: 20,
-        right: 20,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 24,
-      ),
+      padding: const EdgeInsets.all(20),
       child: Form(
         key: _formKey,
         child: SingleChildScrollView(
@@ -56,18 +51,6 @@ class _AddBookDialogState extends State<AddBookDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade300,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-
               // Header
               Row(
                 children: [
@@ -108,6 +91,11 @@ class _AddBookDialogState extends State<AddBookDialog> {
                         ),
                       ],
                     ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close),
+                    tooltip: 'Zamknij',
+                    onPressed: () => Navigator.of(context).pop(),
                   ),
                 ],
               ),
