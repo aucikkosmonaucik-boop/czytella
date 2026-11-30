@@ -1095,10 +1095,10 @@ class _MyShelfViewState extends State<MyShelfView>
                     physics: const NeverScrollableScrollPhysics(),
                     gridDelegate:
                         const SliverGridDelegateWithMaxCrossAxisExtent(
-                      maxCrossAxisExtent: 520,
-                      mainAxisExtent: 170,
+                      maxCrossAxisExtent: 460,
+                      mainAxisExtent: 116,
                       crossAxisSpacing: 12,
-                      mainAxisSpacing: 12,
+                      mainAxisSpacing: 10,
                     ),
                     itemCount: favorites.length,
                     itemBuilder: (context, i) => _buildFavoritedListingCard(
@@ -1181,19 +1181,20 @@ class _MyShelfViewState extends State<MyShelfView>
           ),
         ),
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               BookCoverWidget(
                 book: listing.book,
-                width: 64,
-                height: 92,
+                width: 58,
+                height: 86,
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Row(
                       children: [
@@ -1216,7 +1217,7 @@ class _MyShelfViewState extends State<MyShelfView>
                         const Spacer(),
                         IconButton(
                           icon: const Icon(Icons.favorite,
-                              color: Colors.redAccent, size: 20),
+                              color: Colors.redAccent, size: 19),
                           tooltip: 'Usuń z obserwowanych',
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(),
@@ -1225,13 +1226,13 @@ class _MyShelfViewState extends State<MyShelfView>
                         ),
                       ],
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 4),
                     Text(
                       listing.book.title,
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
-                      maxLines: 2,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                     Text(
