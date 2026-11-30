@@ -465,6 +465,136 @@ class ApiService {
     return {};
   }
 
+  /// Admin: Delete a user account and their listings
+  static Future<bool> deleteAdminUser(String email) async {
+    try {
+      final clean = Uri.encodeComponent(email.trim().toLowerCase());
+      final uri = _getUri('/api/admin/users/$clean');
+      final res = await http.delete(uri).timeout(const Duration(seconds: 8));
+      return res.statusCode == 200;
+    } catch (e) {
+      debugPrint('ApiService.deleteAdminUser error: $e');
+      return false;
+    }
+  }
+
+  /// Admin: Send notification to all users or a specific user
+  static Future<Map<String, dynamic>> sendAdminNotification({
+    String? targetEmail,
+    required String title,
+    required String message,
+    String type = 'info',
+    String? senderEmail,
+  }) async {
+    try {
+      final uri = _getUri('/api/admin/notifications');
+      final res = await http
+          .post(
+            uri,
+            headers: {'Content-Type': 'application/json'},
+            body: json.encode({
+              'targetEmail': targetEmail,
+              'title': title,
+              'message': message,
+              'type': type,
+              'senderEmail': senderEmail,
+            }),
+          )
+          .timeout(const Duration(seconds: 8));
+      final data = json.decode(utf8.decode(res.bodyBytes));
+      return {
+        'ok': res.statusCode >= 200 && res.statusCode < 300,
+        'error': data['error'],
+        'notification': data['notification'],
+      };
+    } catch (e) {
+      debugPrint('ApiService.sendAdminNotification error: $e');
+      return {'ok': false, 'error': 'Błąd połączenia z serwerem.'};
+    }
+  }
+
+  /// Admin: Fetch sent notifications history
+  static Future<List<Map<String, dynamic>>> fetchAdminNotifications() async {
+    try {
+      final uri = _getUri('/api/admin/notifications');
+      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      if (res.statusCode == 200) {
+        final List data = json.decode(utf8.decode(res.bodyBytes));
+        return data.cast<Map<String, dynamic>>();
+      }
+    } catch (e) {
+      debugPrint('ApiService.fetchAdminNotifications error: $e');
+    }
+    return [];
+  }
+
+  /// Admin: Delete a sent notification
+  static Future<bool> deleteAdminNotification(String id) async {
+    try {
+      final uri = _getUri('/api/admin/notifications/$id');
+      final res = await http.delete(uri).timeout(const Duration(seconds: 8));
+      return res.statusCode == 200;
+    } catch (e) {
+      debugPrint('ApiService.deleteAdminNotification error: $e');
+      return false;
+    }
+  }
+
+  /// Fetch notifications visible to the current user (broadcast + personal)
+  static Future<List<Map<String, dynamic>>> fetchUserNotifications(
+      String? email) async {
+    try {
+      final query = (email != null && email.trim().isNotEmpty)
+          ? '?email=${Uri.encodeQueryComponent(email.trim().toLowerCase())}'
+          : '';
+      final uri = _getUri('/api/notifications$query');
+      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      if (res.statusCode == 200) {
+        final List data = json.decode(utf8.decode(res.bodyBytes));
+        return data.cast<Map<String, dynamic>>();
+      }
+    } catch (e) {
+      debugPrint('ApiService.fetchUserNotifications error: $e');
+    }
+    return [];
+  }
+
+  /// Mark a single notification as read
+  static Future<bool> markNotificationRead(String id, String email) async {
+    try {
+      final uri = _getUri('/api/notifications/$id/read');
+      final res = await http
+          .post(
+            uri,
+            headers: {'Content-Type': 'application/json'},
+            body: json.encode({'email': email.trim().toLowerCase()}),
+          )
+          .timeout(const Duration(seconds: 8));
+      return res.statusCode == 200;
+    } catch (e) {
+      debugPrint('ApiService.markNotificationRead error: $e');
+      return false;
+    }
+  }
+
+  /// Mark all notifications as read for a user
+  static Future<bool> markAllNotificationsRead(String email) async {
+    try {
+      final uri = _getUri('/api/notifications/read-all');
+      final res = await http
+          .post(
+            uri,
+            headers: {'Content-Type': 'application/json'},
+            body: json.encode({'email': email.trim().toLowerCase()}),
+          )
+          .timeout(const Duration(seconds: 8));
+      return res.statusCode == 200;
+    } catch (e) {
+      debugPrint('ApiService.markAllNotificationsRead error: $e');
+      return false;
+    }
+  }
+
   // ── Chat & Messages API ────────────────────────────────────────────────────
 
   /// Fetch all conversations and messages for the logged-in user

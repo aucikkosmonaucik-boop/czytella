@@ -8,6 +8,7 @@ import '../models/wishlist_book.dart';
 import '../models/listing.dart';
 import '../models/chat_message.dart';
 import '../models/user_profile.dart';
+import '../models/app_notification.dart';
 import '../services/api_service.dart';
 import '../services/content_filter_service.dart';
 import '../services/distance_service.dart';
@@ -57,6 +58,7 @@ class CzytellaProvider with ChangeNotifier {
   List<UserBook> _userBooks = SampleData.getInitialUserBooks();
   List<WishlistBook> _wishlist = SampleData.getInitialWishlist();
   List<ChatConversation> _conversations = SampleData.getInitialConversations();
+  List<AppNotification> _notifications = [];
 
   // Filter state
   String _searchQuery = '';
@@ -101,6 +103,9 @@ class CzytellaProvider with ChangeNotifier {
       }
       if (_syncTick % 2 == 0) {
         _syncWithBackendListings();
+        if (_currentUser != null) {
+          loadNotifications();
+        }
       }
     });
   }
@@ -133,6 +138,9 @@ class CzytellaProvider with ChangeNotifier {
 
   int get totalUnreadChats =>
       _conversations.fold(0, (sum, conv) => sum + conv.unreadCount);
+  List<AppNotification> get notifications => _notifications;
+  int get unreadNotificationsCount =>
+      _notifications.where((n) => !n.isRead).length;
 
   // Filtered listings logic
   List<Listing> get filteredListings {
@@ -802,6 +810,7 @@ class CzytellaProvider with ChangeNotifier {
     notifyListeners();
     _syncConversationsWithBackend();
     _syncWithBackendListings();
+    loadNotifications();
   }
 
   Future<bool> register({
@@ -1012,6 +1021,7 @@ class CzytellaProvider with ChangeNotifier {
     _userBooks = [];
     _wishlist = [];
     _conversations = [];
+    _notifications = [];
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('czytella_user_profile');
     await prefs.setBool('czytella_is_logged_in', false);
@@ -1091,6 +1101,75 @@ class CzytellaProvider with ChangeNotifier {
 
   Future<Map<String, dynamic>> fetchAdminStats() async {
     return await ApiService.fetchAdminStats();
+  }
+
+  Future<bool> deleteAdminUser(String email) async {
+    final success = await ApiService.deleteAdminUser(email);
+    if (success) {
+      await _syncWithBackendListings();
+      notifyListeners();
+    }
+    return success;
+  }
+
+  Future<Map<String, dynamic>> sendAdminNotification({
+    String? targetEmail,
+    required String title,
+    required String message,
+    String type = 'info',
+  }) async {
+    final res = await ApiService.sendAdminNotification(
+      targetEmail: targetEmail,
+      title: title,
+      message: message,
+      type: type,
+      senderEmail: _currentUser?.email,
+    );
+    if (res['ok'] == true) {
+      await loadNotifications();
+    }
+    return res;
+  }
+
+  Future<List<Map<String, dynamic>>> fetchAdminNotifications() async {
+    return await ApiService.fetchAdminNotifications();
+  }
+
+  Future<bool> deleteAdminNotification(String id) async {
+    final ok = await ApiService.deleteAdminNotification(id);
+    if (ok) {
+      await loadNotifications();
+    }
+    return ok;
+  }
+
+  // --- USER NOTIFICATIONS ---
+
+  Future<void> loadNotifications() async {
+    final email = _currentUser?.email;
+    final raw = await ApiService.fetchUserNotifications(email);
+    _notifications = raw.map((e) => AppNotification.fromJson(e)).toList();
+    notifyListeners();
+  }
+
+  Future<void> markNotificationAsRead(String id) async {
+    final email = _currentUser?.email;
+    _notifications = _notifications
+        .map((n) => n.id == id ? n.copyWith(isRead: true) : n)
+        .toList();
+    notifyListeners();
+    if (email != null && email.isNotEmpty) {
+      await ApiService.markNotificationRead(id, email);
+    }
+  }
+
+  Future<void> markAllNotificationsAsRead() async {
+    final email = _currentUser?.email;
+    _notifications = _notifications.map((n) => n.copyWith(isRead: true)).toList();
+    notifyListeners();
+    if (email != null && email.isNotEmpty) {
+      await ApiService.markAllNotificationsRead(email);
+    }
   }
 
   // --- PERSISTENCE ---

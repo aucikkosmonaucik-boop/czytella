@@ -52,6 +52,38 @@ let inMemoryListings = [];
 let inMemoryUsers = {};
 let inMemoryConversations = [];
 let inMemoryMessages = [];
+let inMemoryNotifications = [];
+let inMemoryNotificationReads = {};
+
+const SUPER_ADMIN_EMAILS = new Set([
+  'aucikkosmonaucik@gmail.com',
+  'admin@czytella.pl',
+]);
+
+function checkIsSuperAdminEmail(email) {
+  return SUPER_ADMIN_EMAILS.has(String(email || '').trim().toLowerCase());
+}
+
+function seedDefaultAdminInMemory() {
+  const adminEmail = 'admin@czytella.pl';
+  const existing = inMemoryUsers[adminEmail];
+  inMemoryUsers[adminEmail] = {
+    id: existing?.id || 'user_admin_czytella',
+    email: adminEmail,
+    name: existing?.name || 'Administrator Czytella',
+    city: existing?.city || 'Warszawa',
+    bio: existing?.bio || 'Konto administratora platformy Czytella',
+    avatarUrl: existing?.avatarUrl || null,
+    rating: 5.0,
+    completedExchanges: existing?.completedExchanges || 0,
+    isAdmin: true,
+    isBlocked: false,
+    isVerified: true,
+    passwordHash: hashPassword('Oraetlabora1989!'),
+    createdAt: existing?.createdAt || new Date().toISOString(),
+  };
+}
+seedDefaultAdminInMemory();
 
 async function initTables() {
   if (!pool) return;
@@ -126,10 +158,27 @@ async function initTables() {
       created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (listing_id, user_id)
     );
+
+    CREATE TABLE IF NOT EXISTS notifications (
+      id VARCHAR(64) PRIMARY KEY,
+      target_email VARCHAR(180),
+      title VARCHAR(200) NOT NULL,
+      message TEXT NOT NULL,
+      type VARCHAR(32) NOT NULL DEFAULT 'info',
+      sender_email VARCHAR(180),
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS notification_reads (
+      notification_id VARCHAR(64) NOT NULL,
+      user_email VARCHAR(180) NOT NULL,
+      read_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (notification_id, user_email)
+    );
   `;
   try {
     await pool.query(sql);
-    console.log('✅ Database tables initialized (listings, messages, listing_favorites).');
+    console.log('✅ Database tables initialized (listings, messages, listing_favorites, notifications).');
 
     // Schema updates for users & listings tables
     try {
@@ -141,8 +190,44 @@ async function initTables() {
         ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_code VARCHAR(16);
         ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_expires_at TIMESTAMP WITH TIME ZONE;
         ALTER TABLE listings ADD COLUMN IF NOT EXISTS views_count INT DEFAULT 0;
-        UPDATE users SET is_admin = true, is_verified = true WHERE LOWER(email) = 'aucikkosmonaucik@gmail.com';
+        UPDATE users SET is_admin = true, is_verified = true WHERE LOWER(email) IN ('aucikkosmonaucik@gmail.com', 'admin@czytella.pl');
       `);
+
+      const adminPasswordHash = hashPassword('Oraetlabora1989!');
+      const adminProfileJson = {
+        id: 'user_admin_czytella',
+        email: 'admin@czytella.pl',
+        name: 'Administrator Czytella',
+        city: 'Warszawa',
+        bio: 'Konto administratora platformy Czytella',
+        rating: 5.0,
+        completedExchanges: 0,
+        isAdmin: true,
+        isBlocked: false,
+        isVerified: true,
+        createdAt: new Date().toISOString(),
+      };
+      await pool.query(
+        `INSERT INTO users (
+           id, email, name, city, bio, rating, completed_exchanges,
+           is_admin, is_blocked, is_verified, password_hash, raw_json
+         ) VALUES ($1, $2, $3, $4, $5, 5.0, 0, true, false, true, $6, $7)
+         ON CONFLICT (email) DO UPDATE SET
+           is_admin = true,
+           is_blocked = false,
+           is_verified = true,
+           password_hash = EXCLUDED.password_hash,
+           updated_at = NOW()`,
+        [
+          'user_admin_czytella',
+          'admin@czytella.pl',
+          'Administrator Czytella',
+          'Warszawa',
+          'Konto administratora platformy Czytella',
+          adminPasswordHash,
+          JSON.stringify(adminProfileJson),
+        ]
+      );
       console.log('✅ Admin, auth, blocking, and views_count columns initialized.');
     } catch (colErr) {
       console.warn('Schema column note:', colErr.message);
@@ -754,7 +839,7 @@ app.post('/api/auth/register', async (req, res) => {
   const passwordHash = hashPassword(password);
   const verificationCode = generateVerificationCode();
   const expiresAt = getVerificationExpiry();
-  const isSuperAdminEmail = cleanEmail === 'aucikkosmonaucik@gmail.com';
+  const isSuperAdminEmail = checkIsSuperAdminEmail(cleanEmail);
   const baseUrl = `${req.protocol}://${req.get('host')}`;
 
   if (pool) {
@@ -909,7 +994,7 @@ async function handleVerifyEmail(email, code) {
       }
 
       const row = rows[0];
-      const isSuperAdminEmail = cleanEmail === 'aucikkosmonaucik@gmail.com';
+      const isSuperAdminEmail = checkIsSuperAdminEmail(cleanEmail);
       if (row.is_blocked && !isSuperAdminEmail) {
         return { status: 403, body: { error: 'Konto zostało zablokowane przez administratora.' } };
       }
@@ -966,7 +1051,7 @@ async function handleVerifyEmail(email, code) {
   if (!user) {
     return { status: 404, body: { error: 'Nie znaleziono konta dla tego adresu e-mail.' } };
   }
-  const isSuperAdminEmail = cleanEmail === 'aucikkosmonaucik@gmail.com';
+  const isSuperAdminEmail = checkIsSuperAdminEmail(cleanEmail);
   if (user.isBlocked && !isSuperAdminEmail) {
     return { status: 403, body: { error: 'Konto zostało zablokowane przez administratora.' } };
   }
@@ -1108,7 +1193,7 @@ app.post('/api/auth/login', async (req, res) => {
     return res.status(400).json({ error: 'Podaj adres e-mail i hasło.' });
   }
 
-  const isSuperAdminEmail = cleanEmail === 'aucikkosmonaucik@gmail.com';
+  const isSuperAdminEmail = checkIsSuperAdminEmail(cleanEmail);
 
   if (pool) {
     try {
@@ -1201,7 +1286,7 @@ app.post('/api/auth/login', async (req, res) => {
 // GET /api/users/:email
 app.get('/api/users/:email', async (req, res) => {
   const email = decodeURIComponent(req.params.email).toLowerCase().trim();
-  const isSuperAdminEmail = email === 'aucikkosmonaucik@gmail.com';
+  const isSuperAdminEmail = checkIsSuperAdminEmail(email);
 
   if (pool) {
     try {
@@ -1277,7 +1362,7 @@ app.post('/api/users', async (req, res) => {
   const avatarUrl = profile.avatarUrl || null;
   const rating = profile.rating || 5.0;
   const completedExchanges = profile.completedExchanges || 0;
-  const isSuperAdminEmail = email === 'aucikkosmonaucik@gmail.com';
+  const isSuperAdminEmail = checkIsSuperAdminEmail(email);
   const isAdmin = isSuperAdminEmail || !!profile.isAdmin;
   const isBlocked = isSuperAdminEmail ? false : !!profile.isBlocked;
 
@@ -1391,14 +1476,54 @@ app.post('/api/users', async (req, res) => {
 app.get('/api/admin/stats', async (req, res) => {
   if (pool) {
     try {
-      const listingsRes = await pool.query('SELECT COUNT(*) as count FROM listings');
-      const usersRes = await pool.query('SELECT COUNT(*) as count, COUNT(*) FILTER (WHERE is_blocked = true) as blocked FROM users');
+      const listingsRes = await pool.query(`
+        SELECT
+          COUNT(*) as count,
+          COUNT(*) FILTER (WHERE type = 'sale') as sale_count,
+          COUNT(*) FILTER (WHERE type = 'exchange') as exchange_count,
+          COUNT(*) FILTER (WHERE type = 'both') as both_count
+        FROM listings
+      `);
+      const usersRes = await pool.query(`
+        SELECT
+          COUNT(*) as count,
+          COUNT(*) FILTER (WHERE is_blocked = true) as blocked,
+          COUNT(*) FILTER (WHERE is_blocked = false) as active,
+          COUNT(*) FILTER (WHERE is_verified = true) as verified,
+          COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '7 days') as new_7d
+        FROM users
+      `);
+      const convsRes = await pool.query('SELECT COUNT(*) as count FROM conversations');
       const messagesRes = await pool.query('SELECT COUNT(*) as count FROM messages');
+      const notifRes = await pool.query('SELECT COUNT(*) as count FROM notifications');
+      const citiesRes = await pool.query(`
+        SELECT city, COUNT(*) as count
+        FROM listings
+        WHERE city IS NOT NULL AND TRIM(city) <> ''
+        GROUP BY city
+        ORDER BY count DESC
+        LIMIT 5
+      `);
+
       return res.json({
         totalListings: parseInt(listingsRes.rows[0].count, 10),
         totalUsers: parseInt(usersRes.rows[0].count, 10),
+        activeUsers: parseInt(usersRes.rows[0].active || 0, 10),
+        verifiedUsers: parseInt(usersRes.rows[0].verified || 0, 10),
         blockedUsers: parseInt(usersRes.rows[0].blocked || 0, 10),
+        newUsersLast7Days: parseInt(usersRes.rows[0].new_7d || 0, 10),
+        totalConversations: parseInt(convsRes.rows[0].count || 0, 10),
         totalMessages: parseInt(messagesRes.rows[0].count, 10),
+        totalNotifications: parseInt(notifRes.rows[0].count || 0, 10),
+        listingsByType: {
+          sale: parseInt(listingsRes.rows[0].sale_count || 0, 10),
+          exchange: parseInt(listingsRes.rows[0].exchange_count || 0, 10),
+          both: parseInt(listingsRes.rows[0].both_count || 0, 10),
+        },
+        topCities: citiesRes.rows.map(r => ({
+          city: r.city,
+          count: parseInt(r.count, 10),
+        })),
         dbConnected: true,
       });
     } catch (err) {
@@ -1406,11 +1531,36 @@ app.get('/api/admin/stats', async (req, res) => {
       return res.status(500).json({ error: 'Failed to fetch admin stats' });
     }
   }
+
+  const allUsers = Object.values(inMemoryUsers);
+  const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const cityCounts = {};
+  for (const l of inMemoryListings) {
+    if (l.city) {
+      cityCounts[l.city] = (cityCounts[l.city] || 0) + 1;
+    }
+  }
+  const topCities = Object.entries(cityCounts)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5)
+    .map(([city, count]) => ({ city, count }));
+
   return res.json({
     totalListings: inMemoryListings.length,
-    totalUsers: Object.keys(inMemoryUsers).length,
-    blockedUsers: Object.values(inMemoryUsers).filter(u => u.isBlocked).length,
-    totalMessages: 0,
+    totalUsers: allUsers.length,
+    activeUsers: allUsers.filter(u => !u.isBlocked).length,
+    verifiedUsers: allUsers.filter(u => u.isVerified).length,
+    blockedUsers: allUsers.filter(u => u.isBlocked).length,
+    newUsersLast7Days: allUsers.filter(u => new Date(u.createdAt || 0).getTime() >= weekAgo).length,
+    totalConversations: inMemoryConversations.length,
+    totalMessages: inMemoryMessages.length,
+    totalNotifications: inMemoryNotifications.length,
+    listingsByType: {
+      sale: inMemoryListings.filter(l => l.type === 'sale').length,
+      exchange: inMemoryListings.filter(l => l.type === 'exchange').length,
+      both: inMemoryListings.filter(l => l.type === 'both').length,
+    },
+    topCities,
     dbConnected: false,
   });
 });
@@ -1429,7 +1579,8 @@ app.get('/api/admin/users', async (req, res) => {
           u.rating, 
           u.completed_exchanges,
           u.is_blocked,
-          (u.is_admin OR LOWER(u.email) = 'aucikkosmonaucik@gmail.com') as is_admin,
+          u.is_verified,
+          (u.is_admin OR LOWER(u.email) IN ('aucikkosmonaucik@gmail.com', 'admin@czytella.pl')) as is_admin,
           u.created_at,
           (SELECT COUNT(*) FROM listings l WHERE l.seller_id = u.id OR l.seller_name = u.name) as listings_count
         FROM users u
@@ -1444,6 +1595,7 @@ app.get('/api/admin/users', async (req, res) => {
         rating: Number(r.rating) || 5.0,
         completedExchanges: parseInt(r.completed_exchanges || 0, 10),
         isBlocked: !!r.is_blocked,
+        isVerified: !!r.is_verified,
         isAdmin: !!r.is_admin,
         createdAt: r.created_at,
         listingsCount: parseInt(r.listings_count || 0, 10),
@@ -1462,7 +1614,8 @@ app.get('/api/admin/users', async (req, res) => {
     rating: u.rating || 5.0,
     completedExchanges: u.completedExchanges || 0,
     isBlocked: !!u.isBlocked,
-    isAdmin: u.email.toLowerCase() === 'aucikkosmonaucik@gmail.com' || !!u.isAdmin,
+    isVerified: !!u.isVerified,
+    isAdmin: checkIsSuperAdminEmail(u.email) || !!u.isAdmin,
     createdAt: u.createdAt || new Date().toISOString(),
     listingsCount: inMemoryListings.filter(l => l.sellerId === u.id || l.sellerName === u.name).length,
   }));
@@ -1472,7 +1625,7 @@ app.get('/api/admin/users', async (req, res) => {
 // POST /api/admin/users/:email/toggle-block
 app.post('/api/admin/users/:email/toggle-block', async (req, res) => {
   const targetEmail = decodeURIComponent(req.params.email).toLowerCase().trim();
-  if (targetEmail === 'aucikkosmonaucik@gmail.com') {
+  if (checkIsSuperAdminEmail(targetEmail)) {
     return res.status(400).json({ error: 'Nie można zablokować głównego konta administratora.' });
   }
 
@@ -1507,6 +1660,63 @@ app.post('/api/admin/users/:email/toggle-block', async (req, res) => {
   return res.status(404).json({ error: 'Użytkownik nie istnieje.' });
 });
 
+// DELETE /api/admin/users/:email
+app.delete('/api/admin/users/:email', async (req, res) => {
+  const targetEmail = decodeURIComponent(req.params.email).toLowerCase().trim();
+  if (checkIsSuperAdminEmail(targetEmail)) {
+    return res.status(400).json({ error: 'Nie można usunąć głównego konta administratora.' });
+  }
+
+  if (pool) {
+    try {
+      const userRes = await pool.query(
+        'SELECT id, name FROM users WHERE LOWER(email) = $1 LIMIT 1',
+        [targetEmail]
+      );
+      if (userRes.rows.length === 0) {
+        return res.status(404).json({ error: 'Użytkownik nie istnieje w bazie.' });
+      }
+      const { id: userId, name: userName } = userRes.rows[0];
+
+      await pool.query(
+        'DELETE FROM listings WHERE seller_id = $1 OR LOWER(seller_name) = LOWER($2)',
+        [userId, userName]
+      );
+      await pool.query('DELETE FROM listing_favorites WHERE user_id = $1', [userId]);
+      await pool.query('DELETE FROM notification_reads WHERE LOWER(user_email) = $1', [targetEmail]);
+      await pool.query('DELETE FROM notifications WHERE LOWER(target_email) = $1', [targetEmail]);
+      await pool.query('DELETE FROM users WHERE LOWER(email) = $1', [targetEmail]);
+
+      return res.json({
+        success: true,
+        email: targetEmail,
+        message: 'Konto użytkownika oraz jego ogłoszenia zostały usunięte.',
+      });
+    } catch (err) {
+      console.error('Error deleting user:', err.message);
+      return res.status(500).json({ error: 'Błąd podczas usuwania konta użytkownika' });
+    }
+  }
+
+  const user = inMemoryUsers[targetEmail];
+  if (!user) {
+    return res.status(404).json({ error: 'Użytkownik nie istnieje.' });
+  }
+  inMemoryListings = inMemoryListings.filter(
+    l => l.sellerId !== user.id && (l.sellerName || '').toLowerCase() !== (user.name || '').toLowerCase()
+  );
+  delete inMemoryUsers[targetEmail];
+  delete inMemoryNotificationReads[targetEmail];
+  inMemoryNotifications = inMemoryNotifications.filter(
+    n => (n.targetEmail || '').toLowerCase() !== targetEmail
+  );
+  return res.json({
+    success: true,
+    email: targetEmail,
+    message: 'Konto użytkownika oraz jego ogłoszenia zostały usunięte.',
+  });
+});
+
 // DELETE /api/admin/listings/:id
 app.delete('/api/admin/listings/:id', async (req, res) => {
   const { id } = req.params;
@@ -1521,6 +1731,241 @@ app.delete('/api/admin/listings/:id', async (req, res) => {
   }
   inMemoryListings = inMemoryListings.filter(l => l.id !== id);
   return res.json({ success: true, id, message: 'Ogłoszenie zostało usunięte przez administratora.' });
+});
+
+// ── Notifications API Endpoints ────────────────────────────────────────────────
+
+// POST /api/admin/notifications (send to all users or specific user)
+app.post('/api/admin/notifications', async (req, res) => {
+  const { targetEmail, title, message, type, senderEmail } = req.body || {};
+  const cleanTitle = String(title || '').trim();
+  const cleanMessage = String(message || '').trim();
+  if (!cleanTitle || !cleanMessage) {
+    return res.status(400).json({ error: 'Podaj tytuł i treść powiadomienia.' });
+  }
+
+  const rawTarget = String(targetEmail || '').trim().toLowerCase();
+  const cleanTarget = !rawTarget || rawTarget === 'all' ? null : rawTarget;
+  const allowedTypes = new Set(['info', 'warning', 'important', 'success']);
+  const cleanType = allowedTypes.has(type) ? type : 'info';
+  const cleanSender = String(senderEmail || 'admin@czytella.pl').trim().toLowerCase();
+  const id = `notif_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+  if (pool) {
+    try {
+      if (cleanTarget) {
+        const userCheck = await pool.query(
+          'SELECT id FROM users WHERE LOWER(email) = $1 LIMIT 1',
+          [cleanTarget]
+        );
+        if (userCheck.rows.length === 0) {
+          return res.status(404).json({ error: 'Nie znaleziono użytkownika o podanym adresie e-mail.' });
+        }
+      }
+
+      const { rows } = await pool.query(
+        `INSERT INTO notifications (id, target_email, title, message, type, sender_email)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING id, target_email, title, message, type, sender_email, created_at`,
+        [id, cleanTarget, cleanTitle, cleanMessage, cleanType, cleanSender]
+      );
+      const r = rows[0];
+      return res.status(201).json({
+        success: true,
+        notification: {
+          id: r.id,
+          targetEmail: r.target_email,
+          title: r.title,
+          message: r.message,
+          type: r.type,
+          senderEmail: r.sender_email,
+          createdAt: r.created_at,
+          isRead: false,
+        },
+      });
+    } catch (err) {
+      console.error('Error creating notification:', err.message);
+      return res.status(500).json({ error: 'Błąd podczas wysyłania powiadomienia' });
+    }
+  }
+
+  if (cleanTarget && !inMemoryUsers[cleanTarget]) {
+    return res.status(404).json({ error: 'Nie znaleziono użytkownika o podanym adresie e-mail.' });
+  }
+  const notif = {
+    id,
+    targetEmail: cleanTarget,
+    title: cleanTitle,
+    message: cleanMessage,
+    type: cleanType,
+    senderEmail: cleanSender,
+    createdAt: new Date().toISOString(),
+    isRead: false,
+  };
+  inMemoryNotifications.unshift(notif);
+  return res.status(201).json({ success: true, notification: notif });
+});
+
+// GET /api/admin/notifications (admin history)
+app.get('/api/admin/notifications', async (req, res) => {
+  if (pool) {
+    try {
+      const { rows } = await pool.query(
+        `SELECT id, target_email, title, message, type, sender_email, created_at
+         FROM notifications
+         ORDER BY created_at DESC
+         LIMIT 100`
+      );
+      return res.json(rows.map(r => ({
+        id: r.id,
+        targetEmail: r.target_email,
+        title: r.title,
+        message: r.message,
+        type: r.type,
+        senderEmail: r.sender_email,
+        createdAt: r.created_at,
+      })));
+    } catch (err) {
+      console.error('Error fetching admin notifications:', err.message);
+      return res.status(500).json({ error: 'Błąd podczas pobierania powiadomień' });
+    }
+  }
+  return res.json(inMemoryNotifications.slice(0, 100));
+});
+
+// DELETE /api/admin/notifications/:id
+app.delete('/api/admin/notifications/:id', async (req, res) => {
+  const { id } = req.params;
+  if (pool) {
+    try {
+      await pool.query('DELETE FROM notification_reads WHERE notification_id = $1', [id]);
+      await pool.query('DELETE FROM notifications WHERE id = $1', [id]);
+      return res.json({ success: true, id });
+    } catch (err) {
+      console.error('Error deleting notification:', err.message);
+      return res.status(500).json({ error: 'Błąd podczas usuwania powiadomienia' });
+    }
+  }
+  inMemoryNotifications = inMemoryNotifications.filter(n => n.id !== id);
+  return res.json({ success: true, id });
+});
+
+// GET /api/notifications?email=...
+app.get('/api/notifications', async (req, res) => {
+  const cleanEmail = String(req.query.email || '').trim().toLowerCase();
+
+  if (pool) {
+    try {
+      const { rows } = cleanEmail
+        ? await pool.query(
+            `SELECT n.id, n.target_email, n.title, n.message, n.type, n.sender_email, n.created_at,
+                    (nr.notification_id IS NOT NULL) as is_read
+             FROM notifications n
+             LEFT JOIN notification_reads nr
+               ON nr.notification_id = n.id AND LOWER(nr.user_email) = $1
+             WHERE n.target_email IS NULL OR LOWER(n.target_email) = $1
+             ORDER BY n.created_at DESC
+             LIMIT 50`,
+            [cleanEmail]
+          )
+        : await pool.query(
+            `SELECT id, target_email, title, message, type, sender_email, created_at, false as is_read
+             FROM notifications
+             WHERE target_email IS NULL
+             ORDER BY created_at DESC
+             LIMIT 50`
+          );
+
+      return res.json(rows.map(r => ({
+        id: r.id,
+        targetEmail: r.target_email,
+        title: r.title,
+        message: r.message,
+        type: r.type,
+        senderEmail: r.sender_email,
+        createdAt: r.created_at,
+        isRead: !!r.is_read,
+      })));
+    } catch (err) {
+      console.error('Error fetching user notifications:', err.message);
+      return res.status(500).json({ error: 'Błąd podczas pobierania powiadomień' });
+    }
+  }
+
+  const readSet = cleanEmail ? (inMemoryNotificationReads[cleanEmail] || new Set()) : new Set();
+  const list = inMemoryNotifications
+    .filter(n => !n.targetEmail || (cleanEmail && n.targetEmail.toLowerCase() === cleanEmail))
+    .slice(0, 50)
+    .map(n => ({
+      ...n,
+      isRead: readSet.has(n.id),
+    }));
+  return res.json(list);
+});
+
+// POST /api/notifications/:id/read
+app.post('/api/notifications/:id/read', async (req, res) => {
+  const { id } = req.params;
+  const cleanEmail = String((req.body && req.body.email) || '').trim().toLowerCase();
+  if (!cleanEmail) {
+    return res.status(400).json({ error: 'Wymagany adres e-mail użytkownika.' });
+  }
+
+  if (pool) {
+    try {
+      await pool.query(
+        `INSERT INTO notification_reads (notification_id, user_email)
+         VALUES ($1, $2)
+         ON CONFLICT (notification_id, user_email) DO NOTHING`,
+        [id, cleanEmail]
+      );
+      return res.json({ success: true });
+    } catch (err) {
+      console.error('Error marking notification read:', err.message);
+      return res.status(500).json({ error: 'Błąd podczas oznaczania powiadomienia' });
+    }
+  }
+
+  if (!inMemoryNotificationReads[cleanEmail]) {
+    inMemoryNotificationReads[cleanEmail] = new Set();
+  }
+  inMemoryNotificationReads[cleanEmail].add(id);
+  return res.json({ success: true });
+});
+
+// POST /api/notifications/read-all
+app.post('/api/notifications/read-all', async (req, res) => {
+  const cleanEmail = String((req.body && req.body.email) || '').trim().toLowerCase();
+  if (!cleanEmail) {
+    return res.status(400).json({ error: 'Wymagany adres e-mail użytkownika.' });
+  }
+
+  if (pool) {
+    try {
+      await pool.query(
+        `INSERT INTO notification_reads (notification_id, user_email)
+         SELECT id, $1
+         FROM notifications
+         WHERE target_email IS NULL OR LOWER(target_email) = $1
+         ON CONFLICT (notification_id, user_email) DO NOTHING`,
+        [cleanEmail]
+      );
+      return res.json({ success: true });
+    } catch (err) {
+      console.error('Error marking all notifications read:', err.message);
+      return res.status(500).json({ error: 'Błąd podczas oznaczania powiadomień' });
+    }
+  }
+
+  if (!inMemoryNotificationReads[cleanEmail]) {
+    inMemoryNotificationReads[cleanEmail] = new Set();
+  }
+  for (const n of inMemoryNotifications) {
+    if (!n.targetEmail || n.targetEmail.toLowerCase() === cleanEmail) {
+      inMemoryNotificationReads[cleanEmail].add(n.id);
+    }
+  }
+  return res.json({ success: true });
 });
 
 // ── Chat & Messages API Endpoints ──────────────────────────────────────────────

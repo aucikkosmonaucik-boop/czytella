@@ -13,6 +13,8 @@ import 'create_listing_dialog.dart';
 import '../widgets/apk_download_dialog.dart';
 import 'auth_dialog.dart';
 import 'user_profile_dialog.dart';
+import 'admin_panel_dialog.dart';
+import 'notifications_dialog.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -387,6 +389,65 @@ class _HomeScreenState extends State<HomeScreen> {
                                           : 'Przełącz na motyw ciemny',
                                       onPressed: () => provider.toggleTheme(),
                                     ),
+
+                                    // Notifications Bell Button
+                                    IconButton(
+                                      icon: Badge(
+                                        isLabelVisible:
+                                            provider.unreadNotificationsCount > 0,
+                                        label: Text(
+                                            '${provider.unreadNotificationsCount}'),
+                                        child: Icon(
+                                          Icons.notifications_outlined,
+                                          size: 20,
+                                          color: isDark
+                                              ? const Color(0xFF86E875)
+                                              : const Color(0xFF1E5128),
+                                        ),
+                                      ),
+                                      tooltip: 'Powiadomienia',
+                                      onPressed: () =>
+                                          NotificationsDialog.show(context),
+                                    ),
+
+                                    // Quick Admin Panel Button (only for admins)
+                                    if (provider.isAdmin) ...[
+                                      const SizedBox(width: 4),
+                                      Tooltip(
+                                        message: 'Panel Administratora',
+                                        child: FilledButton.tonalIcon(
+                                          style: FilledButton.styleFrom(
+                                            backgroundColor:
+                                                const Color(0xFFFFC107)
+                                                    .withOpacity(0.22),
+                                            foregroundColor: isDark
+                                                ? const Color(0xFFFFD54F)
+                                                : const Color(0xFF8D6E00),
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 10, vertical: 8),
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                              side: const BorderSide(
+                                                  color: Color(0xFFFFC107),
+                                                  width: 1),
+                                            ),
+                                          ),
+                                          icon: const Icon(
+                                              Icons.shield_rounded,
+                                              size: 16),
+                                          label: const Text(
+                                            'Admin',
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                          onPressed: () =>
+                                              AdminPanelDialog.show(context),
+                                        ),
+                                      ),
+                                    ],
 
                                     const SizedBox(width: 6),
 

@@ -1,0 +1,283 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../models/app_notification.dart';
+import '../providers/czytella_provider.dart';
+
+class NotificationsDialog extends StatefulWidget {
+  const NotificationsDialog({super.key});
+
+  static Future<void> show(BuildContext context) {
+    return showDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) => const NotificationsDialog(),
+    );
+  }
+
+  @override
+  State<NotificationsDialog> createState() => _NotificationsDialogState();
+}
+
+class _NotificationsDialogState extends State<NotificationsDialog> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        context.read<CzytellaProvider>().loadNotifications();
+      }
+    });
+  }
+
+  Color _typeColor(String type) {
+    switch (type) {
+      case 'warning':
+        return Colors.orange.shade700;
+      case 'important':
+        return Colors.red.shade700;
+      case 'success':
+        return Colors.green.shade700;
+      default:
+        return Colors.blue.shade700;
+    }
+  }
+
+  IconData _typeIcon(String type) {
+    switch (type) {
+      case 'warning':
+        return Icons.warning_amber_rounded;
+      case 'important':
+        return Icons.campaign_rounded;
+      case 'success':
+        return Icons.check_circle_outline_rounded;
+      default:
+        return Icons.info_outline_rounded;
+    }
+  }
+
+  String _formatDate(DateTime dt) {
+    final local = dt.toLocal();
+    final d = local.day.toString().padLeft(2, '0');
+    final m = local.month.toString().padLeft(2, '0');
+    final h = local.hour.toString().padLeft(2, '0');
+    final min = local.minute.toString().padLeft(2, '0');
+    return '$d.$m.${local.year} $h:$min';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = context.watch<CzytellaProvider>();
+    final notifications = provider.notifications;
+    final unreadCount = provider.unreadNotificationsCount;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
+    return Dialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 520,
+          maxHeight: MediaQuery.of(context).size.height * 0.8,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.fromLTRB(20, 16, 12, 14),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF141914) : const Color(0xFF1E5128),
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.notifications_active_rounded,
+                      color: Color(0xFFFFC107), size: 22),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Powiadomienia',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 16,
+                          ),
+                        ),
+                        Text(
+                          unreadCount > 0
+                              ? 'Nieprzeczytane: $unreadCount'
+                              : 'Wszystkie powiadomienia przeczytane',
+                          style: const TextStyle(color: Colors.white70, fontSize: 11),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (unreadCount > 0)
+                    TextButton(
+                      onPressed: () => provider.markAllNotificationsAsRead(),
+                      child: const Text(
+                        'Oznacz przeczytane',
+                        style: TextStyle(color: Color(0xFFFFC107), fontSize: 12),
+                      ),
+                    ),
+                  IconButton(
+                    icon: const Icon(Icons.close, color: Colors.white),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+            ),
+            Flexible(
+              child: notifications.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.all(36),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.notifications_none_rounded,
+                              size: 48, color: Colors.grey.shade400),
+                          const SizedBox(height: 10),
+                          Text(
+                            'Brak nowych powiadomień',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: Colors.grey.shade600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : ListView.separated(
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.all(14),
+                      itemCount: notifications.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 8),
+                      itemBuilder: (ctx, i) {
+                        final AppNotification n = notifications[i];
+                        final color = _typeColor(n.type);
+                        return InkWell(
+                          onTap: () {
+                            if (!n.isRead) {
+                              provider.markNotificationAsRead(n.id);
+                            }
+                          },
+                          borderRadius: BorderRadius.circular(14),
+                          child: Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: n.isRead
+                                  ? (isDark ? const Color(0xFF1F261F) : Colors.white)
+                                  : (isDark
+                                      ? color.withOpacity(0.14)
+                                      : color.withOpacity(0.06)),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: n.isRead
+                                    ? (isDark ? Colors.grey.shade800 : Colors.grey.shade300)
+                                    : color.withOpacity(0.5),
+                                width: n.isRead ? 1 : 1.5,
+                              ),
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(8),
+                                  decoration: BoxDecoration(
+                                    color: color.withOpacity(0.14),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Icon(_typeIcon(n.type), color: color, size: 20),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              n.title,
+                                              style: TextStyle(
+                                                fontWeight: n.isRead
+                                                    ? FontWeight.w600
+                                                    : FontWeight.w800,
+                                                fontSize: 13.5,
+                                              ),
+                                            ),
+                                          ),
+                                          if (!n.isRead)
+                                            Container(
+                                              width: 8,
+                                              height: 8,
+                                              decoration: BoxDecoration(
+                                                color: color,
+                                                shape: BoxShape.circle,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        n.message,
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          color: isDark
+                                              ? Colors.grey.shade300
+                                              : Colors.grey.shade800,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Row(
+                                        children: [
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 6, vertical: 2),
+                                            decoration: BoxDecoration(
+                                              color: n.isBroadcast
+                                                  ? Colors.blueGrey.withOpacity(0.15)
+                                                  : color.withOpacity(0.15),
+                                              borderRadius: BorderRadius.circular(6),
+                                            ),
+                                            child: Text(
+                                              n.isBroadcast
+                                                  ? 'Ogłoszenie dla wszystkich'
+                                                  : 'Wiadomość indywidualna',
+                                              style: TextStyle(
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.w600,
+                                                color: n.isBroadcast
+                                                    ? Colors.blueGrey
+                                                    : color,
+                                              ),
+                                            ),
+                                          ),
+                                          const Spacer(),
+                                          Text(
+                                            _formatDate(n.createdAt),
+                                            style: TextStyle(
+                                              fontSize: 10.5,
+                                              color: Colors.grey.shade500,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

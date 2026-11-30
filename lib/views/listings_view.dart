@@ -9,6 +9,8 @@ import '../widgets/location_filter_sheet.dart';
 import 'create_listing_dialog.dart';
 import 'auth_dialog.dart';
 import 'user_profile_dialog.dart';
+import 'admin_panel_dialog.dart';
+import 'notifications_dialog.dart';
 
 class ListingsView extends StatefulWidget {
   final Function(int)? onNavigate;
@@ -475,6 +477,24 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
                       ? 'Motyw jasny'
                       : 'Motyw ciemny',
                   onPressed: () => provider.toggleTheme(),
+                ),
+                if (provider.isAdmin)
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.shield_rounded,
+                        color: Color(0xFFFFC107)),
+                    tooltip: 'Panel Administratora',
+                    onPressed: () => AdminPanelDialog.show(context),
+                  ),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  icon: Badge(
+                    isLabelVisible: provider.unreadNotificationsCount > 0,
+                    label: Text('${provider.unreadNotificationsCount}'),
+                    child: const Icon(Icons.notifications_outlined),
+                  ),
+                  tooltip: 'Powiadomienia',
+                  onPressed: () => NotificationsDialog.show(context),
                 ),
                 IconButton(
                   visualDensity: VisualDensity.compact,

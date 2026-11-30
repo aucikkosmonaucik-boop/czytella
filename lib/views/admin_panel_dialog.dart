@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/czytella_provider.dart';
 import '../models/listing.dart';
+import '../models/user_profile.dart';
 import '../widgets/book_cover_widget.dart';
 
 class AdminPanelDialog extends StatefulWidget {
@@ -33,12 +34,23 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
   Map<String, dynamic> _stats = {};
   bool _isLoadingStats = true;
 
+  // Notifications state
+  final TextEditingController _notifTitleController = TextEditingController();
+  final TextEditingController _notifMessageController = TextEditingController();
+  bool _sendToAllUsers = true;
+  String? _selectedNotifTargetEmail;
+  String _selectedNotifType = 'info';
+  bool _isSendingNotif = false;
+  List<Map<String, dynamic>> _adminNotifications = [];
+  bool _isLoadingNotifs = true;
+
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 4, vsync: this);
     _loadUsers();
     _loadStats();
+    _loadAdminNotifications();
   }
 
   @override
@@ -46,6 +58,8 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
     _tabController.dispose();
     _userSearchController.dispose();
     _listingSearchController.dispose();
+    _notifTitleController.dispose();
+    _notifMessageController.dispose();
     super.dispose();
   }
 
@@ -70,6 +84,133 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
         _stats = stats;
         _isLoadingStats = false;
       });
+    }
+  }
+
+  Future<void> _loadAdminNotifications() async {
+    setState(() => _isLoadingNotifs = true);
+    final provider = context.read<CzytellaProvider>();
+    final list = await provider.fetchAdminNotifications();
+    if (mounted) {
+      setState(() {
+        _adminNotifications = list;
+        _isLoadingNotifs = false;
+      });
+    }
+  }
+
+  Future<void> _confirmDeleteUser(
+      Map<String, dynamic> user, CzytellaProvider provider) async {
+    final email = user['email'] as String? ?? '';
+    final name = user['name'] as String? ?? 'Użytkownik';
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.delete_forever_rounded, color: Colors.red),
+            SizedBox(width: 8),
+            Text('Usunąć konto użytkownika?'),
+          ],
+        ),
+        content: Text(
+          'Czy na pewno chcesz trwale usunąć konto $name ($email) wraz ze wszystkimi jego ogłoszeniami? Tej operacji nie można cofnąć.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Anuluj'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Usuń konto'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && mounted) {
+      final ok = await provider.deleteAdminUser(email);
+      if (ok && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Konto $name ($email) zostało usunięte.'),
+            backgroundColor: Colors.red.shade800,
+          ),
+        );
+        _loadUsers();
+        _loadStats();
+      }
+    }
+  }
+
+  void _openNotifyForUser(String email) {
+    setState(() {
+      _sendToAllUsers = false;
+      _selectedNotifTargetEmail = email.toLowerCase();
+    });
+    _tabController.animateTo(3);
+  }
+
+  Future<void> _sendNotification(CzytellaProvider provider) async {
+    final title = _notifTitleController.text.trim();
+    final message = _notifMessageController.text.trim();
+    if (title.isEmpty || message.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Podaj tytuł i treść powiadomienia.'),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      return;
+    }
+    if (!_sendToAllUsers &&
+        (_selectedNotifTargetEmail == null ||
+            _selectedNotifTargetEmail!.isEmpty)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Wybierz użytkownika docelowego.'),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isSendingNotif = true);
+    final res = await provider.sendAdminNotification(
+      targetEmail: _sendToAllUsers ? null : _selectedNotifTargetEmail,
+      title: title,
+      message: message,
+      type: _selectedNotifType,
+    );
+    if (!mounted) return;
+    setState(() => _isSendingNotif = false);
+
+    if (res['ok'] == true) {
+      _notifTitleController.clear();
+      _notifMessageController.clear();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _sendToAllUsers
+                ? 'Powiadomienie zostało wysłane do wszystkich użytkowników.'
+                : 'Powiadomienie zostało wysłane do $_selectedNotifTargetEmail.',
+          ),
+          backgroundColor: Colors.green.shade800,
+        ),
+      );
+      _loadAdminNotifications();
+      _loadStats();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+              res['error']?.toString() ?? 'Nie udało się wysłać powiadomienia.'),
+          backgroundColor: Colors.red.shade800,
+        ),
+      );
     }
   }
 
@@ -241,7 +382,9 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
                 indicatorWeight: 3,
                 labelColor: Colors.white,
                 unselectedLabelColor: Colors.white60,
-                labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
+                isScrollable: true,
+                tabAlignment: TabAlignment.start,
                 tabs: [
                   Tab(
                     icon: const Icon(Icons.people_alt_outlined, size: 18),
@@ -251,9 +394,13 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
                     icon: const Icon(Icons.menu_book_outlined, size: 18),
                     text: 'Ogłoszenia (${provider.allListings.length})',
                   ),
-                  Tab(
-                    icon: const Icon(Icons.insights_rounded, size: 18),
+                  const Tab(
+                    icon: Icon(Icons.insights_rounded, size: 18),
                     text: 'Statystyki',
+                  ),
+                  const Tab(
+                    icon: Icon(Icons.notifications_active_outlined, size: 18),
+                    text: 'Powiadomienia',
                   ),
                 ],
               ),
@@ -261,7 +408,7 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
             body: TabBarView(
               controller: _tabController,
               children: [
-                // TAB 1: Zarejestrowane konta & Blokowanie
+                // TAB 1: Zarejestrowane konta, Banowanie & Usuwanie
                 _buildUsersTab(context, provider, isDark),
 
                 // TAB 2: Moderacja ogłoszeń
@@ -269,6 +416,9 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
 
                 // TAB 3: Statystyki platformy & Baza danych
                 _buildStatsTab(context, provider, isDark),
+
+                // TAB 4: Powiadomienia użytkowników
+                _buildNotificationsTab(context, provider, isDark),
               ],
             ),
           ),
@@ -361,7 +511,7 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
                         final name = u['name'] as String? ?? 'Czytelnik';
                         final city = u['city'] as String? ?? 'Brak miasta';
                         final isBlocked = u['isBlocked'] == true;
-                        final isSuperAdmin = email.toLowerCase() == 'aucikkosmonaucik@gmail.com';
+                        final isSuperAdmin = UserProfile.isSuperAdminEmail(email);
                         final listingsCount = u['listingsCount'] as int? ?? 0;
 
                         return Container(
@@ -504,37 +654,64 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
                                   padding: EdgeInsets.zero,
                                 )
                               else
-                                FilledButton.tonal(
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: isBlocked
-                                        ? Colors.green.shade50
-                                        : Colors.red.shade50,
-                                    foregroundColor: isBlocked
-                                        ? Colors.green.shade800
-                                        : Colors.red.shade800,
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 10, vertical: 6),
-                                    minimumSize: Size.zero,
-                                  ),
-                                  onPressed: () =>
-                                      _confirmToggleBlockUser(u, provider),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        isBlocked
-                                            ? Icons.lock_open_rounded
-                                            : Icons.block_rounded,
-                                        size: 14,
+                                Wrap(
+                                  spacing: 4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    IconButton(
+                                      icon: const Icon(
+                                        Icons.notifications_active_outlined,
+                                        size: 18,
+                                        color: Color(0xFF1E5128),
                                       ),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        isBlocked ? 'Odblokuj' : 'Zablokuj',
-                                        style: const TextStyle(
-                                            fontSize: 11, fontWeight: FontWeight.bold),
+                                      tooltip: 'Wyślij powiadomienie do $name',
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: () => _openNotifyForUser(email),
+                                    ),
+                                    FilledButton.tonal(
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: isBlocked
+                                            ? Colors.green.shade50
+                                            : Colors.orange.shade50,
+                                        foregroundColor: isBlocked
+                                            ? Colors.green.shade800
+                                            : Colors.orange.shade900,
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 10, vertical: 6),
+                                        minimumSize: Size.zero,
                                       ),
-                                    ],
-                                  ),
+                                      onPressed: () =>
+                                          _confirmToggleBlockUser(u, provider),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            isBlocked
+                                                ? Icons.lock_open_rounded
+                                                : Icons.block_rounded,
+                                            size: 14,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            isBlocked ? 'Odbanuj' : 'Zbanuj',
+                                            style: const TextStyle(
+                                                fontSize: 11, fontWeight: FontWeight.bold),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    IconButton(
+                                      icon: const Icon(
+                                        Icons.delete_forever_rounded,
+                                        size: 20,
+                                        color: Colors.red,
+                                      ),
+                                      tooltip: 'Usuń konto $name',
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: () =>
+                                          _confirmDeleteUser(u, provider),
+                                    ),
+                                  ],
                                 ),
                             ],
                           ),
@@ -736,8 +913,15 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
 
     final totalListings = _stats['totalListings'] ?? provider.allListings.length;
     final totalUsers = _stats['totalUsers'] ?? _users.length;
+    final activeUsers = _stats['activeUsers'] ?? totalUsers;
+    final verifiedUsers = _stats['verifiedUsers'] ?? totalUsers;
     final blockedUsers = _stats['blockedUsers'] ?? 0;
+    final newUsersLast7Days = _stats['newUsersLast7Days'] ?? 0;
+    final totalConversations = _stats['totalConversations'] ?? 0;
     final totalMessages = _stats['totalMessages'] ?? 0;
+    final totalNotifications = _stats['totalNotifications'] ?? _adminNotifications.length;
+    final listingsByType = (_stats['listingsByType'] as Map?) ?? {};
+    final topCities = (_stats['topCities'] as List?) ?? [];
     final dbConnected = _stats['dbConnected'] == true;
 
     return SingleChildScrollView(
@@ -795,20 +979,20 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
             children: [
               Expanded(
                 child: _buildAdminStatCard(
-                  title: 'Wszystkie ogłoszenia',
-                  value: totalListings.toString(),
-                  icon: Icons.storefront_rounded,
-                  color: const Color(0xFF1E5128),
+                  title: 'Ilość użytkowników',
+                  value: totalUsers.toString(),
+                  icon: Icons.people_alt_rounded,
+                  color: Colors.blue.shade700,
                   isDark: isDark,
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: _buildAdminStatCard(
-                  title: 'Zarejestrowani',
-                  value: totalUsers.toString(),
-                  icon: Icons.people_alt_rounded,
-                  color: Colors.blue.shade700,
+                  title: 'Aktywni użytkownicy',
+                  value: activeUsers.toString(),
+                  icon: Icons.verified_user_outlined,
+                  color: Colors.green.shade700,
                   isDark: isDark,
                 ),
               ),
@@ -819,7 +1003,7 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
             children: [
               Expanded(
                 child: _buildAdminStatCard(
-                  title: 'Zablokowane konta',
+                  title: 'Zbanowane konta',
                   value: blockedUsers.toString(),
                   icon: Icons.block_rounded,
                   color: Colors.red.shade700,
@@ -829,15 +1013,138 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
               const SizedBox(width: 10),
               Expanded(
                 child: _buildAdminStatCard(
-                  title: 'Wymienione wiadomości',
-                  value: totalMessages.toString(),
-                  icon: Icons.chat_bubble_outline_rounded,
+                  title: 'Nowi (ostatnie 7 dni)',
+                  value: newUsersLast7Days.toString(),
+                  icon: Icons.person_add_alt_1_rounded,
+                  color: Colors.indigo.shade600,
+                  isDark: isDark,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _buildAdminStatCard(
+                  title: 'Wszystkie ogłoszenia',
+                  value: totalListings.toString(),
+                  icon: Icons.storefront_rounded,
+                  color: const Color(0xFF1E5128),
+                  isDark: isDark,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _buildAdminStatCard(
+                  title: 'Zweryfikowani',
+                  value: verifiedUsers.toString(),
+                  icon: Icons.mark_email_read_outlined,
                   color: Colors.teal.shade700,
                   isDark: isDark,
                 ),
               ),
             ],
           ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _buildAdminStatCard(
+                  title: 'Rozmowy / Czaty',
+                  value: totalConversations.toString(),
+                  icon: Icons.forum_outlined,
+                  color: Colors.deepPurple.shade600,
+                  isDark: isDark,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _buildAdminStatCard(
+                  title: 'Wymienione wiadomości',
+                  value: totalMessages.toString(),
+                  icon: Icons.chat_bubble_outline_rounded,
+                  color: Colors.cyan.shade700,
+                  isDark: isDark,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          _buildAdminStatCard(
+            title: 'Wysłane powiadomienia systemowe',
+            value: totalNotifications.toString(),
+            icon: Icons.notifications_active_outlined,
+            color: Colors.amber.shade800,
+            isDark: isDark,
+          ),
+
+          if (listingsByType.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF1F261F) : Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: isDark ? Colors.grey.shade800 : Colors.grey.shade200,
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Typy ogłoszeń',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      Chip(label: Text('Sprzedaż: ${listingsByType['sale'] ?? 0}')),
+                      Chip(label: Text('Wymiana: ${listingsByType['exchange'] ?? 0}')),
+                      Chip(label: Text('Sprzedaż lub wymiana: ${listingsByType['both'] ?? 0}')),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+
+          if (topCities.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF1F261F) : Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: isDark ? Colors.grey.shade800 : Colors.grey.shade200,
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Najpopularniejsze miasta',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: topCities
+                        .map((c) => Chip(
+                              avatar: const Icon(Icons.location_city, size: 15),
+                              label: Text('${c['city']}: ${c['count']}'),
+                            ))
+                        .toList(),
+                  ),
+                ],
+              ),
+            ),
+          ],
 
           const SizedBox(height: 24),
           const Divider(),
@@ -912,6 +1219,297 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
               color: Colors.grey.shade600,
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  // ==========================================
+  // TAB 4: POWIADOMIENIA UŻYTKOWNIKÓW
+  // ==========================================
+  Widget _buildNotificationsTab(
+      BuildContext context, CzytellaProvider provider, bool isDark) {
+    final nonAdminUsers = _users
+        .where((u) => (u['email'] as String? ?? '').isNotEmpty)
+        .toList();
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF1F261F) : Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: isDark ? Colors.grey.shade800 : Colors.grey.shade300,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Row(
+                  children: [
+                    Icon(Icons.campaign_rounded, color: Color(0xFF1E5128)),
+                    SizedBox(width: 8),
+                    Text(
+                      'Wyślij powiadomienie',
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                SegmentedButton<bool>(
+                  segments: const [
+                    ButtonSegment<bool>(
+                      value: true,
+                      icon: Icon(Icons.groups_rounded, size: 16),
+                      label: Text('Wszyscy użytkownicy'),
+                    ),
+                    ButtonSegment<bool>(
+                      value: false,
+                      icon: Icon(Icons.person_rounded, size: 16),
+                      label: Text('Konkretny użytkownik'),
+                    ),
+                  ],
+                  selected: {_sendToAllUsers},
+                  onSelectionChanged: (sel) {
+                    setState(() => _sendToAllUsers = sel.first);
+                  },
+                ),
+                if (!_sendToAllUsers) ...[
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    value: nonAdminUsers.any((u) =>
+                            (u['email'] as String).toLowerCase() ==
+                            _selectedNotifTargetEmail)
+                        ? _selectedNotifTargetEmail
+                        : null,
+                    decoration: InputDecoration(
+                      labelText: 'Wybierz użytkownika',
+                      prefixIcon: const Icon(Icons.alternate_email),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      isDense: true,
+                    ),
+                    items: nonAdminUsers.map((u) {
+                      final email = (u['email'] as String).toLowerCase();
+                      final name = u['name'] as String? ?? 'Czytelnik';
+                      return DropdownMenuItem<String>(
+                        value: email,
+                        child: Text('$name ($email)',
+                            overflow: TextOverflow.ellipsis),
+                      );
+                    }).toList(),
+                    onChanged: (val) =>
+                        setState(() => _selectedNotifTargetEmail = val),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  value: _selectedNotifType,
+                  decoration: InputDecoration(
+                    labelText: 'Typ powiadomienia',
+                    prefixIcon: const Icon(Icons.label_outline),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    isDense: true,
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 'info', child: Text('Informacja')),
+                    DropdownMenuItem(value: 'important', child: Text('Ważne')),
+                    DropdownMenuItem(value: 'warning', child: Text('Ostrzeżenie')),
+                    DropdownMenuItem(value: 'success', child: Text('Sukces / Nowość')),
+                  ],
+                  onChanged: (val) {
+                    if (val != null) setState(() => _selectedNotifType = val);
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _notifTitleController,
+                  decoration: InputDecoration(
+                    labelText: 'Tytuł powiadomienia',
+                    hintText: 'Np. Przerwa techniczna lub Nowa funkcja',
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _notifMessageController,
+                  maxLines: 3,
+                  decoration: InputDecoration(
+                    labelText: 'Treść wiadomości',
+                    hintText: 'Wpisz treść powiadomienia dla użytkowników...',
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF1E5128),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                    onPressed:
+                        _isSendingNotif ? null : () => _sendNotification(provider),
+                    icon: _isSendingNotif
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                                strokeWidth: 2, color: Colors.white),
+                          )
+                        : const Icon(Icons.send_rounded, size: 18),
+                    label: Text(
+                      _isSendingNotif
+                          ? 'Wysyłanie...'
+                          : 'Wyślij powiadomienie',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              const Text(
+                'Historia wysłanych powiadomień',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+              ),
+              const Spacer(),
+              IconButton(
+                icon: const Icon(Icons.refresh, size: 20),
+                tooltip: 'Odśwież historię',
+                onPressed: _loadAdminNotifications,
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (_isLoadingNotifs)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(20),
+                child: CircularProgressIndicator(),
+              ),
+            )
+          else if (_adminNotifications.isEmpty)
+            Padding(
+              padding: const EdgeInsets.all(20),
+              child: Center(
+                child: Text(
+                  'Nie wysłano jeszcze żadnych powiadomień.',
+                  style: TextStyle(color: Colors.grey.shade600),
+                ),
+              ),
+            )
+          else
+            ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: _adminNotifications.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 8),
+              itemBuilder: (ctx, i) {
+                final n = _adminNotifications[i];
+                final id = n['id'] as String? ?? '';
+                final target = n['targetEmail'] as String?;
+                final title = n['title'] as String? ?? '';
+                final message = n['message'] as String? ?? '';
+                final type = n['type'] as String? ?? 'info';
+
+                return Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF1F261F) : Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: isDark ? Colors.grey.shade800 : Colors.grey.shade300,
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  title,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold, fontSize: 13),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: target == null
+                                        ? Colors.blue.withOpacity(0.12)
+                                        : Colors.purple.withOpacity(0.12),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    target == null
+                                        ? 'Wszyscy'
+                                        : 'Do: $target',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w600,
+                                      color: target == null
+                                          ? Colors.blue.shade700
+                                          : Colors.purple.shade700,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  '[$type]',
+                                  style: TextStyle(
+                                      fontSize: 10, color: Colors.grey.shade500),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              message,
+                              style: TextStyle(
+                                  fontSize: 12, color: Colors.grey.shade700),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.delete_outline,
+                            color: Colors.red, size: 20),
+                        tooltip: 'Usuń powiadomienie',
+                        onPressed: () async {
+                          final ok = await provider.deleteAdminNotification(id);
+                          if (ok && mounted) {
+                            _loadAdminNotifications();
+                            _loadStats();
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
         ],
       ),
     );

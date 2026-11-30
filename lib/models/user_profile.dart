@@ -27,8 +27,12 @@ class UserProfile {
     this.isVerified = false,
   });
 
-  bool get isSuperAdmin =>
-      email.trim().toLowerCase() == 'aucikkosmonaucik@gmail.com' || isAdmin;
+  static bool isSuperAdminEmail(String email) {
+    final clean = email.trim().toLowerCase();
+    return clean == 'aucikkosmonaucik@gmail.com' || clean == 'admin@czytella.pl';
+  }
+
+  bool get isSuperAdmin => isSuperAdminEmail(email) || isAdmin;
 
   String get initials {
     final parts = name.trim().split(' ');
@@ -87,7 +91,7 @@ class UserProfile {
 
   factory UserProfile.fromJson(Map<String, dynamic> json) {
     final email = json['email'] as String? ?? '';
-    final isSuper = email.trim().toLowerCase() == 'aucikkosmonaucik@gmail.com';
+    final isSuper = isSuperAdminEmail(email);
     return UserProfile(
       id: json['id'] as String? ?? 'user_guest',
       name: json['name'] as String? ?? 'Czytelnik',
