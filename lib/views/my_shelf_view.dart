@@ -5,6 +5,7 @@ import '../models/user_book.dart';
 import '../models/wishlist_book.dart';
 import '../models/listing.dart';
 import '../providers/czytella_provider.dart';
+import '../services/content_filter_service.dart';
 import '../services/distance_service.dart';
 import 'listing_detail_screen.dart';
 import 'add_book_dialog.dart';
@@ -658,6 +659,21 @@ class _MyShelfViewState extends State<MyShelfView>
                       style: FilledButton.styleFrom(
                           backgroundColor: const Color(0xFF1E5128)),
                       onPressed: () {
+                        final modResult = ContentFilterService.checkFields(
+                          [titleCtrl.text, authorCtrl.text],
+                          imageUrls: [coverCtrl.text],
+                        );
+                        if (!modResult.isAllowed) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(modResult.reason ??
+                                  'Wykryto niedozwolone treści.'),
+                              backgroundColor:
+                                  Theme.of(context).colorScheme.error,
+                            ),
+                          );
+                          return;
+                        }
                         final priceVal = double.tryParse(priceCtrl.text.trim());
                         final updatedBook = ub.book.copyWith(
                           title: titleCtrl.text.trim().isNotEmpty

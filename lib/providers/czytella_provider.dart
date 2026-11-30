@@ -9,6 +9,7 @@ import '../models/listing.dart';
 import '../models/chat_message.dart';
 import '../models/user_profile.dart';
 import '../services/api_service.dart';
+import '../services/content_filter_service.dart';
 import '../services/distance_service.dart';
 import '../services/sample_data.dart';
 
@@ -305,6 +306,11 @@ class CzytellaProvider with ChangeNotifier {
 
   // User Books (Tab 1)
   void addUserBook(UserBook userBook) {
+    final mod = ContentFilterService.checkFields(
+      [userBook.book.title, userBook.book.author, userBook.book.description, userBook.preferredExchangeGenres],
+      imageUrls: [userBook.book.coverUrl],
+    );
+    if (!mod.isAllowed) return;
     _userBooks.insert(0, userBook);
     notifyListeners();
     _saveState();
@@ -387,6 +393,12 @@ class CzytellaProvider with ChangeNotifier {
     double? latitude,
     double? longitude,
   }) {
+    final mod = ContentFilterService.checkFields(
+      [book.title, book.author, book.description, exchangePreferences, city, district],
+      imageUrls: [book.coverUrl],
+    );
+    if (!mod.isAllowed) return;
+
     final effectiveCity =
         (city != null && city.trim().isNotEmpty) ? city.trim() : _currentCity;
     double lat = latitude ?? _userLatitude;
@@ -436,6 +448,18 @@ class CzytellaProvider with ChangeNotifier {
   }
 
   void updateListing(Listing updatedListing) {
+    final mod = ContentFilterService.checkFields(
+      [
+        updatedListing.book.title,
+        updatedListing.book.author,
+        updatedListing.book.description,
+        updatedListing.exchangePreferences,
+        updatedListing.city,
+        updatedListing.district,
+      ],
+      imageUrls: [updatedListing.book.coverUrl],
+    );
+    if (!mod.isAllowed) return;
     final index = _listings.indexWhere((l) => l.id == updatedListing.id);
     if (index != -1) {
       _listings[index] = updatedListing;
@@ -462,6 +486,16 @@ class CzytellaProvider with ChangeNotifier {
   }
 
   void updateUserBook(UserBook updatedUserBook) {
+    final mod = ContentFilterService.checkFields(
+      [
+        updatedUserBook.book.title,
+        updatedUserBook.book.author,
+        updatedUserBook.book.description,
+        updatedUserBook.preferredExchangeGenres,
+      ],
+      imageUrls: [updatedUserBook.book.coverUrl],
+    );
+    if (!mod.isAllowed) return;
     final index = _userBooks.indexWhere((b) => b.id == updatedUserBook.id);
     if (index != -1) {
       _userBooks[index] = updatedUserBook;
@@ -568,6 +602,11 @@ class CzytellaProvider with ChangeNotifier {
 
   // Wishlist (Tab 2)
   void addWishlistBook(WishlistBook wish) {
+    final mod = ContentFilterService.checkFields(
+      [wish.title, wish.author, wish.notes],
+      imageUrls: [wish.coverUrl],
+    );
+    if (!mod.isAllowed) return;
     _wishlist.insert(0, wish);
     notifyListeners();
     _saveState();
@@ -655,6 +694,12 @@ class CzytellaProvider with ChangeNotifier {
     ExchangeProposal? proposal,
   }) {
     if (!isAuthenticated || _currentUser == null) return;
+
+    final mod = ContentFilterService.checkFields(
+      [text, proposal?.offeredBookTitle, proposal?.offeredBookAuthor],
+      imageUrls: [proposal?.offeredBookCover],
+    );
+    if (!mod.isAllowed) return;
 
     final idx = _conversations.indexWhere((c) => c.id == conversationId);
     if (idx == -1) return;

@@ -8,6 +8,7 @@ import '../models/wishlist_book.dart';
 import '../models/listing.dart';
 import '../providers/czytella_provider.dart';
 import '../services/isbn_lookup_service.dart';
+import '../services/content_filter_service.dart';
 import '../services/distance_service.dart';
 import '../widgets/apk_download_dialog.dart';
 import '../widgets/book_cover_widget.dart';
@@ -630,6 +631,24 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
                                     ),
                                   );
                                   if (edited == true && sheetContext.mounted) {
+                                    final modResult =
+                                        ContentFilterService.checkFields(
+                                      [titleCtrl.text, authorCtrl.text],
+                                      imageUrls: [coverCtrl.text],
+                                    );
+                                    if (!modResult.isAllowed) {
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        SnackBar(
+                                          content: Text(modResult.reason ??
+                                              'Wykryto niedozwolone treści.'),
+                                          backgroundColor: Theme.of(context)
+                                              .colorScheme
+                                              .error,
+                                        ),
+                                      );
+                                      return;
+                                    }
                                     setSheetState(() {
                                       currentBook = currentBook.copyWith(
                                         title: titleCtrl.text.trim().isNotEmpty

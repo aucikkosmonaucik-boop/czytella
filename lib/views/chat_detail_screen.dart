@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../models/chat_message.dart';
 import '../models/user_book.dart';
 import '../providers/czytella_provider.dart';
+import '../services/content_filter_service.dart';
 import 'auth_dialog.dart';
 
 class ChatDetailScreen extends StatefulWidget {
@@ -50,6 +51,24 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
     }
     final messageText = (text ?? _textController.text).trim();
     if (messageText.isEmpty && proposal == null) return;
+
+    final modResult = ContentFilterService.checkFields(
+      [
+        messageText,
+        proposal?.offeredBookTitle,
+        proposal?.offeredBookAuthor,
+      ],
+      imageUrls: [proposal?.offeredBookCover],
+    );
+    if (!modResult.isAllowed) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(modResult.reason ?? 'Wiadomość zawiera niedozwolone treści.'),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+      return;
+    }
 
     provider.sendMessage(
       widget.conversation.id,

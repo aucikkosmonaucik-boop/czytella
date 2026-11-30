@@ -4,6 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const { Pool } = require('pg');
 require('dotenv').config();
+const { moderatePayload, checkImageWithExternalApiIfConfigured } = require('./moderation');
 
 const app = express();
 const port = process.env.PORT || 8080;
@@ -393,6 +394,40 @@ app.post('/api/listings', async (req, res) => {
     return res.status(400).json({ error: 'Invalid listing object' });
   }
 
+  const bookPayload = listing.book || {};
+  const modResult = moderatePayload(
+    {
+      title: bookPayload.title,
+      author: bookPayload.author,
+      category: bookPayload.category,
+      description: bookPayload.description,
+      exchangePreferences: listing.exchangePreferences,
+      city: listing.city,
+      district: listing.district,
+      sellerName: listing.sellerName,
+    },
+    { coverUrl: bookPayload.coverUrl }
+  );
+  if (!modResult.ok) {
+    return res.status(400).json({
+      error: modResult.reason,
+      code: 'CONTENT_MODERATION_BLOCKED',
+      category: modResult.category,
+      field: modResult.field,
+    });
+  }
+  if (bookPayload.coverUrl) {
+    const extImgCheck = await checkImageWithExternalApiIfConfigured(bookPayload.coverUrl);
+    if (!extImgCheck.ok) {
+      return res.status(400).json({
+        error: extImgCheck.reason,
+        code: 'CONTENT_MODERATION_BLOCKED',
+        category: extImgCheck.category,
+        field: 'coverUrl',
+      });
+    }
+  }
+
   if (pool) {
     try {
       if (listing.sellerId) {
@@ -473,6 +508,40 @@ app.post('/api/listings', async (req, res) => {
 app.put('/api/listings/:id', async (req, res) => {
   const { id } = req.params;
   const listing = req.body;
+
+  const bookPayload = (listing && listing.book) || {};
+  const modResult = moderatePayload(
+    {
+      title: bookPayload.title,
+      author: bookPayload.author,
+      category: bookPayload.category,
+      description: bookPayload.description,
+      exchangePreferences: listing && listing.exchangePreferences,
+      city: listing && listing.city,
+      district: listing && listing.district,
+      sellerName: listing && listing.sellerName,
+    },
+    { coverUrl: bookPayload.coverUrl }
+  );
+  if (!modResult.ok) {
+    return res.status(400).json({
+      error: modResult.reason,
+      code: 'CONTENT_MODERATION_BLOCKED',
+      category: modResult.category,
+      field: modResult.field,
+    });
+  }
+  if (bookPayload.coverUrl) {
+    const extImgCheck = await checkImageWithExternalApiIfConfigured(bookPayload.coverUrl);
+    if (!extImgCheck.ok) {
+      return res.status(400).json({
+        error: extImgCheck.reason,
+        code: 'CONTENT_MODERATION_BLOCKED',
+        category: extImgCheck.category,
+        field: 'coverUrl',
+      });
+    }
+  }
 
   if (pool) {
     try {
@@ -675,6 +744,34 @@ app.post('/api/users', async (req, res) => {
   const profile = req.body;
   if (!profile || !profile.email || !profile.name) {
     return res.status(400).json({ error: 'Missing required user profile fields (email, name)' });
+  }
+
+  const userModResult = moderatePayload(
+    {
+      name: profile.name,
+      city: profile.city,
+      bio: profile.bio,
+    },
+    { avatarUrl: profile.avatarUrl }
+  );
+  if (!userModResult.ok) {
+    return res.status(400).json({
+      error: userModResult.reason,
+      code: 'CONTENT_MODERATION_BLOCKED',
+      category: userModResult.category,
+      field: userModResult.field,
+    });
+  }
+  if (profile.avatarUrl) {
+    const extImgCheck = await checkImageWithExternalApiIfConfigured(profile.avatarUrl);
+    if (!extImgCheck.ok) {
+      return res.status(400).json({
+        error: extImgCheck.reason,
+        code: 'CONTENT_MODERATION_BLOCKED',
+        category: extImgCheck.category,
+        field: 'avatarUrl',
+      });
+    }
   }
 
   const email = profile.email.toLowerCase().trim();
@@ -1035,6 +1132,24 @@ app.post('/api/conversations', async (req, res) => {
     return res.status(400).json({ error: 'Missing listingId, buyerId, or sellerId' });
   }
 
+  const convModResult = moderatePayload(
+    {
+      bookTitle,
+      bookAuthor,
+      buyerName,
+      sellerName,
+    },
+    { bookCoverUrl }
+  );
+  if (!convModResult.ok) {
+    return res.status(400).json({
+      error: convModResult.reason,
+      code: 'CONTENT_MODERATION_BLOCKED',
+      category: convModResult.category,
+      field: convModResult.field,
+    });
+  }
+
   const convId = id || `conv_${listingId}_${buyerId}`;
 
   if (pool) {
@@ -1113,6 +1228,26 @@ app.post('/api/conversations/:id/messages', async (req, res) => {
 
   if (!senderId) {
     return res.status(400).json({ error: 'Missing senderId' });
+  }
+
+  const msgModResult = moderatePayload(
+    {
+      text,
+      senderName,
+      offeredBookTitle: proposal && proposal.offeredBookTitle,
+      offeredBookAuthor: proposal && proposal.offeredBookAuthor,
+    },
+    {
+      offeredBookCover: proposal && proposal.offeredBookCover,
+    }
+  );
+  if (!msgModResult.ok) {
+    return res.status(400).json({
+      error: msgModResult.reason,
+      code: 'CONTENT_MODERATION_BLOCKED',
+      category: msgModResult.category,
+      field: msgModResult.field,
+    });
   }
 
   const msgId = id || `msg_${Date.now()}`;

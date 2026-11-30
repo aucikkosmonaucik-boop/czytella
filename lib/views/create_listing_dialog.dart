@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../models/book.dart';
 import '../models/listing.dart';
 import '../providers/czytella_provider.dart';
+import '../services/content_filter_service.dart';
 import 'auth_dialog.dart';
 
 class CreateListingDialog extends StatefulWidget {
@@ -274,8 +275,9 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
                   border: OutlineInputBorder(),
                   prefixIcon: Icon(Icons.title),
                 ),
-                validator: (val) =>
-                    (val == null || val.trim().isEmpty) ? 'Podaj tytuł' : null,
+                validator: (val) => (val == null || val.trim().isEmpty)
+                    ? 'Podaj tytuł'
+                    : ContentFilterService.validateField(val),
               ),
               const SizedBox(height: 12),
 
@@ -287,8 +289,9 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
                   border: OutlineInputBorder(),
                   prefixIcon: Icon(Icons.person_outline),
                 ),
-                validator: (val) =>
-                    (val == null || val.trim().isEmpty) ? 'Podaj autora' : null,
+                validator: (val) => (val == null || val.trim().isEmpty)
+                    ? 'Podaj autora'
+                    : ContentFilterService.validateField(val),
               ),
               const SizedBox(height: 12),
 
@@ -424,8 +427,9 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
                         filled: true,
                         fillColor: theme.colorScheme.surface,
                       ),
-                      validator: (val) =>
-                          (val == null || val.trim().isEmpty) ? 'Podaj miasto ogłoszenia' : null,
+                      validator: (val) => (val == null || val.trim().isEmpty)
+                          ? 'Podaj miasto ogłoszenia'
+                          : ContentFilterService.validateField(val),
                       onChanged: (_) => setState(() {}),
                     ),
                     const SizedBox(height: 8),
@@ -480,6 +484,7 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
                         filled: true,
                         fillColor: theme.colorScheme.surface,
                       ),
+                      validator: ContentFilterService.validateField,
                     ),
                   ],
                 ),
@@ -495,6 +500,7 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
                   hintText: 'np. Chętnie wymienię na Kinga lub Dukaja',
                   border: OutlineInputBorder(),
                 ),
+                validator: ContentFilterService.validateField,
               ),
               const SizedBox(height: 18),
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/czytella_provider.dart';
+import '../services/content_filter_service.dart';
 import 'admin_panel_dialog.dart';
 
 class UserProfileDialog extends StatefulWidget {
@@ -57,6 +58,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
   Future<void> _saveChanges() async {
     final name = _nameController.text.trim();
     final city = _cityController.text.trim();
+    final bio = _bioController.text.trim();
     if (name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -67,11 +69,23 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
       return;
     }
 
+    final modResult = ContentFilterService.checkFields([name, city, bio]);
+    if (!modResult.isAllowed) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(modResult.reason ?? 'Wykryto niedozwolone treści w profilu.'),
+          backgroundColor: Theme.of(context).colorScheme.error,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
     final provider = context.read<CzytellaProvider>();
     await provider.updateProfile(
       name: name,
       city: city.isNotEmpty ? city : null,
-      bio: _bioController.text.trim(),
+      bio: bio,
     );
     if (!mounted) return;
     setState(() => _isEditing = false);

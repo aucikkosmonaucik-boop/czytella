@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/czytella_provider.dart';
+import '../services/content_filter_service.dart';
 
 class AuthDialog extends StatefulWidget {
   final int initialTabIndex; // 0 = login, 1 = register
@@ -427,7 +428,7 @@ class _AuthDialogState extends State<AuthDialog>
                 if (val == null || val.trim().isEmpty) {
                   return 'Wpisz swoje imię lub pseudonim';
                 }
-                return null;
+                return ContentFilterService.validateField(val);
               },
             ),
             const SizedBox(height: 14),
@@ -471,7 +472,7 @@ class _AuthDialogState extends State<AuthDialog>
                 if (val == null || val.trim().isEmpty) {
                   return 'Podaj miasto, aby wyszukiwać książki w okolicy 5 km';
                 }
-                return null;
+                return ContentFilterService.validateField(val);
               },
             ),
             const SizedBox(height: 14),

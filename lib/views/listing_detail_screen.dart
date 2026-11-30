@@ -9,6 +9,7 @@ import '../models/book.dart';
 import '../models/user_book.dart';
 import '../models/chat_message.dart';
 import '../providers/czytella_provider.dart';
+import '../services/content_filter_service.dart';
 import '../services/distance_service.dart';
 import '../widgets/book_cover_widget.dart';
 import '../widgets/safe_exchange_badge.dart';
@@ -667,6 +668,27 @@ $shareUrl'''
                             horizontal: 20, vertical: 12),
                       ),
                       onPressed: () {
+                        final modResult = ContentFilterService.checkFields(
+                          [
+                            titleCtrl.text,
+                            authorCtrl.text,
+                            descCtrl.text,
+                            prefCtrl.text,
+                            selectedCity,
+                          ],
+                          imageUrls: [coverCtrl.text],
+                        );
+                        if (!modResult.isAllowed) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(modResult.reason ??
+                                  'Wykryto niedozwolone treści.'),
+                              backgroundColor:
+                                  Theme.of(context).colorScheme.error,
+                            ),
+                          );
+                          return;
+                        }
                         final priceVal = double.tryParse(priceCtrl.text.trim());
                         final updatedBook = _currentListing.book.copyWith(
                           title: titleCtrl.text.trim().isNotEmpty
