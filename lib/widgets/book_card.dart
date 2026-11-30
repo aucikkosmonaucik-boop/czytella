@@ -224,7 +224,7 @@ class _ListingCardState extends State<ListingCard> {
                     ),
                     const SizedBox(height: 8),
 
-                    // Location, distance & seller
+                    // Location, distance, views & favorites
                     Row(
                       children: [
                         Icon(Icons.location_on,
@@ -235,7 +235,7 @@ class _ListingCardState extends State<ListingCard> {
                                     : Colors.green.shade700)
                                 : Colors.blueGrey),
                         const SizedBox(width: 2),
-                        Flexible(
+                        Expanded(
                           child: Text(
                             '${listing.city}${listing.district != null ? ", ${listing.district!.split(" ").first}" : ""} • ${DistanceService.formatDistance(distanceKm)}',
                             style: TextStyle(
@@ -252,6 +252,76 @@ class _ListingCardState extends State<ListingCard> {
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Icon(
+                          Icons.visibility_outlined,
+                          size: 13,
+                          color: theme.brightness == Brightness.dark
+                              ? Colors.grey.shade400
+                              : Colors.grey.shade600,
+                        ),
+                        const SizedBox(width: 3),
+                        Text(
+                          '${listing.viewsCount}',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: theme.brightness == Brightness.dark
+                                ? Colors.grey.shade400
+                                : Colors.grey.shade600,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () async {
+                            final ok = await provider
+                                .toggleListingFavorite(listing.id);
+                            if (!ok && context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                      'Zaloguj się, aby obserwować książkę.'),
+                                  behavior: SnackBarBehavior.floating,
+                                ),
+                              );
+                            }
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 4, vertical: 2),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  listing.isFavorited
+                                      ? Icons.favorite
+                                      : Icons.favorite_border,
+                                  size: 15,
+                                  color: listing.isFavorited
+                                      ? Colors.redAccent
+                                      : (theme.brightness == Brightness.dark
+                                          ? Colors.grey.shade400
+                                          : Colors.grey.shade600),
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  '${listing.favoritesCount}',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: listing.isFavorited
+                                        ? FontWeight.bold
+                                        : FontWeight.normal,
+                                    color: listing.isFavorited
+                                        ? Colors.redAccent
+                                        : (theme.brightness == Brightness.dark
+                                            ? Colors.grey.shade400
+                                            : Colors.grey.shade600),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ],

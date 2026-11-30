@@ -109,21 +109,29 @@ async function initTables() {
       created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
     );
+
+    CREATE TABLE IF NOT EXISTS listing_favorites (
+      listing_id VARCHAR(64) NOT NULL,
+      user_id VARCHAR(64) NOT NULL,
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (listing_id, user_id)
+    );
   `;
   try {
     await pool.query(sql);
-    console.log('✅ Database tables initialized (listings, messages).');
+    console.log('✅ Database tables initialized (listings, messages, listing_favorites).');
 
-    // Schema updates for users table (admin & blocking)
+    // Schema updates for users & listings tables
     try {
       await pool.query(`
         ALTER TABLE users ADD COLUMN IF NOT EXISTS is_blocked BOOLEAN DEFAULT false;
         ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin BOOLEAN DEFAULT false;
+        ALTER TABLE listings ADD COLUMN IF NOT EXISTS views_count INT DEFAULT 0;
         UPDATE users SET is_admin = true WHERE LOWER(email) = 'aucikkosmonaucik@gmail.com';
       `);
-      console.log('✅ Admin and blocking columns initialized in users table.');
+      console.log('✅ Admin, blocking, and views_count columns initialized.');
     } catch (colErr) {
-      console.warn('Users table column note:', colErr.message);
+      console.warn('Schema column note:', colErr.message);
     }
 
     // Harmonize listings raw_json with column values for seller_name, city, and seller_id
@@ -262,9 +270,28 @@ async function findListingById(listingId) {
 
 // GET /api/listings
 app.get('/api/listings', async (req, res) => {
+  const userId = (req.query.userId || '').toString().trim();
   if (pool) {
     try {
-      const { rows } = await pool.query('SELECT raw_json, seller_name, city, seller_id FROM listings ORDER BY created_at DESC');
+      const { rows } = await pool.query(
+        `SELECT l.raw_json, l.seller_name, l.city, l.seller_id,
+                COALESCE(l.views_count, 0)::int AS views_count,
+                COALESCE(f.fav_count, 0)::int AS favorites_count,
+                COALESCE(uf.is_fav, false) AS is_favorited
+         FROM listings l
+         LEFT JOIN (
+           SELECT listing_id, COUNT(*)::int AS fav_count
+           FROM listing_favorites
+           GROUP BY listing_id
+         ) f ON f.listing_id = l.id
+         LEFT JOIN (
+           SELECT listing_id, true AS is_fav
+           FROM listing_favorites
+           WHERE user_id = $1
+         ) uf ON uf.listing_id = l.id
+         ORDER BY l.created_at DESC`,
+        [userId]
+      );
       const listings = rows.map(r => {
         const raw = r.raw_json;
         if (!raw) return null;
@@ -277,6 +304,9 @@ app.get('/api/listings', async (req, res) => {
         if (r.seller_id && raw.sellerId !== r.seller_id) {
           raw.sellerId = r.seller_id;
         }
+        raw.viewsCount = Number(r.views_count || 0);
+        raw.favoritesCount = Number(r.favorites_count || 0);
+        raw.isFavorited = Boolean(r.is_favorited);
         return raw;
       }).filter(Boolean);
       return res.json(listings);
@@ -507,6 +537,7 @@ app.delete('/api/listings/:id', async (req, res) => {
   const { id } = req.params;
   if (pool) {
     try {
+      await pool.query('DELETE FROM listing_favorites WHERE listing_id = $1', [id]);
       await pool.query('DELETE FROM listings WHERE id = $1', [id]);
       return res.json({ success: true, id });
     } catch (err) {
@@ -517,6 +548,89 @@ app.delete('/api/listings/:id', async (req, res) => {
 
   inMemoryListings = inMemoryListings.filter(l => l.id !== id);
   res.json({ success: true, id });
+});
+
+// POST /api/listings/:id/view
+app.post('/api/listings/:id/view', async (req, res) => {
+  const { id } = req.params;
+  const viewerId = (req.body?.viewerId || '').toString().trim();
+
+  if (pool) {
+    try {
+      const existing = await pool.query(
+        'SELECT seller_id, COALESCE(views_count, 0)::int AS views_count FROM listings WHERE id = $1 LIMIT 1',
+        [id]
+      );
+      if (existing.rows.length === 0) {
+        return res.status(404).json({ error: 'Listing not found' });
+      }
+      const row = existing.rows[0];
+      if (viewerId && row.seller_id === viewerId) {
+        return res.json({ success: true, viewsCount: Number(row.views_count || 0), skippedOwner: true });
+      }
+      const updated = await pool.query(
+        'UPDATE listings SET views_count = COALESCE(views_count, 0) + 1 WHERE id = $1 RETURNING COALESCE(views_count, 0)::int AS views_count',
+        [id]
+      );
+      return res.json({ success: true, viewsCount: Number(updated.rows[0].views_count || 0) });
+    } catch (err) {
+      console.error('Error incrementing listing view:', err.message);
+      return res.status(500).json({ error: 'Failed to record view' });
+    }
+  }
+
+  const item = inMemoryListings.find(l => l.id === id);
+  if (!item) return res.status(404).json({ error: 'Listing not found' });
+  if (!viewerId || item.sellerId !== viewerId) {
+    item.viewsCount = (item.viewsCount || 0) + 1;
+  }
+  return res.json({ success: true, viewsCount: item.viewsCount || 0 });
+});
+
+// POST /api/listings/:id/favorite
+app.post('/api/listings/:id/favorite', async (req, res) => {
+  const { id } = req.params;
+  const userId = (req.body?.userId || '').toString().trim();
+  if (!userId) {
+    return res.status(400).json({ error: 'Wymagane zalogowanie, aby obserwować książkę.' });
+  }
+
+  if (pool) {
+    try {
+      const existing = await pool.query(
+        'SELECT 1 FROM listing_favorites WHERE listing_id = $1 AND user_id = $2 LIMIT 1',
+        [id, userId]
+      );
+      let isFavorited;
+      if (existing.rows.length > 0) {
+        await pool.query(
+          'DELETE FROM listing_favorites WHERE listing_id = $1 AND user_id = $2',
+          [id, userId]
+        );
+        isFavorited = false;
+      } else {
+        await pool.query(
+          'INSERT INTO listing_favorites (listing_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+          [id, userId]
+        );
+        isFavorited = true;
+      }
+      const countRes = await pool.query(
+        'SELECT COUNT(*)::int AS cnt FROM listing_favorites WHERE listing_id = $1',
+        [id]
+      );
+      return res.json({
+        success: true,
+        isFavorited,
+        favoritesCount: Number(countRes.rows[0]?.cnt || 0),
+      });
+    } catch (err) {
+      console.error('Error toggling listing favorite:', err.message);
+      return res.status(500).json({ error: 'Failed to toggle favorite' });
+    }
+  }
+
+  return res.json({ success: true, isFavorited: true, favoritesCount: 1 });
 });
 
 // ── Google Search Console Verification ─────────────────────────────────────────

@@ -71,9 +71,12 @@ class ApiService {
   }
 
   /// Fetch listings from the PostgreSQL database
-  static Future<List<Listing>> fetchListings() async {
+  static Future<List<Listing>> fetchListings({String? userId}) async {
     try {
-      final uri = _getUri('/api/listings');
+      final path = (userId != null && userId.isNotEmpty)
+          ? '/api/listings?userId=${Uri.encodeQueryComponent(userId)}'
+          : '/api/listings';
+      final uri = _getUri(path);
       final res = await http.get(uri).timeout(const Duration(seconds: 8));
       if (res.statusCode == 200) {
         final List data = json.decode(utf8.decode(res.bodyBytes));
@@ -83,6 +86,53 @@ class ApiService {
       debugPrint('ApiService.fetchListings error: $e');
     }
     return [];
+  }
+
+  /// Record a listing view (owner views are ignored by the server)
+  static Future<int?> recordListingView(
+    String listingId, {
+    String? viewerId,
+  }) async {
+    try {
+      final uri = _getUri('/api/listings/$listingId/view');
+      final res = await http
+          .post(
+            uri,
+            headers: {'Content-Type': 'application/json'},
+            body: json.encode({'viewerId': viewerId ?? ''}),
+          )
+          .timeout(const Duration(seconds: 6));
+      if (res.statusCode == 200) {
+        final data = json.decode(utf8.decode(res.bodyBytes));
+        return (data['viewsCount'] as num?)?.toInt();
+      }
+    } catch (e) {
+      debugPrint('ApiService.recordListingView error: $e');
+    }
+    return null;
+  }
+
+  /// Toggle favorite (heart) on a listing for a logged-in user
+  static Future<Map<String, dynamic>?> toggleListingFavorite(
+    String listingId, {
+    required String userId,
+  }) async {
+    try {
+      final uri = _getUri('/api/listings/$listingId/favorite');
+      final res = await http
+          .post(
+            uri,
+            headers: {'Content-Type': 'application/json'},
+            body: json.encode({'userId': userId}),
+          )
+          .timeout(const Duration(seconds: 6));
+      if (res.statusCode == 200) {
+        return json.decode(utf8.decode(res.bodyBytes));
+      }
+    } catch (e) {
+      debugPrint('ApiService.toggleListingFavorite error: $e');
+    }
+    return null;
   }
 
   /// Fetch a single listing by ID from the PostgreSQL database

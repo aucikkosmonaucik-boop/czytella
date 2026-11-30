@@ -827,10 +827,61 @@ class _MyShelfViewState extends State<MyShelfView>
 
                     // Actions row — widoczne tylko dla zalogowanego właściciela
                     if (provider.isAuthenticated)
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          if (!ub.isListed)
+                      Builder(builder: (context) {
+                        final matchingListing = ub.isListed
+                            ? provider.listings.cast<Listing?>().firstWhere(
+                                  (l) =>
+                                      l != null &&
+                                      l.sellerId == provider.currentUser?.id &&
+                                      (l.book.id == ub.book.id ||
+                                          l.book.title.trim().toLowerCase() ==
+                                              ub.book.title
+                                                  .trim()
+                                                  .toLowerCase()),
+                                  orElse: () => null,
+                                )
+                            : null;
+                        return Row(
+                          children: [
+                            if (matchingListing != null) ...[
+                              Icon(
+                                Icons.visibility_outlined,
+                                size: 15,
+                                color: Colors.grey.shade500,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                '${matchingListing.viewsCount}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.grey.shade500,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Icon(
+                                matchingListing.favoritesCount > 0
+                                    ? Icons.favorite
+                                    : Icons.favorite_border,
+                                size: 15,
+                                color: matchingListing.favoritesCount > 0
+                                    ? Colors.redAccent
+                                    : Colors.grey.shade500,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                '${matchingListing.favoritesCount}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: matchingListing.favoritesCount > 0
+                                      ? Colors.redAccent
+                                      : Colors.grey.shade500,
+                                ),
+                              ),
+                            ],
+                            const Spacer(),
+                            if (!ub.isListed)
                             FilledButton.tonal(
                               style: FilledButton.styleFrom(
                                 padding: const EdgeInsets.symmetric(
@@ -906,7 +957,8 @@ class _MyShelfViewState extends State<MyShelfView>
                             },
                           ),
                         ],
-                      ),
+                      );
+                      }),
                   ],
                 ),
               ),

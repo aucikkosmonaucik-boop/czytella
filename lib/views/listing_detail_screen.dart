@@ -36,6 +36,11 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     super.initState();
     _currentListing = widget.listing;
     _maybeFetchDescription();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        context.read<CzytellaProvider>().recordListingView(widget.listing.id);
+      }
+    });
   }
 
   String _descriptionCacheKey(Book book) {
@@ -718,6 +723,11 @@ $shareUrl'''
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final provider = context.watch<CzytellaProvider>();
+    final liveIdx =
+        provider.listings.indexWhere((l) => l.id == _currentListing.id);
+    if (liveIdx != -1) {
+      _currentListing = provider.listings[liveIdx];
+    }
     final distanceKm = provider.getDistanceFromUser(_currentListing);
     final isNearby = distanceKm <= 5.0;
     final isMine = _isMyListing(provider);
@@ -728,6 +738,60 @@ $shareUrl'''
       appBar: AppBar(
         title: const Text('Szczegóły oferty'),
         actions: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.visibility_outlined,
+                  size: 18,
+                  color: isDark ? Colors.grey.shade400 : Colors.grey.shade600,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  '${_currentListing.viewsCount}',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: isDark ? Colors.grey.shade300 : Colors.grey.shade700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          TextButton.icon(
+            onPressed: () async {
+              final ok = await provider.toggleListingFavorite(_currentListing.id);
+              if (!ok && context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Zaloguj się, aby obserwować książkę.'),
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
+              }
+            },
+            icon: Icon(
+              _currentListing.isFavorited
+                  ? Icons.favorite
+                  : Icons.favorite_border,
+              size: 20,
+              color: _currentListing.isFavorited
+                  ? Colors.redAccent
+                  : (isDark ? Colors.grey.shade300 : Colors.grey.shade700),
+            ),
+            label: Text(
+              '${_currentListing.favoritesCount}',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: _currentListing.isFavorited
+                    ? Colors.redAccent
+                    : (isDark ? Colors.grey.shade300 : Colors.grey.shade700),
+              ),
+            ),
+          ),
           if (isMine) ...[
             IconButton(
               icon: const Icon(Icons.edit_outlined),

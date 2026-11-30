@@ -64,6 +64,9 @@ class Listing {
   final String? exchangePreferences;
   final DateTime createdAt;
   final bool isUserListing;
+  final int viewsCount;
+  final int favoritesCount;
+  final bool isFavorited;
 
   Listing({
     required this.id,
@@ -81,6 +84,9 @@ class Listing {
     this.exchangePreferences,
     DateTime? createdAt,
     this.isUserListing = false,
+    this.viewsCount = 0,
+    this.favoritesCount = 0,
+    this.isFavorited = false,
   }) : createdAt = createdAt ?? DateTime.now();
 
   Listing copyWith({
@@ -99,6 +105,9 @@ class Listing {
     String? exchangePreferences,
     DateTime? createdAt,
     bool? isUserListing,
+    int? viewsCount,
+    int? favoritesCount,
+    bool? isFavorited,
   }) {
     return Listing(
       id: id ?? this.id,
@@ -117,6 +126,9 @@ class Listing {
       exchangePreferences: exchangePreferences ?? this.exchangePreferences,
       createdAt: createdAt ?? this.createdAt,
       isUserListing: isUserListing ?? this.isUserListing,
+      viewsCount: viewsCount ?? this.viewsCount,
+      favoritesCount: favoritesCount ?? this.favoritesCount,
+      isFavorited: isFavorited ?? this.isFavorited,
     );
   }
 
@@ -137,6 +149,9 @@ class Listing {
       'exchangePreferences': exchangePreferences,
       'createdAt': createdAt.toIso8601String(),
       'isUserListing': false,
+      'viewsCount': viewsCount,
+      'favoritesCount': favoritesCount,
+      'isFavorited': isFavorited,
     };
   }
 
@@ -159,6 +174,9 @@ class Listing {
           ? DateTime.parse(json['createdAt'])
           : DateTime.now(),
       isUserListing: false,
+      viewsCount: (json['viewsCount'] as num?)?.toInt() ?? 0,
+      favoritesCount: (json['favoritesCount'] as num?)?.toInt() ?? 0,
+      isFavorited: json['isFavorited'] == true,
     );
   }
 }

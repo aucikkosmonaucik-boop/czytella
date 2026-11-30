@@ -508,6 +508,62 @@ class CzytellaProvider with ChangeNotifier {
     }
   }
 
+  /// Record a view for a listing (skips owner's own views)
+  Future<void> recordListingView(String listingId) async {
+    final index = _listings.indexWhere((l) => l.id == listingId);
+    if (index == -1) return;
+    final listing = _listings[index];
+    if (_isListingMine(listing)) return;
+
+    final remoteViews = await ApiService.recordListingView(
+      listingId,
+      viewerId: _currentUser?.id,
+    );
+    final updatedIndex = _listings.indexWhere((l) => l.id == listingId);
+    if (updatedIndex == -1) return;
+
+    final nextViews = remoteViews ?? (_listings[updatedIndex].viewsCount + 1);
+    _listings[updatedIndex] =
+        _listings[updatedIndex].copyWith(viewsCount: nextViews);
+    notifyListeners();
+  }
+
+  /// Toggle favorite (heart) for a listing. Returns false if user is not logged in.
+  Future<bool> toggleListingFavorite(String listingId) async {
+    if (!isAuthenticated || _currentUser == null) return false;
+    final index = _listings.indexWhere((l) => l.id == listingId);
+    if (index == -1) return false;
+
+    final current = _listings[index];
+    final optimisticFav = !current.isFavorited;
+    final optimisticCount = (current.favoritesCount + (optimisticFav ? 1 : -1))
+        .clamp(0, 999999);
+
+    _listings[index] = current.copyWith(
+      isFavorited: optimisticFav,
+      favoritesCount: optimisticCount,
+    );
+    notifyListeners();
+
+    final res = await ApiService.toggleListingFavorite(
+      listingId,
+      userId: _currentUser!.id,
+    );
+    if (res != null) {
+      final idx = _listings.indexWhere((l) => l.id == listingId);
+      if (idx != -1) {
+        _listings[idx] = _listings[idx].copyWith(
+          isFavorited: res['isFavorited'] == true,
+          favoritesCount: (res['favoritesCount'] as num?)?.toInt() ??
+              _listings[idx].favoritesCount,
+        );
+        notifyListeners();
+      }
+    }
+    _saveState();
+    return true;
+  }
+
   // Wishlist (Tab 2)
   void addWishlistBook(WishlistBook wish) {
     _wishlist.insert(0, wish);
@@ -1135,7 +1191,8 @@ class CzytellaProvider with ChangeNotifier {
 
   Future<void> _syncWithBackendListings() async {
     try {
-      final remoteListings = await ApiService.fetchListings();
+      final remoteListings =
+          await ApiService.fetchListings(userId: _currentUser?.id);
       if (remoteListings.isNotEmpty) {
         final updated = remoteListings.map((l) {
           final isMine = _isListingMine(l);
@@ -1150,7 +1207,10 @@ class CzytellaProvider with ChangeNotifier {
             !_listings.every((existing) => updated.any((u) =>
                 u.id == existing.id &&
                 u.book.title == existing.book.title &&
-                u.sellerName == existing.sellerName));
+                u.sellerName == existing.sellerName &&
+                u.viewsCount == existing.viewsCount &&
+                u.favoritesCount == existing.favoritesCount &&
+                u.isFavorited == existing.isFavorited));
 
         if (hasChanged) {
           _listings = updated;
