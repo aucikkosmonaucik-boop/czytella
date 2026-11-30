@@ -281,88 +281,109 @@ class _AuthDialogState extends State<AuthDialog>
       elevation: 8,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: 480,
+          maxWidth: 460,
           maxHeight: MediaQuery.of(context).size.height * 0.9,
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(20),
-          child: Scaffold(
-            backgroundColor: theme.scaffoldBackgroundColor,
-            appBar: AppBar(
-              backgroundColor: theme.colorScheme.surface,
-              elevation: 0,
-              automaticallyImplyLeading: false,
-              title: Row(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: Image.asset(
-                      'assets/images/logo.png',
-                      width: 26,
-                      height: 26,
-                      errorBuilder: (_, __, ___) => Icon(
-                        Icons.menu_book_rounded,
-                        color: theme.colorScheme.primary,
-                        size: 24,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    'Konto w Czytella',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w900,
-                      color: theme.colorScheme.primary,
-                      letterSpacing: -0.5,
-                    ),
-                  ),
-                ],
-              ),
-              actions: [
-                IconButton(
-                  onPressed: () => Navigator.of(context).pop(false),
-                  icon: const Icon(Icons.close),
-                  tooltip: 'Zamknij',
-                ),
-              ],
-              bottom: _awaitingVerification
-                  ? null
-                  : TabBar(
-                      controller: _tabController,
-                      indicatorColor: theme.colorScheme.primary,
-                      indicatorWeight: 3,
-                      labelColor: theme.colorScheme.primary,
-                      unselectedLabelColor: theme.brightness == Brightness.dark
-                          ? Colors.grey.shade400
-                          : Colors.grey.shade600,
-                      labelStyle: const TextStyle(fontWeight: FontWeight.bold),
-                      onTap: (_) {
-                        if (_authErrorMessage != null) {
-                          setState(() => _authErrorMessage = null);
-                        }
-                      },
-                      tabs: const [
-                        Tab(
-                          icon: Icon(Icons.login_rounded, size: 20),
-                          text: 'Logowanie',
-                        ),
-                        Tab(
-                          icon: Icon(Icons.person_add_alt_1_rounded, size: 20),
-                          text: 'Rejestracja',
-                        ),
-                      ],
-                    ),
-            ),
-            body: _awaitingVerification
-                ? _buildVerificationView(theme)
-                : TabBarView(
-                    controller: _tabController,
+          child: Material(
+            color: theme.scaffoldBackgroundColor,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  color: theme.colorScheme.surface,
+                  padding: const EdgeInsets.fromLTRB(20, 12, 8, 0),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      _buildLoginTab(theme),
-                      _buildRegisterTab(theme),
+                      Row(
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: Image.asset(
+                              'assets/images/logo.png',
+                              width: 24,
+                              height: 24,
+                              errorBuilder: (_, __, ___) => Icon(
+                                Icons.menu_book_rounded,
+                                color: theme.colorScheme.primary,
+                                size: 22,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Konto w Czytella',
+                              style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w900,
+                                color: theme.colorScheme.primary,
+                                letterSpacing: -0.5,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: () => Navigator.of(context).pop(false),
+                            icon: const Icon(Icons.close),
+                            tooltip: 'Zamknij',
+                          ),
+                        ],
+                      ),
+                      if (!_awaitingVerification)
+                        TabBar(
+                          controller: _tabController,
+                          indicatorColor: theme.colorScheme.primary,
+                          indicatorWeight: 3,
+                          labelColor: theme.colorScheme.primary,
+                          unselectedLabelColor:
+                              theme.brightness == Brightness.dark
+                                  ? Colors.grey.shade400
+                                  : Colors.grey.shade600,
+                          labelStyle:
+                              const TextStyle(fontWeight: FontWeight.bold),
+                          onTap: (_) {
+                            if (_authErrorMessage != null) {
+                              setState(() => _authErrorMessage = null);
+                            }
+                          },
+                          tabs: const [
+                            Tab(
+                              height: 44,
+                              icon: Icon(Icons.login_rounded, size: 18),
+                              text: 'Logowanie',
+                            ),
+                            Tab(
+                              height: 44,
+                              icon:
+                                  Icon(Icons.person_add_alt_1_rounded, size: 18),
+                              text: 'Rejestracja',
+                            ),
+                          ],
+                        ),
                     ],
                   ),
+                ),
+                Flexible(
+                  child: AnimatedSize(
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeInOut,
+                    alignment: Alignment.topCenter,
+                    child: _awaitingVerification
+                        ? _buildVerificationView(theme)
+                        : AnimatedBuilder(
+                            animation: _tabController,
+                            builder: (context, _) {
+                              return _tabController.index == 0
+                                  ? _buildLoginTab(theme)
+                                  : _buildRegisterTab(theme);
+                            },
+                          ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
