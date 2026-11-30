@@ -11,10 +11,26 @@ class DesktopFooter extends StatelessWidget {
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
     final isDesktop = screenWidth >= 800;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
+    final textPrimary = isDark ? Colors.white : const Color(0xFF1F2937);
+    final textSecondary =
+        isDark ? Colors.white.withOpacity(0.75) : Colors.grey.shade700;
+    final textMuted =
+        isDark ? Colors.white.withOpacity(0.6) : Colors.grey.shade600;
+    final brandColor = isDark ? Colors.white : const Color(0xFF1E5128);
 
     return Container(
       width: double.infinity,
-      color: const Color(0xFF142416),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF142416) : theme.colorScheme.surface,
+        border: isDark
+            ? null
+            : Border(
+                top: BorderSide(color: theme.dividerColor, width: 1.5),
+              ),
+      ),
       padding: EdgeInsets.symmetric(
         horizontal: isDesktop ? 40 : 20,
         vertical: 36,
@@ -24,9 +40,28 @@ class DesktopFooter extends StatelessWidget {
           constraints: const BoxConstraints(maxWidth: 1580),
           child: Column(
             children: [
-              if (isDesktop) _buildDesktopGrid(context) else _buildMobileLayout(context),
+              if (isDesktop)
+                _buildDesktopGrid(
+                  context,
+                  isDark: isDark,
+                  textPrimary: textPrimary,
+                  textSecondary: textSecondary,
+                  brandColor: brandColor,
+                )
+              else
+                _buildMobileLayout(
+                  context,
+                  isDark: isDark,
+                  textPrimary: textPrimary,
+                  textSecondary: textSecondary,
+                  brandColor: brandColor,
+                ),
               const SizedBox(height: 28),
-              Divider(color: Colors.white.withOpacity(0.12)),
+              Divider(
+                color: isDark
+                    ? Colors.white.withOpacity(0.12)
+                    : theme.dividerColor,
+              ),
               const SizedBox(height: 16),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -36,7 +71,7 @@ class DesktopFooter extends StatelessWidget {
                       '© 2026 Czytella 📚 • Sąsiedzka platforma czytelników • Open-source na licencji MIT',
                       style: TextStyle(
                         fontSize: 12,
-                        color: Colors.white.withOpacity(0.6),
+                        color: textMuted,
                       ),
                     ),
                   ),
@@ -45,15 +80,22 @@ class DesktopFooter extends StatelessWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.code,
-                            size: 16, color: Colors.white.withOpacity(0.7)),
+                        Icon(
+                          Icons.code,
+                          size: 16,
+                          color: isDark
+                              ? Colors.white.withOpacity(0.7)
+                              : Colors.grey.shade700,
+                        ),
                         const SizedBox(width: 6),
                         Text(
                           'GitHub',
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
-                            color: Colors.white.withOpacity(0.85),
+                            color: isDark
+                                ? Colors.white.withOpacity(0.85)
+                                : textPrimary,
                           ),
                         ),
                       ],
@@ -68,7 +110,13 @@ class DesktopFooter extends StatelessWidget {
     );
   }
 
-  Widget _buildDesktopGrid(BuildContext context) {
+  Widget _buildDesktopGrid(
+    BuildContext context, {
+    required bool isDark,
+    required Color textPrimary,
+    required Color textSecondary,
+    required Color brandColor,
+  }) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -101,12 +149,12 @@ class DesktopFooter extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  const Text(
+                  Text(
                     'Czytella',
                     style: TextStyle(
                       fontSize: 22,
                       fontWeight: FontWeight.w900,
-                      color: Colors.white,
+                      color: brandColor,
                       letterSpacing: -0.5,
                     ),
                   ),
@@ -117,18 +165,18 @@ class DesktopFooter extends StatelessWidget {
                 'Lokalna społeczność miłośników literatury. Wymieniaj się i sprzedawaj książki w promieniu 5 km, skanuj kody ISBN i dogaduj wymiany bez udostępniania prywatnego numeru telefonu.',
                 style: TextStyle(
                   fontSize: 13,
-                  color: Colors.white.withOpacity(0.75),
+                  color: textSecondary,
                   height: 1.5,
                 ),
               ),
               const SizedBox(height: 14),
               Row(
                 children: [
-                  _buildTag('📚 Ponad 1000 książek'),
+                  _buildTag('📚 Ponad 1000 książek', isDark: isDark),
                   const SizedBox(width: 8),
-                  _buildTag('📍 Filtr do 5 km'),
+                  _buildTag('📍 Filtr do 5 km', isDark: isDark),
                   const SizedBox(width: 8),
-                  _buildTag('🔒 Bezpieczny czat'),
+                  _buildTag('🔒 Bezpieczny czat', isDark: isDark),
                 ],
               ),
             ],
@@ -142,20 +190,20 @@ class DesktopFooter extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Nawigacja',
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.bold,
-                  color: Colors.white,
+                  color: textPrimary,
                 ),
               ),
               const SizedBox(height: 12),
-              _buildFooterLink('Przeglądaj ogłoszenia', () => onNavigate?.call(0)),
-              _buildFooterLink('Moja Półka książek', () => onNavigate?.call(1)),
-              _buildFooterLink('Lista życzeń (Wishlist)', () => onNavigate?.call(1)),
-              _buildFooterLink('Skaner kodów ISBN', () => onNavigate?.call(2)),
-              _buildFooterLink('Wiadomości / Czat', () => onNavigate?.call(3)),
+              _buildFooterLink('Przeglądaj ogłoszenia', () => onNavigate?.call(0), textSecondary),
+              _buildFooterLink('Moja Półka książek', () => onNavigate?.call(1), textSecondary),
+              _buildFooterLink('Lista życzeń (Wishlist)', () => onNavigate?.call(1), textSecondary),
+              _buildFooterLink('Skaner kodów ISBN', () => onNavigate?.call(2), textSecondary),
+              _buildFooterLink('Wiadomości / Czat', () => onNavigate?.call(3), textSecondary),
             ],
           ),
         ),
@@ -166,23 +214,35 @@ class DesktopFooter extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.06),
+              color: isDark
+                  ? Colors.white.withOpacity(0.06)
+                  : const Color(0xFFF4F7F4),
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: Colors.white.withOpacity(0.12)),
+              border: Border.all(
+                color: isDark
+                    ? Colors.white.withOpacity(0.12)
+                    : Colors.grey.shade300,
+              ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.android, color: Color(0xFF4CAF50), size: 20),
+                    Icon(
+                      Icons.android,
+                      color: isDark
+                          ? const Color(0xFF4CAF50)
+                          : const Color(0xFF2E7D32),
+                      size: 20,
+                    ),
                     const SizedBox(width: 8),
-                    const Text(
+                    Text(
                       'Aplikacja mobilna Czytella',
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
-                        color: Colors.white,
+                        color: textPrimary,
                       ),
                     ),
                     const Spacer(),
@@ -208,7 +268,9 @@ class DesktopFooter extends StatelessWidget {
                   'Pobierz plik APK bezpośrednio z GitHub Releases. Skanuj aparatem kody ISBN i korzystaj z radaru ofert w promieniu 5 km na telefonie.',
                   style: TextStyle(
                     fontSize: 12,
-                    color: Colors.white.withOpacity(0.8),
+                    color: isDark
+                        ? Colors.white.withOpacity(0.8)
+                        : Colors.grey.shade700,
                     height: 1.4,
                   ),
                 ),
@@ -217,7 +279,9 @@ class DesktopFooter extends StatelessWidget {
                   children: [
                     FilledButton.icon(
                       style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF4CAF50),
+                        backgroundColor: isDark
+                            ? const Color(0xFF4CAF50)
+                            : const Color(0xFF1E5128),
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(
                             horizontal: 14, vertical: 10),
@@ -235,7 +299,9 @@ class DesktopFooter extends StatelessWidget {
                     const SizedBox(width: 8),
                     TextButton(
                       style: TextButton.styleFrom(
-                        foregroundColor: Colors.white.withOpacity(0.9),
+                        foregroundColor: isDark
+                            ? Colors.white.withOpacity(0.9)
+                            : const Color(0xFF1E5128),
                         padding: const EdgeInsets.symmetric(
                             horizontal: 10, vertical: 8),
                       ),
@@ -258,7 +324,13 @@ class DesktopFooter extends StatelessWidget {
     );
   }
 
-  Widget _buildMobileLayout(BuildContext context) {
+  Widget _buildMobileLayout(
+    BuildContext context, {
+    required bool isDark,
+    required Color textPrimary,
+    required Color textSecondary,
+    required Color brandColor,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -278,12 +350,12 @@ class DesktopFooter extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            const Text(
+            Text(
               'Czytella',
               style: TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
-                color: Colors.white,
+                color: brandColor,
               ),
             ),
           ],
@@ -293,25 +365,28 @@ class DesktopFooter extends StatelessWidget {
           'Lokalna wymiana i sprzedaż książek w promieniu 5 km.',
           style: TextStyle(
             fontSize: 12,
-            color: Colors.white.withOpacity(0.7),
+            color: textSecondary,
           ),
         ),
         const SizedBox(height: 16),
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.06),
+            color: isDark
+                ? Colors.white.withOpacity(0.06)
+                : const Color(0xFFF4F7F4),
             borderRadius: BorderRadius.circular(10),
+            border: isDark ? null : Border.all(color: Colors.grey.shade300),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 '📱 Pobierz aplikację APK z GitHub Releases',
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.bold,
-                  color: Colors.white,
+                  color: textPrimary,
                 ),
               ),
               const SizedBox(height: 6),
@@ -319,13 +394,15 @@ class DesktopFooter extends StatelessWidget {
                 'Skaner kodów ISBN aparatem i powiadomienia w telefonie.',
                 style: TextStyle(
                   fontSize: 11,
-                  color: Colors.white.withOpacity(0.8),
+                  color: textSecondary,
                 ),
               ),
               const SizedBox(height: 10),
               FilledButton.icon(
                 style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF4CAF50),
+                  backgroundColor: isDark
+                      ? const Color(0xFF4CAF50)
+                      : const Color(0xFF1E5128),
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 ),
@@ -340,7 +417,7 @@ class DesktopFooter extends StatelessWidget {
     );
   }
 
-  Widget _buildFooterLink(String label, VoidCallback onTap) {
+  Widget _buildFooterLink(String label, VoidCallback onTap, Color color) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: InkWell(
@@ -349,25 +426,30 @@ class DesktopFooter extends StatelessWidget {
           label,
           style: TextStyle(
             fontSize: 12,
-            color: Colors.white.withOpacity(0.75),
+            color: color,
           ),
         ),
       ),
     );
   }
 
-  Widget _buildTag(String text) {
+  Widget _buildTag(String text, {required bool isDark}) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.08),
+        color: isDark
+            ? Colors.white.withOpacity(0.08)
+            : const Color(0xFFF0F4F0),
         borderRadius: BorderRadius.circular(6),
+        border: isDark ? null : Border.all(color: Colors.grey.shade300),
       ),
       child: Text(
         text,
         style: TextStyle(
           fontSize: 10,
-          color: Colors.white.withOpacity(0.8),
+          color: isDark
+              ? Colors.white.withOpacity(0.8)
+              : Colors.grey.shade800,
         ),
       ),
     );
