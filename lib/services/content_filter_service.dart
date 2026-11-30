@@ -329,7 +329,7 @@ class ContentFilterService {
       }
     }
 
-    final textCheck = checkText(lower.replaceAll(RegExp(r'[\/_\-?&=]+'), ' '));
+    final textCheck = checkText(lower.replaceAll(RegExp(r'[/_?&=-]+'), ' '));
     if (!textCheck.isAllowed) {
       return ContentModerationResult.blocked(
         category: 'image',

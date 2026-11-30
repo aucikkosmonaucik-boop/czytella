@@ -637,14 +637,15 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
                                       imageUrls: [coverCtrl.text],
                                     );
                                     if (!modResult.isAllowed) {
-                                      ScaffoldMessenger.of(context)
+                                      ScaffoldMessenger.of(sheetContext)
                                           .showSnackBar(
                                         SnackBar(
                                           content: Text(modResult.reason ??
                                               'Wykryto niedozwolone treści.'),
-                                          backgroundColor: Theme.of(context)
-                                              .colorScheme
-                                              .error,
+                                          backgroundColor:
+                                              Theme.of(sheetContext)
+                                                  .colorScheme
+                                                  .error,
                                         ),
                                       );
                                       return;
