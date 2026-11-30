@@ -167,6 +167,14 @@ class CzytellaApp extends StatelessWidget {
               dialogTheme: const DialogThemeData(
                 backgroundColor: Color(0xFF1B231C),
               ),
+              snackBarTheme: const SnackBarThemeData(
+                backgroundColor: Color(0xFF232E24),
+                contentTextStyle: TextStyle(
+                  color: Colors.white,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
             ),
             home: const HomeScreen(),
           );

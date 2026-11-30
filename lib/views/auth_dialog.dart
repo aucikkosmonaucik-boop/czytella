@@ -89,10 +89,30 @@ class _AuthDialogState extends State<AuthDialog>
       Navigator.of(context).pop(true);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-              'Witaj ponownie, ${provider.currentUser?.name ?? "Czytelniku"}!'),
-          backgroundColor: const Color(0xFF1E5128),
+          content: Row(
+            children: [
+              const Icon(Icons.check_circle_rounded,
+                  color: Colors.white, size: 22),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Witaj ponownie, ${provider.currentUser?.name ?? "Czytelniku"}!',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          backgroundColor: const Color(0xFF2E7D32),
           behavior: SnackBarBehavior.floating,
+          elevation: 8,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: const BorderSide(color: Color(0xFF66BB6A), width: 1.5),
+          ),
         ),
       );
     }
@@ -129,10 +149,30 @@ class _AuthDialogState extends State<AuthDialog>
       Navigator.of(context).pop(true);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-              'Konto utworzone pomyślnie! Witaj w Czytella, ${provider.currentUser?.name}!'),
-          backgroundColor: const Color(0xFF1E5128),
+          content: Row(
+            children: [
+              const Icon(Icons.check_circle_rounded,
+                  color: Colors.white, size: 22),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Konto utworzone pomyślnie! Witaj w Czytella, ${provider.currentUser?.name}!',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          backgroundColor: const Color(0xFF2E7D32),
           behavior: SnackBarBehavior.floating,
+          elevation: 8,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: const BorderSide(color: Color(0xFF66BB6A), width: 1.5),
+          ),
         ),
       );
     }

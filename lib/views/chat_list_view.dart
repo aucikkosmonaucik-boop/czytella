@@ -70,10 +70,6 @@ class _ChatListViewState extends State<ChatListView> {
                       ),
                     ),
                   ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                    child: SafeExchangeBadge(),
-                  ),
                   if (!provider.isAuthenticated)
                     _buildGuestBanner(context),
                   const SizedBox(height: 8),
@@ -130,6 +126,8 @@ class _ChatListViewState extends State<ChatListView> {
                                 ),
                               ),
                             ],
+                            const SizedBox(height: 24),
+                            const SafeExchangeBadge(),
                           ],
                         ),
                       ),

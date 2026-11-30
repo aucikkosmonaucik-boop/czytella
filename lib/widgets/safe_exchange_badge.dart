@@ -46,62 +46,67 @@ class SafeExchangeBadge extends StatelessWidget {
       );
     }
 
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 8),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF162518) : const Color(0xFFE8F5E9),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isDark ? const Color(0xFF28502C) : const Color(0xFFA5D6A7),
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640),
+        child: Container(
+          margin: const EdgeInsets.symmetric(vertical: 8),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF162518) : const Color(0xFFE8F5E9),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: isDark ? const Color(0xFF28502C) : const Color(0xFFA5D6A7),
+            ),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF2E7D32) : Colors.green.shade700,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.lock_outline,
+                  size: 16,
+                  color: Colors.white,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Bezpieczna wymiana w Czytelli',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: isDark ? const Color(0xFF86E875) : Colors.green.shade900,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'Wszystkie szczegóły dogadaj bezpośrednio tutaj na wewnętrznym czacie. Nie ma potrzeby podawania numeru telefonu ani prywatnego profilu na Facebooku.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: isDark ? const Color(0xFFD0ECD0) : Colors.green.shade900,
+                        height: 1.35,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                icon: Icon(Icons.info_outline,
+                    size: 18,
+                    color: isDark ? const Color(0xFF86E875) : Colors.green),
+                onPressed: () => _showSafetyModal(context),
+                tooltip: 'Wskazówki bezpieczeństwa',
+              ),
+            ],
+          ),
         ),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF2E7D32) : Colors.green.shade700,
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              Icons.lock_outline,
-              size: 16,
-              color: Colors.white,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Bezpieczna wymiana w Czytelli',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: isDark ? const Color(0xFF86E875) : Colors.green.shade900,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  'Wszystkie szczegóły dogadaj bezpośrednio tutaj na wewnętrznym czacie. Nie ma potrzeby podawania numeru telefonu ani prywatnego profilu na Facebooku.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: isDark ? const Color(0xFFD0ECD0) : Colors.green.shade900,
-                    height: 1.35,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            icon: Icon(Icons.info_outline,
-                size: 18,
-                color: isDark ? const Color(0xFF86E875) : Colors.green),
-            onPressed: () => _showSafetyModal(context),
-            tooltip: 'Wskazówki bezpieczeństwa',
-          ),
-        ],
       ),
     );
   }
