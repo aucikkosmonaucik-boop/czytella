@@ -724,9 +724,9 @@ $shareUrl'''
     final theme = Theme.of(context);
     final provider = context.watch<CzytellaProvider>();
     final liveIdx =
-        provider.listings.indexWhere((l) => l.id == _currentListing.id);
+        provider.allListings.indexWhere((l) => l.id == _currentListing.id);
     if (liveIdx != -1) {
-      _currentListing = provider.listings[liveIdx];
+      _currentListing = provider.allListings[liveIdx];
     }
     final distanceKm = provider.getDistanceFromUser(_currentListing);
     final isNearby = distanceKm <= 5.0;

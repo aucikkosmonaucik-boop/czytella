@@ -829,7 +829,7 @@ class _MyShelfViewState extends State<MyShelfView>
                     if (provider.isAuthenticated)
                       Builder(builder: (context) {
                         final matchingListing = ub.isListed
-                            ? provider.listings.cast<Listing?>().firstWhere(
+                            ? provider.allListings.cast<Listing?>().firstWhere(
                                   (l) =>
                                       l != null &&
                                       l.sellerId == provider.currentUser?.id &&
