@@ -696,7 +696,7 @@ class CzytellaProvider with ChangeNotifier {
     if (!isAuthenticated || _currentUser == null) return;
 
     final mod = ContentFilterService.checkFields(
-      [text, proposal?.offeredBookTitle, proposal?.offeredBookAuthor],
+      [text, proposal?.offeredBookTitle],
       imageUrls: [proposal?.offeredBookCover],
     );
     if (!mod.isAllowed) return;

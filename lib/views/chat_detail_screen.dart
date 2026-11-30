@@ -56,7 +56,6 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
       [
         messageText,
         proposal?.offeredBookTitle,
-        proposal?.offeredBookAuthor,
       ],
       imageUrls: [proposal?.offeredBookCover],
     );
