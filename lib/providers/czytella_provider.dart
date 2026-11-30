@@ -117,6 +117,8 @@ class CzytellaProvider with ChangeNotifier {
   double get userLongitude => _userLongitude;
 
   List<Listing> get allListings => _listings;
+  List<Listing> get favoritedListings =>
+      _listings.where((l) => l.isFavorited).toList();
   List<UserBook> get userBooks => _userBooks;
   List<WishlistBook> get wishlist => _wishlist;
   List<ChatConversation> get conversations => _conversations;
@@ -868,6 +870,7 @@ class CzytellaProvider with ChangeNotifier {
       await _saveState();
       notifyListeners();
       _syncConversationsWithBackend();
+      _syncWithBackendListings();
       return true;
     }
 
@@ -929,6 +932,7 @@ class CzytellaProvider with ChangeNotifier {
     await prefs.remove('czytella_user_profile');
     await prefs.setBool('czytella_is_logged_in', false);
     _recalculateListingOwnership();
+    _listings = _listings.map((l) => l.copyWith(isFavorited: false)).toList();
     await _saveState();
     notifyListeners();
   }

@@ -395,7 +395,9 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                           theme: theme,
                           icon: Icons.favorite_rounded,
                           color: Colors.redAccent.shade700,
-                          value: provider.wishlist.length.toString(),
+                          value: (provider.wishlist.length +
+                                  provider.favoritedListings.length)
+                              .toString(),
                           label: 'Poszukiwane',
                         ),
                       ),
@@ -546,7 +548,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                       title: const Text('Przejdź do Mojej Półki',
                           style: TextStyle(fontWeight: FontWeight.bold)),
                       subtitle: Text(
-                          'Książki na wymianę (${provider.userBooks.length}) oraz szukane (${provider.wishlist.length})',
+                          'Książki na wymianę (${provider.userBooks.length}) oraz szukane (${provider.wishlist.length + provider.favoritedListings.length})',
                           style: const TextStyle(fontSize: 12)),
                       trailing: const Icon(Icons.arrow_forward_ios_rounded,
                           size: 14),

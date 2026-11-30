@@ -119,7 +119,8 @@ class _MyShelfViewState extends State<MyShelfView>
             ),
             Tab(
               icon: const Icon(Icons.favorite_outline, size: 20),
-              text: 'Książki których szukam (${provider.wishlist.length})',
+              text:
+                  'Książki których szukam (${provider.wishlist.length + provider.favoritedListings.length})',
             ),
           ],
         ),
@@ -984,8 +985,9 @@ class _MyShelfViewState extends State<MyShelfView>
     }
 
     final wishes = provider.wishlist;
+    final favorites = provider.favoritedListings;
 
-    if (wishes.isEmpty) {
+    if (wishes.isEmpty && favorites.isEmpty) {
       return Column(
         children: [
           _buildAccountStatusBanner(context, provider),
@@ -1065,38 +1067,203 @@ class _MyShelfViewState extends State<MyShelfView>
           ),
         ),
 
-        // List of Wishlist items (grid on desktop, list on mobile)
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              if (constraints.maxWidth > 650) {
-                return GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 520,
-                    mainAxisExtent: 220,
-                    crossAxisSpacing: 12,
-                    mainAxisSpacing: 12,
+        // Obserwowane ogłoszenia (polubione serduszkiem)
+        if (favorites.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: Row(
+              children: [
+                const Icon(Icons.favorite, color: Colors.redAccent, size: 18),
+                const SizedBox(width: 8),
+                Text(
+                  'Obserwowane ogłoszenia (${favorites.length})',
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
                   ),
-                  itemCount: wishes.length,
-                  itemBuilder: (context, i) => _buildWishlistCard(
-                      context, provider, wishes[i], isGrid: true),
-                );
-              } else {
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                if (constraints.maxWidth > 650) {
+                  return GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    gridDelegate:
+                        const SliverGridDelegateWithMaxCrossAxisExtent(
+                      maxCrossAxisExtent: 520,
+                      mainAxisExtent: 170,
+                      crossAxisSpacing: 12,
+                      mainAxisSpacing: 12,
+                    ),
+                    itemCount: favorites.length,
+                    itemBuilder: (context, i) => _buildFavoritedListingCard(
+                        context, provider, favorites[i],
+                        isGrid: true),
+                  );
+                }
                 return Column(
-                  children: wishes
-                      .map((wish) =>
-                          _buildWishlistCard(context, provider, wish))
+                  children: favorites
+                      .map((item) =>
+                          _buildFavoritedListingCard(context, provider, item))
                       .toList(),
                 );
-              }
-            },
+              },
+            ),
           ),
-        ),
+          if (wishes.isNotEmpty) const SizedBox(height: 16),
+        ],
+
+        // List of Wishlist items (grid on desktop, list on mobile)
+        if (wishes.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                if (constraints.maxWidth > 650) {
+                  return GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    gridDelegate:
+                        const SliverGridDelegateWithMaxCrossAxisExtent(
+                      maxCrossAxisExtent: 520,
+                      mainAxisExtent: 220,
+                      crossAxisSpacing: 12,
+                      mainAxisSpacing: 12,
+                    ),
+                    itemCount: wishes.length,
+                    itemBuilder: (context, i) => _buildWishlistCard(
+                        context, provider, wishes[i], isGrid: true),
+                  );
+                } else {
+                  return Column(
+                    children: wishes
+                        .map((wish) =>
+                            _buildWishlistCard(context, provider, wish))
+                        .toList(),
+                  );
+                }
+              },
+            ),
+          ),
         const SizedBox(height: 80),
       ],
+    );
+  }
+
+  Widget _buildFavoritedListingCard(
+      BuildContext context, CzytellaProvider provider, Listing listing,
+      {bool isGrid = false}) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final priceText = listing.price != null
+        ? '${listing.price!.toStringAsFixed(0)} zł'
+        : listing.type.shortBadge;
+
+    return Card(
+      elevation: 1,
+      margin: isGrid ? EdgeInsets.zero : const EdgeInsets.symmetric(vertical: 6),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(
+          color: isDark ? const Color(0xFF28352A) : Colors.grey.shade200,
+        ),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => ListingDetailScreen(listing: listing),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              BookCoverWidget(
+                book: listing.book,
+                width: 64,
+                height: 92,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: Colors.green.shade50,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            priceText,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.green.shade900,
+                            ),
+                          ),
+                        ),
+                        const Spacer(),
+                        IconButton(
+                          icon: const Icon(Icons.favorite,
+                              color: Colors.redAccent, size: 20),
+                          tooltip: 'Usuń z obserwowanych',
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                          onPressed: () =>
+                              provider.toggleListingFavorite(listing.id),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      listing.book.title,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      listing.book.author,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: isDark
+                            ? Colors.grey.shade400
+                            : Colors.grey.shade700,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${listing.sellerName} • ${listing.city}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: isDark
+                            ? Colors.grey.shade500
+                            : Colors.grey.shade600,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
