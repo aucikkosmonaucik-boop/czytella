@@ -12,6 +12,7 @@ import '../providers/czytella_provider.dart';
 import '../services/content_filter_service.dart';
 import '../services/distance_service.dart';
 import '../widgets/book_cover_widget.dart';
+import '../widgets/cart_toast.dart';
 import '../widgets/safe_exchange_badge.dart';
 import 'chat_detail_screen.dart';
 import 'auth_dialog.dart';
@@ -1322,47 +1323,12 @@ $shareUrl'''
                                   CartDialog.show(context);
                                 } else {
                                   provider.addToCart(_currentListing);
-                                  ScaffoldMessenger.of(context)
-                                    ..clearSnackBars()
-                                    ..showSnackBar(
-                                      SnackBar(
-                                        backgroundColor: const Color(0xFF1E5128),
-                                        elevation: 8,
-                                        behavior: SnackBarBehavior.floating,
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(12),
-                                          side: const BorderSide(
-                                            color: Color(0xFF86E875),
-                                            width: 1.2,
-                                          ),
-                                        ),
-                                        content: Row(
-                                          children: [
-                                            const Icon(
-                                              Icons.check_circle_rounded,
-                                              color: Color(0xFFFFC107),
-                                              size: 20,
-                                            ),
-                                            const SizedBox(width: 10),
-                                            Expanded(
-                                              child: Text(
-                                                'Dodano „${_currentListing.book.title}” do koszyka',
-                                                style: const TextStyle(
-                                                  color: Colors.white,
-                                                  fontWeight: FontWeight.w700,
-                                                  fontSize: 13.5,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                        action: SnackBarAction(
-                                          label: 'KUP TERAZ',
-                                          textColor: const Color(0xFFFFC107),
-                                          onPressed: () => CartDialog.show(context),
-                                        ),
-                                      ),
-                                    );
+                                  CartToast.show(
+                                    context,
+                                    bookTitle: _currentListing.book.title,
+                                    actionLabel: 'Kup teraz',
+                                    onAction: () => CartDialog.show(context),
+                                  );
                                 }
                               },
                             ),
