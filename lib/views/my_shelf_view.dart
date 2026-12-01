@@ -136,35 +136,28 @@ class _MyShelfViewState extends State<MyShelfView>
           _buildWishlistTab(context, provider),
         ],
       ),
-      floatingActionButton: isDesktop
+      floatingActionButton: isDesktop || !provider.isAuthenticated
           ? null
-          : provider.isAuthenticated
-              ? FloatingActionButton.extended(
-                  icon: const Icon(Icons.qr_code_scanner),
-                  label: Text(
-                    _tabController.index == 0
-                        ? 'Zeskanuj na półkę'
-                        : 'Zeskanuj do życzeń',
+          : FloatingActionButton.extended(
+              icon: const Icon(Icons.qr_code_scanner),
+              label: Text(
+                _tabController.index == 0
+                    ? 'Zeskanuj na półkę'
+                    : 'Zeskanuj do życzeń',
+              ),
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (ctx) => IsbnScannerView(
+                      targetMode: _tabController.index == 0
+                          ? ScannerTargetMode.myBooks
+                          : ScannerTargetMode.wishlist,
+                    ),
                   ),
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (ctx) => IsbnScannerView(
-                          targetMode: _tabController.index == 0
-                              ? ScannerTargetMode.myBooks
-                              : ScannerTargetMode.wishlist,
-                        ),
-                      ),
-                    );
-                  },
-                )
-              : FloatingActionButton.extended(
-                  icon: const Icon(Icons.login_rounded),
-                  label: const Text('Zaloguj się'),
-                  backgroundColor: const Color(0xFF1E5128),
-                  onPressed: () => AuthDialog.show(context),
-                ),
+                );
+              },
+            ),
     );
   }
 
