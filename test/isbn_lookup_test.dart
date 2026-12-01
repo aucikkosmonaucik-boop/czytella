@@ -1,4 +1,7 @@
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:czytella/services/isbn_lookup_service.dart';
 
 void main() {
@@ -32,6 +35,92 @@ void main() {
       expect(book, isNotNull);
       expect(book!.isbn, dummyIsbn);
       expect(book.title, contains('ISBN: $dummyIsbn'));
+    });
+
+    test('fetches cover and description automatically from backend /api/isbn/:isbn', () async {
+      IsbnLookupService.testHttpClient = MockClient((request) async {
+        if (request.url.path == '/api/isbn/9788324079841') {
+          return http.Response.bytes(
+            utf8.encode(json.encode({
+              'found': true,
+              'book': {
+                'isbn': '9788324079841',
+                'title': 'Empuzjon',
+                'author': 'Olga Tokarczuk',
+                'description': 'Powieść grozy osadzona w uzdrowisku Görbersdorf.',
+                'coverUrl': 'https://books.google.com/books/content?id=test123',
+                'categories': ['Literatura piękna'],
+              },
+            })),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+      addTearDown(() => IsbnLookupService.testHttpClient = null);
+
+      final book = await IsbnLookupService.lookupIsbn('978-83-240-7984-1');
+      expect(book, isNotNull);
+      expect(book!.title, 'Empuzjon');
+      expect(book.author, 'Olga Tokarczuk');
+      expect(book.description, contains('Görbersdorf'));
+      expect(book.coverUrl, 'https://books.google.com/books/content?id=test123');
+    });
+
+    test('enriches Biblioteka Narodowa result with Google Books cover and description when backend is unavailable', () async {
+      IsbnLookupService.testHttpClient = MockClient((request) async {
+        if (request.url.path.startsWith('/api/isbn/')) {
+          return http.Response('Server unavailable', 503);
+        }
+        if (request.url.host == 'data.bn.org.pl') {
+          return http.Response.bytes(
+            utf8.encode(json.encode({
+              'bibs': [
+                {
+                  'title': 'Księgi Jakubowe / Olga Tokarczuk.',
+                  'author': 'Tokarczuk, Olga (1962- ).',
+                  'publisher': 'Wydawnictwo Literackie,',
+                  'publicationYear': '2014',
+                  'genre': 'Powieść historyczna',
+                }
+              ],
+            })),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        if (request.url.host == 'www.googleapis.com') {
+          return http.Response.bytes(
+            utf8.encode(json.encode({
+              'totalItems': 1,
+              'items': [
+                {
+                  'volumeInfo': {
+                    'title': 'Księgi Jakubowe',
+                    'authors': ['Olga Tokarczuk'],
+                    'description': 'Monumentalna opowieść o Jakubie Franku.',
+                    'imageLinks': {
+                      'thumbnail': 'http://books.google.com/books/content?id=kj1',
+                    },
+                  },
+                }
+              ],
+            })),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+      addTearDown(() => IsbnLookupService.testHttpClient = null);
+
+      final book = await IsbnLookupService.lookupIsbn('9788308054192');
+      expect(book, isNotNull);
+      expect(book!.title, 'Księgi Jakubowe');
+      expect(book.author, 'Olga Tokarczuk');
+      expect(book.description, 'Monumentalna opowieść o Jakubie Franku.');
+      expect(book.coverUrl, 'https://books.google.com/books/content?id=kj1');
     });
   });
 }

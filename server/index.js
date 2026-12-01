@@ -485,6 +485,314 @@ app.get('/api/listings/:id/cover', async (req, res) => {
   }
 });
 
+// ── ISBN Lookup & Cover Proxy (for APK, Android browser & Web) ─────────────────
+const isbnLookupCache = new Map();
+
+function normalizeIsbnServer(raw) {
+  return String(raw || '').replace(/[^0-9Xx]/g, '').toUpperCase();
+}
+
+function cleanBnTitleServer(rawTitle) {
+  let title = String(rawTitle || '').trim();
+  if (title.includes(' / ')) {
+    title = title.split(' / ')[0].trim();
+  }
+  title = title.replace(/[\s.,;:]+$/, '');
+  return title || String(rawTitle || '').trim();
+}
+
+function cleanBnAuthorServer(rawAuthor) {
+  let author = String(rawAuthor || '').trim();
+  author = author.replace(/\s*\(\s*\d{4}[^)]*\)/g, '');
+  const commaIndex = author.indexOf(',');
+  if (commaIndex !== -1) {
+    const lastName = author.slice(0, commaIndex).replace(/[\s.,;:]+$/, '').trim();
+    const rest = author.slice(commaIndex + 1).trim();
+    const firstName = (rest.split(/\s+/)[0] || '').replace(/[\s.,;:]+$/, '');
+    author = firstName ? `${firstName} ${lastName}` : lastName;
+  }
+  author = author.replace(/[\s.,;:]+$/, '');
+  return author || String(rawAuthor || '').trim();
+}
+
+function upgradeImageUrl(url) {
+  if (!url || typeof url !== 'string') return null;
+  let cleaned = url.trim();
+  if (cleaned.startsWith('http://')) {
+    cleaned = 'https://' + cleaned.slice(7);
+  }
+  return cleaned;
+}
+
+async function fetchJsonWithTimeout(url, timeoutMs = 4500) {
+  const response = await fetch(url, {
+    signal: AbortSignal.timeout(timeoutMs),
+    headers: { 'User-Agent': 'Czytella/1.0 (+https://czytella.pl)' },
+  });
+  if (!response.ok) return null;
+  return response.json();
+}
+
+async function checkOpenLibraryCoverExists(isbn) {
+  const candidates = [
+    `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false`,
+    `https://covers.openlibrary.org/b/isbn/${isbn}-M.jpg?default=false`,
+  ];
+  for (const url of candidates) {
+    try {
+      const res = await fetch(url, {
+        method: 'HEAD',
+        signal: AbortSignal.timeout(3000),
+      });
+      if (res.ok) return url;
+    } catch (_) {}
+  }
+  return null;
+}
+
+async function fetchGoogleBooksInfo(query) {
+  try {
+    const url = `https://www.googleapis.com/books/v1/volumes?q=${query}&maxResults=3`;
+    const data = await fetchJsonWithTimeout(url, 4500);
+    if (!data || !Array.isArray(data.items) || data.items.length === 0) return null;
+
+    let best = null;
+    for (const item of data.items) {
+      const v = item.volumeInfo || {};
+      const imageLinks = v.imageLinks || {};
+      const cover = upgradeImageUrl(imageLinks.thumbnail || imageLinks.smallThumbnail);
+      const description = typeof v.description === 'string' ? v.description.trim() : '';
+      const score = (description ? 2 : 0) + (cover ? 2 : 0) + (v.title ? 1 : 0);
+      if (!best || score > best.score) {
+        best = {
+          score,
+          title: v.title || null,
+          authors: Array.isArray(v.authors) && v.authors.length ? v.authors.join(', ') : null,
+          description,
+          coverUrl: cover,
+          publisher: v.publisher || null,
+          pageCount: typeof v.pageCount === 'number' ? v.pageCount : null,
+          publishYear: typeof v.publishedDate === 'string' && v.publishedDate.length >= 4
+            ? parseInt(v.publishedDate.slice(0, 4), 10) || null
+            : null,
+          categories: Array.isArray(v.categories) ? v.categories : [],
+        };
+      }
+    }
+    return best;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function fetchBibliotekaNarodowaInfo(isbn) {
+  try {
+    const data = await fetchJsonWithTimeout(
+      `https://data.bn.org.pl/api/institutions/bibs.json?isbnIssn=${encodeURIComponent(isbn)}`,
+      4500
+    );
+    const bibs = data && Array.isArray(data.bibs) ? data.bibs : [];
+    if (bibs.length === 0) return null;
+    const first = bibs[0];
+    if (!first.title) return null;
+    let publishYear = null;
+    if (first.publicationYear) {
+      const m = String(first.publicationYear).match(/\b\d{4}\b/);
+      if (m) publishYear = parseInt(m[0], 10) || null;
+    }
+    return {
+      title: cleanBnTitleServer(first.title),
+      author: first.author ? cleanBnAuthorServer(first.author) : null,
+      publisher: first.publisher ? String(first.publisher).replace(/[\s.,;:]+$/, '') : null,
+      publishYear,
+      genre: first.genre || first.domain || null,
+    };
+  } catch (_) {
+    return null;
+  }
+}
+
+async function fetchOpenLibraryInfo(isbn) {
+  try {
+    const data = await fetchJsonWithTimeout(
+      `https://openlibrary.org/api/books?bibkeys=ISBN:${encodeURIComponent(isbn)}&format=json&jscmd=data`,
+      4500
+    );
+    const key = `ISBN:${isbn}`;
+    if (!data || !data[key]) return null;
+    const bookData = data[key];
+    let publishYear = null;
+    if (bookData.publish_date) {
+      const m = String(bookData.publish_date).match(/\b\d{4}\b/);
+      if (m) publishYear = parseInt(m[0], 10) || null;
+    }
+    let description = '';
+    try {
+      const edition = await fetchJsonWithTimeout(
+        `https://openlibrary.org/isbn/${encodeURIComponent(isbn)}.json`,
+        3000
+      );
+      if (edition) {
+        if (typeof edition.description === 'string') {
+          description = edition.description.trim();
+        } else if (edition.description && typeof edition.description.value === 'string') {
+          description = edition.description.value.trim();
+        }
+        if (!description && Array.isArray(edition.works) && edition.works[0]?.key) {
+          const work = await fetchJsonWithTimeout(
+            `https://openlibrary.org${edition.works[0].key}.json`,
+            3000
+          );
+          if (work) {
+            if (typeof work.description === 'string') {
+              description = work.description.trim();
+            } else if (work.description && typeof work.description.value === 'string') {
+              description = work.description.value.trim();
+            }
+          }
+        }
+      }
+    } catch (_) {}
+
+    return {
+      title: bookData.title || null,
+      author: Array.isArray(bookData.authors) && bookData.authors.length
+        ? bookData.authors.map((a) => a.name).filter(Boolean).join(', ')
+        : null,
+      coverUrl: bookData.cover
+        ? upgradeImageUrl(bookData.cover.large || bookData.cover.medium || bookData.cover.small)
+        : null,
+      pageCount: typeof bookData.number_of_pages === 'number' ? bookData.number_of_pages : null,
+      publishYear,
+      description,
+    };
+  } catch (_) {
+    return null;
+  }
+}
+
+// GET /api/isbn/:isbn
+app.get('/api/isbn/:isbn', async (req, res) => {
+  const isbn = normalizeIsbnServer(req.params.isbn);
+  if (isbn.length !== 10 && isbn.length !== 13) {
+    return res.status(400).json({ error: 'Invalid ISBN format' });
+  }
+
+  if (isbnLookupCache.has(isbn)) {
+    return res.json(isbnLookupCache.get(isbn));
+  }
+
+  try {
+    const [bnInfo, gbIsbnInfo, olInfo] = await Promise.all([
+      fetchBibliotekaNarodowaInfo(isbn),
+      fetchGoogleBooksInfo(`isbn:${encodeURIComponent(isbn)}`),
+      fetchOpenLibraryInfo(isbn),
+    ]);
+
+    let title = bnInfo?.title || gbIsbnInfo?.title || olInfo?.title || null;
+    let author = bnInfo?.author || gbIsbnInfo?.authors || olInfo?.author || null;
+    let description = gbIsbnInfo?.description || olInfo?.description || '';
+    let coverUrl = gbIsbnInfo?.coverUrl || olInfo?.coverUrl || null;
+    const publisher = bnInfo?.publisher || gbIsbnInfo?.publisher || null;
+    const publishYear = bnInfo?.publishYear || gbIsbnInfo?.publishYear || olInfo?.publishYear || null;
+    const pageCount = gbIsbnInfo?.pageCount || olInfo?.pageCount || null;
+    const categories = (gbIsbnInfo?.categories && gbIsbnInfo.categories.length > 0)
+      ? gbIsbnInfo.categories
+      : (bnInfo?.genre ? [bnInfo.genre] : ['Literatura']);
+
+    // If we have title/author (e.g. from BN) but are missing description or cover, search Google Books by title+author
+    if (title && (!description || !coverUrl)) {
+      const authorPart = author && !author.toLowerCase().includes('nieznan')
+        ? `+inauthor:${encodeURIComponent(author)}`
+        : '';
+      const gbTitleInfo = await fetchGoogleBooksInfo(
+        `intitle:${encodeURIComponent(title)}${authorPart}`
+      );
+      if (gbTitleInfo) {
+        if (!description && gbTitleInfo.description) {
+          description = gbTitleInfo.description;
+        }
+        if (!coverUrl && gbTitleInfo.coverUrl) {
+          coverUrl = gbTitleInfo.coverUrl;
+        }
+      }
+    }
+
+    if (!coverUrl) {
+      coverUrl = await checkOpenLibraryCoverExists(isbn);
+    }
+
+    if (!title) {
+      return res.json({ found: false, isbn });
+    }
+
+    const payload = {
+      found: true,
+      book: {
+        isbn,
+        title,
+        author: author || 'Autor nieznany',
+        description,
+        coverUrl,
+        publisher,
+        publishYear,
+        pageCount,
+        categories,
+      },
+    };
+
+    if (isbnLookupCache.size >= 500) {
+      const oldestKey = isbnLookupCache.keys().next().value;
+      isbnLookupCache.delete(oldestKey);
+    }
+    isbnLookupCache.set(isbn, payload);
+    return res.json(payload);
+  } catch (err) {
+    console.error('ISBN lookup error:', err.message);
+    return res.status(500).json({ error: 'ISBN lookup failed' });
+  }
+});
+
+const ALLOWED_COVER_HOSTS = new Set([
+  'books.google.com',
+  'books.googleusercontent.com',
+  'lh3.googleusercontent.com',
+  'covers.openlibrary.org',
+  'archive.org',
+]);
+
+// GET /api/cover-proxy?url=...
+app.get('/api/cover-proxy', async (req, res) => {
+  try {
+    const rawUrl = String(req.query.url || '').trim();
+    if (!rawUrl) {
+      return res.status(400).send('Missing url');
+    }
+    const parsed = new URL(rawUrl);
+    if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') ||
+        !ALLOWED_COVER_HOSTS.has(parsed.hostname.toLowerCase())) {
+      return res.status(403).send('Host not allowed');
+    }
+
+    const upstream = await fetch(parsed.toString(), {
+      signal: AbortSignal.timeout(5000),
+      headers: { 'User-Agent': 'Czytella/1.0 (+https://czytella.pl)' },
+    });
+    if (!upstream.ok) {
+      return res.status(upstream.status).send('Upstream error');
+    }
+
+    const contentType = upstream.headers.get('content-type') || 'image/jpeg';
+    const arrayBuffer = await upstream.arrayBuffer();
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    return res.send(Buffer.from(arrayBuffer));
+  } catch (err) {
+    return res.status(502).send('Cover proxy failed');
+  }
+});
+
 // POST /api/listings
 app.post('/api/listings', async (req, res) => {
   const listing = req.body;

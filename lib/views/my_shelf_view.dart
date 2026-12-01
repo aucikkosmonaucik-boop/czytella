@@ -381,7 +381,11 @@ class _MyShelfViewState extends State<MyShelfView>
               FilledButton.icon(
                 icon: const Icon(Icons.qr_code_scanner),
                 label: const Text('Zeskanuj kod ISBN aparatem'),
-                onPressed: () {
+                onPressed: () async {
+                  if (!provider.isAuthenticated) {
+                    final loggedIn = await AuthDialog.show(context);
+                    if (loggedIn != true || !context.mounted) return;
+                  }
                   Navigator.push(
                     context,
                     MaterialPageRoute(

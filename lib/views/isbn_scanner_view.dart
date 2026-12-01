@@ -54,7 +54,23 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
       detectionSpeed: DetectionSpeed.noDuplicates,
       facing: CameraFacing.back,
       torchEnabled: false,
+      formats: const [
+        BarcodeFormat.ean13,
+        BarcodeFormat.ean8,
+        BarcodeFormat.upcA,
+        BarcodeFormat.upcE,
+      ],
     );
+  }
+
+  CzytellaProvider? _tryReadProvider({bool listen = false}) {
+    try {
+      return listen
+          ? context.watch<CzytellaProvider>()
+          : context.read<CzytellaProvider>();
+    } catch (_) {
+      return null;
+    }
   }
 
   @override
@@ -67,6 +83,8 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
 
   void _onDetect(BarcodeCapture capture) {
     if (_isProcessingCode || _isLoading) return;
+    final provider = _tryReadProvider();
+    if (provider == null || !provider.isAuthenticated) return;
 
     for (final barcode in capture.barcodes) {
       final raw = barcode.rawValue;
@@ -83,6 +101,14 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
   }
 
   Future<void> _processIsbn(String rawIsbn) async {
+    final provider = _tryReadProvider();
+    if (provider == null || !provider.isAuthenticated) {
+      if (mounted) {
+        await AuthDialog.show(context);
+      }
+      return;
+    }
+
     final cleanIsbn = IsbnLookupService.normalizeIsbn(rawIsbn);
     if (cleanIsbn.isEmpty) return;
 
@@ -126,6 +152,84 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final provider = _tryReadProvider(listen: true);
+    final isAuthenticated = provider?.isAuthenticated ?? false;
+
+    if (!isAuthenticated) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text(
+            'Skaner kodów ISBN',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
+        ),
+        body: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.primary.withOpacity(0.1),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.lock_outline_rounded,
+                      size: 52,
+                      color: theme.colorScheme.primary,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  const Text(
+                    'Skaner ISBN dostępny po zalogowaniu',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Zaloguj się lub załóż bezpłatne konto w Czytelli, aby skanować kody ISBN aparatem, automatycznie pobierać okładki i opisy książek oraz dodawać je na półkę lub giełdę.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      height: 1.45,
+                      color: theme.textTheme.bodyMedium?.color?.withOpacity(0.75),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      icon: const Icon(Icons.login_rounded),
+                      label: const Text(
+                        'Zaloguj się / Zarejestruj',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
+                      ),
+                      onPressed: () => AuthDialog.show(context),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -583,38 +687,51 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
                                       text: currentBook.author);
                                   final coverCtrl = TextEditingController(
                                       text: currentBook.coverUrl ?? '');
+                                  final descCtrl = TextEditingController(
+                                      text: currentBook.description);
                                   final edited = await showDialog<bool>(
                                     context: sheetContext,
                                     builder: (dCtx) => AlertDialog(
                                       title: const Text('Edytuj dane książki'),
-                                      content: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          TextField(
-                                            controller: titleCtrl,
-                                            decoration: const InputDecoration(
-                                              labelText: 'Tytuł książki',
-                                              border: OutlineInputBorder(),
+                                      content: SingleChildScrollView(
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            TextField(
+                                              controller: titleCtrl,
+                                              decoration: const InputDecoration(
+                                                labelText: 'Tytuł książki',
+                                                border: OutlineInputBorder(),
+                                              ),
                                             ),
-                                          ),
-                                          const SizedBox(height: 10),
-                                          TextField(
-                                            controller: authorCtrl,
-                                            decoration: const InputDecoration(
-                                              labelText: 'Autor',
-                                              border: OutlineInputBorder(),
+                                            const SizedBox(height: 10),
+                                            TextField(
+                                              controller: authorCtrl,
+                                              decoration: const InputDecoration(
+                                                labelText: 'Autor',
+                                                border: OutlineInputBorder(),
+                                              ),
                                             ),
-                                          ),
-                                          const SizedBox(height: 10),
-                                          TextField(
-                                            controller: coverCtrl,
-                                            decoration: const InputDecoration(
-                                              labelText:
-                                                  'Link do okładki (URL, opcjonalnie)',
-                                              border: OutlineInputBorder(),
+                                            const SizedBox(height: 10),
+                                            TextField(
+                                              controller: coverCtrl,
+                                              decoration: const InputDecoration(
+                                                labelText:
+                                                    'Link do okładki (URL, opcjonalnie)',
+                                                border: OutlineInputBorder(),
+                                              ),
                                             ),
-                                          ),
-                                        ],
+                                            const SizedBox(height: 10),
+                                            TextField(
+                                              controller: descCtrl,
+                                              maxLines: 3,
+                                              decoration: const InputDecoration(
+                                                labelText: 'Opis książki',
+                                                border: OutlineInputBorder(),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                       actions: [
                                         TextButton(
@@ -633,7 +750,11 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
                                   if (edited == true && sheetContext.mounted) {
                                     final modResult =
                                         ContentFilterService.checkFields(
-                                      [titleCtrl.text, authorCtrl.text],
+                                      [
+                                        titleCtrl.text,
+                                        authorCtrl.text,
+                                        descCtrl.text,
+                                      ],
                                       imageUrls: [coverCtrl.text],
                                     );
                                     if (!modResult.isAllowed) {
@@ -661,6 +782,7 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
                                         coverUrl: coverCtrl.text.trim().isNotEmpty
                                             ? coverCtrl.text.trim()
                                             : currentBook.coverUrl,
+                                        description: descCtrl.text.trim(),
                                       );
                                     });
                                   }
@@ -699,6 +821,49 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
                     ),
                   ],
                 ),
+                if (currentBook.description.trim().isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade50,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Colors.grey.shade200),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(Icons.description_outlined,
+                                size: 14, color: Colors.grey.shade700),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Opis książki',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.grey.shade700,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          currentBook.description.trim(),
+                          maxLines: 4,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            height: 1.35,
+                            color: Colors.grey.shade800,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 const Divider(),
                 const SizedBox(height: 10),

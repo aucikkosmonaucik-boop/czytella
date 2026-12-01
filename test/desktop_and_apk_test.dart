@@ -1,6 +1,11 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:czytella/main.dart';
+import 'package:czytella/models/user_profile.dart';
+import 'package:czytella/providers/czytella_provider.dart';
 import 'package:czytella/widgets/apk_download_dialog.dart';
 import 'package:czytella/views/isbn_scanner_view.dart';
 
@@ -52,16 +57,60 @@ void main() {
     expect(find.byType(ApkDownloadDialog), findsNothing);
   });
 
+  testWidgets('IsbnScannerView blocks unauthenticated users and shows login prompt', (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final provider = CzytellaProvider(autoSync: false);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<CzytellaProvider>.value(
+        value: provider,
+        child: const MaterialApp(
+          home: Scaffold(
+            body: IsbnScannerView(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('Skaner ISBN dostępny po zalogowaniu'), findsOneWidget);
+    expect(find.text('Zaloguj się / Zarejestruj'), findsOneWidget);
+    expect(find.text('Wpisz ISBN np. 9788375780635'), findsNothing);
+  });
+
   testWidgets('IsbnScannerView in mobile APK hides test sample ISBN codes and APK download tip', (WidgetTester tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
 
-    await tester.pumpWidget(const MaterialApp(
-      home: Scaffold(
-        body: IsbnScannerView(),
+    final user = UserProfile(
+      id: 'u_test_1',
+      name: 'Tester',
+      email: 'tester@czytella.pl',
+      city: 'Warszawa',
+      isVerified: true,
+      createdAt: DateTime.now(),
+    );
+    SharedPreferences.setMockInitialValues({
+      'czytella_is_logged_in': true,
+      'czytella_user_profile': jsonEncode(user.toJson()),
+    });
+    final provider = CzytellaProvider(autoSync: false);
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pump();
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<CzytellaProvider>.value(
+        value: provider,
+        child: const MaterialApp(
+          home: Scaffold(
+            body: IsbnScannerView(),
+          ),
+        ),
       ),
-    ));
+    );
     await tester.pump(const Duration(milliseconds: 300));
 
     // Sample test ISBN chips and header are NOT shown in mobile APK

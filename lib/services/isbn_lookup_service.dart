@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../models/book.dart';
+import 'api_service.dart';
 
 class SampleIsbn {
   final String isbn;
@@ -9,6 +10,7 @@ class SampleIsbn {
   final String author;
   final String genre;
   final String? coverUrl;
+  final String? description;
 
   const SampleIsbn({
     required this.isbn,
@@ -16,10 +18,22 @@ class SampleIsbn {
     required this.author,
     required this.genre,
     this.coverUrl,
+    this.description,
   });
 }
 
 class IsbnLookupService {
+  @visibleForTesting
+  static http.Client? testHttpClient;
+
+  static Future<http.Response> _httpGet(Uri uri, Duration timeout) {
+    final client = testHttpClient;
+    if (client != null) {
+      return client.get(uri).timeout(timeout);
+    }
+    return http.get(uri).timeout(timeout);
+  }
+
   /// Curated preset books for instant lookup and scanner testing
   static const List<SampleIsbn> demoIsbns = [
     SampleIsbn(
@@ -28,6 +42,8 @@ class IsbnLookupService {
       author: 'Olga Tokarczuk',
       genre: 'Literatura piękna',
       coverUrl: 'https://covers.openlibrary.org/b/isbn/9788308064177-L.jpg',
+      description:
+          'Nagrodzona Nagrodą Bookera i Nike powieść Olgi Tokarczuk o współczesnych nomadach, podróżowaniu i ludzkiej potrzebie ciągłego ruchu.',
     ),
     SampleIsbn(
       isbn: '9788375780635',
@@ -35,6 +51,8 @@ class IsbnLookupService {
       author: 'Andrzej Sapkowski',
       genre: 'Fantastyka',
       coverUrl: 'https://covers.openlibrary.org/b/isbn/9788375780635-L.jpg',
+      description:
+          'Pierwszy tom opowiadań o wiedźminie Geralcie z Rivii, otwierający kultową sagę fantasy Andrzeja Sapkowskiego.',
     ),
     SampleIsbn(
       isbn: '9788375155280',
@@ -42,6 +60,8 @@ class IsbnLookupService {
       author: 'Remigiusz Mróz',
       genre: 'Kryminał',
       coverUrl: 'https://covers.openlibrary.org/b/isbn/9788375155280-L.jpg',
+      description:
+          'Pierwszy tom serii z Joanną Chyłką. Prawniczka podejmuje się obrony syna milionera oskarżonego o podwójne morderstwo.',
     ),
     SampleIsbn(
       isbn: '9788308047972',
@@ -49,6 +69,8 @@ class IsbnLookupService {
       author: 'Jacek Dukaj',
       genre: 'Fantastyka / Sci-Fi',
       coverUrl: 'https://covers.openlibrary.org/b/isbn/9788308047972-L.jpg',
+      description:
+          'Monumentalna powieść alternatywnej historii rozgrywająca się w skutej wiecznym lodem Rosji carskiej po upadku meteorytu tunguskiego.',
     ),
     SampleIsbn(
       isbn: '9788308075302',
@@ -56,6 +78,8 @@ class IsbnLookupService {
       author: 'Stanisław Lem',
       genre: 'Science Fiction',
       coverUrl: 'https://covers.openlibrary.org/b/isbn/9788308075302-L.jpg',
+      description:
+          'Klasyka światowej fantastyki naukowej o próbie kontaktu ludzkości z oceanicznym, myślącym organizmem na odległej planecie Solaris.',
     ),
     SampleIsbn(
       isbn: '9788328700581',
@@ -63,6 +87,8 @@ class IsbnLookupService {
       author: 'George Orwell',
       genre: 'Klasyka / Dystopia',
       coverUrl: 'https://covers.openlibrary.org/b/isbn/9788328700581-L.jpg',
+      description:
+          'Słynna antyutopia przedstawiająca totalitarne państwo Oceanii, wszechobecną inwigilację Wielkiego Brata i manipulację językiem.',
     ),
     SampleIsbn(
       isbn: '9788381162470',
@@ -70,6 +96,8 @@ class IsbnLookupService {
       author: 'Stephen King',
       genre: 'Horror / Thriller',
       coverUrl: 'https://covers.openlibrary.org/b/isbn/9788381162470-L.jpg',
+      description:
+          'Kultowy horror o rodzinie Torrance’ów uwięzionej na zimę w odciętym od świata hotelu Panorama, gdzie budzą się mroczne siły.',
     ),
     SampleIsbn(
       isbn: '9788324404551',
@@ -77,6 +105,8 @@ class IsbnLookupService {
       author: 'J.R.R. Tolkien',
       genre: 'Fantastyka',
       coverUrl: 'https://covers.openlibrary.org/b/isbn/9788324404551-L.jpg',
+      description:
+          'Opowieść o niezwykłej wyprawie hobbita Bilbo Bagginsa, czarodzieja Gandalfa i trzynastu krasnoludów po skarb strzeżony przez smoka Smauga.',
     ),
   ];
 
@@ -111,10 +141,10 @@ class IsbnLookupService {
     author = author.replaceAll(RegExp(r'\s*\(\s*\d{4}[^)]*\)'), '');
     final commaIndex = author.indexOf(',');
     if (commaIndex != -1) {
-      final lastName = author.substring(0, commaIndex).trim();
+      final lastName = author.substring(0, commaIndex).replaceAll(RegExp(r'[\s\.,;:]+$'), '').trim();
       final rest = author.substring(commaIndex + 1).trim();
-      final firstName = rest.split(RegExp(r'\s+')).first;
-      author = '$firstName $lastName';
+      final firstName = rest.split(RegExp(r'\s+')).first.replaceAll(RegExp(r'[\s\.,;:]+$'), '');
+      author = firstName.isNotEmpty ? '$firstName $lastName' : lastName;
     }
     author = author.replaceAll(RegExp(r'[\s\.,;:]+$'), '');
     return author.isEmpty ? rawAuthor : author;
@@ -122,10 +152,9 @@ class IsbnLookupService {
 
   /// Look up book details by ISBN.
   /// 1) Checks preset catalog for instant recognition
-  /// 2) Queries Biblioteka Narodowa (National Library of Poland) API
-  /// 3) Queries Google Books API
-  /// 4) Falls back to Open Library API
-  /// 5) Generates editable fallback book record
+  /// 2) Queries Czytella backend (/api/isbn/:isbn) which merges BN, Google Books & Open Library (CORS-free on Web)
+  /// 3) Falls back to direct Biblioteka Narodowa + Google Books + Open Library enrichment
+  /// 4) Generates editable fallback book record
   static Future<Book?> lookupIsbn(String rawIsbn) async {
     final isbn = normalizeIsbn(rawIsbn);
     if (isbn.isEmpty) return null;
@@ -144,20 +173,30 @@ class IsbnLookupService {
         author: presetMatch.author,
         categories: [presetMatch.genre],
         coverUrl: presetMatch.coverUrl,
-        description:
+        description: presetMatch.description ??
             'Książka: ${presetMatch.title} autorstwa ${presetMatch.author}. Gatunek: ${presetMatch.genre}.',
         condition: BookCondition.veryGood,
       );
     }
 
-    // 2) Try Biblioteka Narodowa (data.bn.org.pl) API for Polish books
+    // 2) Try Czytella backend proxy endpoint (works identically on APK, Android browser & Web without CORS)
+    final backendBook = await _lookupViaBackend(isbn);
+    if (backendBook != null) {
+      return backendBook;
+    }
+
+    // 3) Direct client-side multi-source lookup & enrichment
+    String? bnTitle;
+    String? bnAuthor;
+    String? bnPublisher;
+    int? bnPublishYear;
+    String? bnGenre;
+
     try {
       final bnUrl = Uri.parse(
         'https://data.bn.org.pl/api/institutions/bibs.json?isbnIssn=$isbn',
       );
-      final response = await http.get(bnUrl).timeout(
-        const Duration(seconds: 4),
-      );
+      final response = await _httpGet(bnUrl, const Duration(seconds: 4));
 
       if (response.statusCode == 200) {
         final data = json.decode(utf8.decode(response.bodyBytes));
@@ -168,47 +207,22 @@ class IsbnLookupService {
           final rawAuthor = firstBib['author'] as String?;
 
           if (rawTitle != null && rawTitle.isNotEmpty) {
-            final title = _cleanBnTitle(rawTitle);
-            final author = rawAuthor != null && rawAuthor.isNotEmpty
+            bnTitle = _cleanBnTitle(rawTitle);
+            bnAuthor = rawAuthor != null && rawAuthor.isNotEmpty
                 ? _cleanBnAuthor(rawAuthor)
                 : 'Autor nieznany';
-            final publisher = firstBib['publisher'] as String?;
+            bnPublisher = (firstBib['publisher'] as String?)
+                ?.replaceAll(RegExp(r'[\s\.,;:]+$'), '');
             final pubYearStr = firstBib['publicationYear'] as String?;
-            int? publishYear;
             if (pubYearStr != null) {
               final yearMatch = RegExp(r'\b\d{4}\b').firstMatch(pubYearStr);
               if (yearMatch != null) {
-                publishYear = int.tryParse(yearMatch.group(0)!);
+                bnPublishYear = int.tryParse(yearMatch.group(0)!);
               }
             }
-            final genre = (firstBib['genre'] as String?) ??
+            bnGenre = (firstBib['genre'] as String?) ??
                 (firstBib['domain'] as String?) ??
                 'Literatura';
-
-            // Try to enrich cover from Google Books (by ISBN and title/author)
-            String? coverUrl;
-            try {
-              coverUrl = await _searchGoogleBooksCover(
-                isbn: isbn,
-                title: title,
-                author: author,
-              );
-            } catch (_) {}
-
-            coverUrl ??= 'https://covers.openlibrary.org/b/isbn/$isbn-M.jpg?default=false';
-
-            return Book(
-              id: 'book_${DateTime.now().millisecondsSinceEpoch}',
-              isbn: isbn,
-              title: title,
-              author: author,
-              publisher: publisher?.replaceAll(RegExp(r'[\s\.,;:]+$'), ''),
-              publishYear: publishYear,
-              categories: [genre],
-              description: 'Książka: $title, autor: $author.',
-              coverUrl: coverUrl,
-              condition: BookCondition.veryGood,
-            );
           }
         }
       }
@@ -216,89 +230,96 @@ class IsbnLookupService {
       debugPrint('Biblioteka Narodowa lookup error: $e');
     }
 
-    // 3) Try Google Books API
-    try {
-      final googleUrl = Uri.parse(
-        'https://www.googleapis.com/books/v1/volumes?q=isbn:$isbn',
-      );
-      final response = await http.get(googleUrl).timeout(
-        const Duration(seconds: 5),
-      );
-
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body);
-        final totalItems = data['totalItems'] ?? 0;
-        if (totalItems > 0 && data['items'] != null && data['items'].isNotEmpty) {
-          final volumeInfo = data['items'][0]['volumeInfo'] ?? {};
-          final rawIds = volumeInfo['industryIdentifiers'] as List<dynamic>?;
-          final identifiers = rawIds
-                  ?.map((id) => (id['identifier'] ?? '')
-                      .toString()
-                      .replaceAll(RegExp(r'[^0-9Xx]'), '')
-                      .toUpperCase())
-                  .toList() ??
-              [];
-          final normalizedSearchIsbn = normalizeIsbn(isbn).toUpperCase();
-          if (identifiers.isNotEmpty && !identifiers.contains(normalizedSearchIsbn)) {
-            // Google Books returned a fuzzy search result rather than this exact ISBN
-            throw Exception('Google Books returned unmatched ISBN');
-          }
-          final title = volumeInfo['title'] ?? 'Nieznany tytuł';
-          final authors = (volumeInfo['authors'] as List<dynamic>?)
-                  ?.join(', ') ??
-              'Nieznany autor';
-          final description = volumeInfo['description'] ?? '';
-          final publisher = volumeInfo['publisher'];
-          final pageCount = volumeInfo['pageCount'] as int?;
-          final publishedDate = volumeInfo['publishedDate'] as String?;
-          int? publishYear;
-          if (publishedDate != null && publishedDate.length >= 4) {
-            publishYear = int.tryParse(publishedDate.substring(0, 4));
-          }
-
-          final categories = (volumeInfo['categories'] as List<dynamic>?)
-                  ?.map((e) => e.toString())
-                  .toList() ??
-              [];
-
-          String? coverUrl;
-          if (volumeInfo['imageLinks'] != null) {
-            coverUrl = volumeInfo['imageLinks']['thumbnail'] ??
-                volumeInfo['imageLinks']['smallThumbnail'];
-            if (coverUrl != null && coverUrl.startsWith('http://')) {
-              coverUrl = coverUrl.replaceFirst('http://', 'https://');
-            }
-          }
-
-          coverUrl ??= 'https://covers.openlibrary.org/b/isbn/$isbn-M.jpg?default=false';
-
-          return Book(
-            id: 'book_${DateTime.now().millisecondsSinceEpoch}',
-            isbn: isbn,
-            title: title,
-            author: authors,
-            description: description,
-            coverUrl: coverUrl,
-            publisher: publisher,
-            publishYear: publishYear,
-            pageCount: pageCount,
-            categories: categories.isNotEmpty ? categories : ['Literatura'],
-            condition: BookCondition.veryGood,
-          );
-        }
-      }
-    } catch (e) {
-      debugPrint('Google Books lookup failed: $e');
+    // Query Google Books (by ISBN first, and by title+author if BN gave us title)
+    final gbIsbn = await _fetchGoogleBooksVolume('isbn:$isbn');
+    Map<String, dynamic>? gbByTitle;
+    if (bnTitle != null &&
+        (gbIsbn == null ||
+            (gbIsbn['description'] as String? ?? '').isEmpty ||
+            gbIsbn['coverUrl'] == null)) {
+      final cleanTitle = Uri.encodeComponent(bnTitle);
+      final authorQuery = (bnAuthor != null &&
+              bnAuthor.isNotEmpty &&
+              !bnAuthor.toLowerCase().contains('nieznan'))
+          ? '+inauthor:${Uri.encodeComponent(bnAuthor)}'
+          : '';
+      gbByTitle = await _fetchGoogleBooksVolume('intitle:$cleanTitle$authorQuery');
     }
 
-    // 4) Try Open Library API
+    final gbMerged = gbIsbn ?? gbByTitle;
+    final gbDescription = (gbIsbn?['description'] as String? ?? '').isNotEmpty
+        ? gbIsbn!['description'] as String
+        : (gbByTitle?['description'] as String? ?? '');
+    final gbCover =
+        (gbIsbn?['coverUrl'] as String?) ?? (gbByTitle?['coverUrl'] as String?);
+
+    // If Biblioteka Narodowa found the book, return it enriched with Google Books / Open Library cover & description
+    if (bnTitle != null) {
+      String description = gbDescription;
+      String? coverUrl = gbCover;
+
+      if (description.isEmpty || coverUrl == null) {
+        final olExtra = await _fetchOpenLibraryExtra(isbn);
+        if (description.isEmpty && (olExtra['description'] as String? ?? '').isNotEmpty) {
+          description = olExtra['description'] as String;
+        }
+        coverUrl ??= olExtra['coverUrl'] as String?;
+      }
+
+      coverUrl ??= 'https://covers.openlibrary.org/b/isbn/$isbn-M.jpg?default=false';
+
+      return Book(
+        id: 'book_${DateTime.now().millisecondsSinceEpoch}',
+        isbn: isbn,
+        title: bnTitle,
+        author: bnAuthor ?? 'Autor nieznany',
+        publisher: bnPublisher,
+        publishYear: bnPublishYear ?? (gbMerged?['publishYear'] as int?),
+        pageCount: gbMerged?['pageCount'] as int?,
+        categories: [bnGenre ?? 'Literatura'],
+        description: description.isNotEmpty
+            ? description
+            : 'Książka: $bnTitle, autor: ${bnAuthor ?? 'Autor nieznany'}.',
+        coverUrl: coverUrl,
+        condition: BookCondition.veryGood,
+      );
+    }
+
+    // 4) If Google Books found the book directly
+    if (gbMerged != null && (gbMerged['title'] as String? ?? '').isNotEmpty) {
+      String description = gbDescription;
+      String? coverUrl = gbCover;
+      if (description.isEmpty || coverUrl == null) {
+        final olExtra = await _fetchOpenLibraryExtra(isbn);
+        if (description.isEmpty && (olExtra['description'] as String? ?? '').isNotEmpty) {
+          description = olExtra['description'] as String;
+        }
+        coverUrl ??= olExtra['coverUrl'] as String?;
+      }
+      coverUrl ??= 'https://covers.openlibrary.org/b/isbn/$isbn-M.jpg?default=false';
+
+      final categories = (gbMerged['categories'] as List<String>?) ?? [];
+      return Book(
+        id: 'book_${DateTime.now().millisecondsSinceEpoch}',
+        isbn: isbn,
+        title: gbMerged['title'] as String,
+        author: (gbMerged['author'] as String?) ?? 'Nieznany autor',
+        description: description,
+        coverUrl: coverUrl,
+        publisher: gbMerged['publisher'] as String?,
+        publishYear: gbMerged['publishYear'] as int?,
+        pageCount: gbMerged['pageCount'] as int?,
+        categories: categories.isNotEmpty ? categories : ['Literatura'],
+        condition: BookCondition.veryGood,
+      );
+    }
+
+    // 5) Try Open Library API directly
     try {
       final openLibUrl = Uri.parse(
         'https://openlibrary.org/api/books?bibkeys=ISBN:$isbn&format=json&jscmd=data',
       );
-      final response = await http.get(openLibUrl).timeout(
-        const Duration(seconds: 5),
-      );
+      final response = await _httpGet(openLibUrl, const Duration(seconds: 5));
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
@@ -325,7 +346,12 @@ class IsbnLookupService {
             coverUrl = bookData['cover']['large'] ??
                 bookData['cover']['medium'] ??
                 bookData['cover']['small'];
+            if (coverUrl != null && coverUrl.startsWith('http://')) {
+              coverUrl = coverUrl.replaceFirst('http://', 'https://');
+            }
           }
+          final olExtra = await _fetchOpenLibraryExtra(isbn);
+          final description = (olExtra['description'] as String?) ?? '';
           coverUrl ??= await _searchGoogleBooksCover(isbn: isbn, title: title, author: author);
           coverUrl ??= 'https://covers.openlibrary.org/b/isbn/$isbn-M.jpg?default=false';
 
@@ -334,6 +360,7 @@ class IsbnLookupService {
             isbn: isbn,
             title: title,
             author: author,
+            description: description,
             coverUrl: coverUrl,
             pageCount: numberOfPages,
             publishYear: publishYear,
@@ -346,7 +373,7 @@ class IsbnLookupService {
       debugPrint('OpenLibrary lookup failed: $e');
     }
 
-    // 5) Fallback book with the ISBN so user can still add it
+    // 6) Fallback book with the ISBN so user can still add it
     return Book(
       id: 'book_${DateTime.now().millisecondsSinceEpoch}',
       isbn: isbn,
@@ -358,56 +385,176 @@ class IsbnLookupService {
     );
   }
 
+  static Future<Book?> _lookupViaBackend(String isbn) async {
+    try {
+      final base = ApiService.baseUrl.endsWith('/')
+          ? ApiService.baseUrl.substring(0, ApiService.baseUrl.length - 1)
+          : ApiService.baseUrl;
+      final uri = Uri.parse('$base/api/isbn/$isbn');
+      final response = await _httpGet(uri, const Duration(seconds: 6));
+      if (response.statusCode == 200) {
+        final data = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+        if (data['found'] == true && data['book'] is Map<String, dynamic>) {
+          final b = data['book'] as Map<String, dynamic>;
+          final title = (b['title'] as String?)?.trim() ?? '';
+          if (title.isEmpty) return null;
+          final rawCats = b['categories'] as List<dynamic>?;
+          final categories = rawCats
+                  ?.map((e) => e.toString())
+                  .where((e) => e.isNotEmpty)
+                  .toList() ??
+              ['Literatura'];
+          return Book(
+            id: 'book_${DateTime.now().millisecondsSinceEpoch}',
+            isbn: isbn,
+            title: title,
+            author: (b['author'] as String?)?.trim().isNotEmpty == true
+                ? (b['author'] as String).trim()
+                : 'Autor nieznany',
+            description: (b['description'] as String?)?.trim() ?? '',
+            coverUrl: b['coverUrl'] as String?,
+            publisher: b['publisher'] as String?,
+            publishYear: b['publishYear'] is int ? b['publishYear'] as int : null,
+            pageCount: b['pageCount'] is int ? b['pageCount'] as int : null,
+            categories: categories.isNotEmpty ? categories : ['Literatura'],
+            condition: BookCondition.veryGood,
+          );
+        }
+      }
+    } catch (e) {
+      debugPrint('Backend ISBN lookup failed: $e');
+    }
+    return null;
+  }
+
+  static Future<Map<String, dynamic>?> _fetchGoogleBooksVolume(String query) async {
+    try {
+      final googleUrl = Uri.parse(
+        'https://www.googleapis.com/books/v1/volumes?q=$query&maxResults=3',
+      );
+      final response = await _httpGet(googleUrl, const Duration(seconds: 5));
+      if (response.statusCode != 200) return null;
+
+      final data = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+      final items = data['items'] as List<dynamic>?;
+      if (items == null || items.isEmpty) return null;
+
+      Map<String, dynamic>? best;
+      int bestScore = -1;
+
+      for (final item in items) {
+        final volumeInfo = (item as Map<String, dynamic>)['volumeInfo'] as Map<String, dynamic>? ?? {};
+        final title = volumeInfo['title'] as String?;
+        final authors = (volumeInfo['authors'] as List<dynamic>?)?.join(', ');
+        final description = (volumeInfo['description'] as String?)?.trim() ?? '';
+        String? coverUrl;
+        if (volumeInfo['imageLinks'] != null) {
+          coverUrl = (volumeInfo['imageLinks']['thumbnail'] ??
+              volumeInfo['imageLinks']['smallThumbnail']) as String?;
+          if (coverUrl != null && coverUrl.startsWith('http://')) {
+            coverUrl = coverUrl.replaceFirst('http://', 'https://');
+          }
+        }
+        final score = (description.isNotEmpty ? 2 : 0) +
+            (coverUrl != null ? 2 : 0) +
+            (title != null && title.isNotEmpty ? 1 : 0);
+        if (score > bestScore) {
+          bestScore = score;
+          final publishedDate = volumeInfo['publishedDate'] as String?;
+          int? publishYear;
+          if (publishedDate != null && publishedDate.length >= 4) {
+            publishYear = int.tryParse(publishedDate.substring(0, 4));
+          }
+          final categories = (volumeInfo['categories'] as List<dynamic>?)
+                  ?.map((e) => e.toString())
+                  .toList() ??
+              <String>[];
+          best = {
+            'title': title,
+            'author': authors,
+            'description': description,
+            'coverUrl': coverUrl,
+            'publisher': volumeInfo['publisher'] as String?,
+            'pageCount': volumeInfo['pageCount'] as int?,
+            'publishYear': publishYear,
+            'categories': categories,
+          };
+        }
+      }
+      return best;
+    } catch (e) {
+      debugPrint('Google Books lookup failed: $e');
+      return null;
+    }
+  }
+
+  static Future<Map<String, dynamic>> _fetchOpenLibraryExtra(String isbn) async {
+    String description = '';
+    String? coverUrl;
+    try {
+      final editionRes = await _httpGet(
+        Uri.parse('https://openlibrary.org/isbn/$isbn.json'),
+        const Duration(seconds: 4),
+      );
+      if (editionRes.statusCode == 200) {
+        final ed = json.decode(utf8.decode(editionRes.bodyBytes)) as Map<String, dynamic>;
+        final rawDesc = ed['description'];
+        if (rawDesc is String) {
+          description = rawDesc.trim();
+        } else if (rawDesc is Map && rawDesc['value'] is String) {
+          description = (rawDesc['value'] as String).trim();
+        }
+        if (ed['covers'] is List && (ed['covers'] as List).isNotEmpty) {
+          final coverId = (ed['covers'] as List).first;
+          if (coverId != null) {
+            coverUrl = 'https://covers.openlibrary.org/b/id/$coverId-L.jpg?default=false';
+          }
+        }
+        if (description.isEmpty && ed['works'] is List && (ed['works'] as List).isNotEmpty) {
+          final workKey = (ed['works'] as List).first['key'];
+          if (workKey is String && workKey.isNotEmpty) {
+            final workRes = await _httpGet(
+              Uri.parse('https://openlibrary.org$workKey.json'),
+              const Duration(seconds: 3),
+            );
+            if (workRes.statusCode == 200) {
+              final work = json.decode(utf8.decode(workRes.bodyBytes)) as Map<String, dynamic>;
+              final wDesc = work['description'];
+              if (wDesc is String) {
+                description = wDesc.trim();
+              } else if (wDesc is Map && wDesc['value'] is String) {
+                description = (wDesc['value'] as String).trim();
+              }
+            }
+          }
+        }
+      }
+    } catch (_) {}
+    return {'description': description, 'coverUrl': coverUrl};
+  }
+
   /// Helper to search Google Books for cover thumbnail by ISBN and by title+author
   static Future<String?> _searchGoogleBooksCover({
     required String isbn,
     String? title,
     String? author,
   }) async {
-    // 1. Try by ISBN
-    try {
-      final googleUrl = Uri.parse('https://www.googleapis.com/books/v1/volumes?q=isbn:$isbn');
-      final res = await http.get(googleUrl).timeout(const Duration(seconds: 4));
-      if (res.statusCode == 200) {
-        final data = json.decode(res.body);
-        if ((data['totalItems'] ?? 0) > 0 && data['items'] != null && data['items'].isNotEmpty) {
-          final vInfo = data['items'][0]['volumeInfo'] ?? {};
-          final imageLinks = vInfo['imageLinks'];
-          if (imageLinks != null) {
-            String? url = imageLinks['thumbnail'] ?? imageLinks['smallThumbnail'];
-            if (url != null) {
-              if (url.startsWith('http://')) url = url.replaceFirst('http://', 'https://');
-              return url;
-            }
-          }
-        }
-      }
-    } catch (_) {}
+    final byIsbn = await _fetchGoogleBooksVolume('isbn:$isbn');
+    if (byIsbn != null && byIsbn['coverUrl'] != null) {
+      return byIsbn['coverUrl'] as String;
+    }
 
-    // 2. If ISBN has no cover in Google Books, try by title and author
     if (title != null && title.trim().isNotEmpty && !title.contains('ISBN:')) {
-      try {
-        final cleanTitle = Uri.encodeComponent(title.trim());
-        final authorQuery = (author != null && author.trim().isNotEmpty && !author.toLowerCase().contains('nieznan'))
-            ? '+inauthor:${Uri.encodeComponent(author.trim())}'
-            : '';
-        final titleUrl = Uri.parse('https://www.googleapis.com/books/v1/volumes?q=intitle:$cleanTitle$authorQuery');
-        final res = await http.get(titleUrl).timeout(const Duration(seconds: 4));
-        if (res.statusCode == 200) {
-          final data = json.decode(res.body);
-          if ((data['totalItems'] ?? 0) > 0 && data['items'] != null && data['items'].isNotEmpty) {
-            final vInfo = data['items'][0]['volumeInfo'] ?? {};
-            final imageLinks = vInfo['imageLinks'];
-            if (imageLinks != null) {
-              String? url = imageLinks['thumbnail'] ?? imageLinks['smallThumbnail'];
-              if (url != null) {
-                if (url.startsWith('http://')) url = url.replaceFirst('http://', 'https://');
-                return url;
-              }
-            }
-          }
-        }
-      } catch (_) {}
+      final cleanTitle = Uri.encodeComponent(title.trim());
+      final authorQuery = (author != null &&
+              author.trim().isNotEmpty &&
+              !author.toLowerCase().contains('nieznan'))
+          ? '+inauthor:${Uri.encodeComponent(author.trim())}'
+          : '';
+      final byTitle = await _fetchGoogleBooksVolume('intitle:$cleanTitle$authorQuery');
+      if (byTitle != null && byTitle['coverUrl'] != null) {
+        return byTitle['coverUrl'] as String;
+      }
     }
 
     return null;

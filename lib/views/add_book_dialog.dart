@@ -5,6 +5,7 @@ import '../models/user_book.dart';
 import '../models/wishlist_book.dart';
 import '../providers/czytella_provider.dart';
 import '../services/content_filter_service.dart';
+import 'auth_dialog.dart';
 import 'isbn_scanner_view.dart';
 
 class AddBookDialog extends StatefulWidget {
@@ -109,7 +110,12 @@ class _AddBookDialogState extends State<AddBookDialog> {
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size.fromHeight(44),
                 ),
-                onPressed: () {
+                onPressed: () async {
+                  final provider = context.read<CzytellaProvider>();
+                  if (!provider.isAuthenticated) {
+                    final loggedIn = await AuthDialog.show(context);
+                    if (loggedIn != true || !context.mounted) return;
+                  }
                   Navigator.pop(context);
                   Navigator.push(
                     context,

@@ -1,7 +1,9 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../models/book.dart';
+import '../services/api_service.dart';
 
 class BookCoverWidget extends StatefulWidget {
   final Book book;
@@ -180,20 +182,42 @@ class _BookCoverWidgetState extends State<BookCoverWidget> {
     final themeColor = _getCoverThemeColor(book.title);
 
     // Normalize URL - add default=false to openlibrary to avoid transparent 43-byte gifs
-    String? primaryUrl = book.coverUrl;
-    if (primaryUrl != null &&
-        primaryUrl.contains('openlibrary.org') &&
-        !primaryUrl.contains('default=false')) {
-      primaryUrl = primaryUrl.contains('?')
-          ? '$primaryUrl&default=false'
-          : '$primaryUrl?default=false';
+    // and route external cover hosts through CORS proxy on Web (desktop www & Android browser).
+    String? normalizeDisplayUrl(String? raw) {
+      if (raw == null || raw.trim().isEmpty) return null;
+      var url = raw.trim();
+      if (url.startsWith('http://')) {
+        url = 'https://${url.substring(7)}';
+      }
+      if (url.contains('openlibrary.org') && !url.contains('default=false')) {
+        url = url.contains('?') ? '$url&default=false' : '$url?default=false';
+      }
+      if (kIsWeb && !url.contains('/api/cover-proxy')) {
+        final uri = Uri.tryParse(url);
+        final host = uri?.host.toLowerCase() ?? '';
+        const proxiedHosts = {
+          'books.google.com',
+          'books.googleusercontent.com',
+          'lh3.googleusercontent.com',
+          'covers.openlibrary.org',
+          'archive.org',
+        };
+        if (proxiedHosts.contains(host)) {
+          final base = ApiService.baseUrl.endsWith('/')
+              ? ApiService.baseUrl.substring(0, ApiService.baseUrl.length - 1)
+              : ApiService.baseUrl;
+          return '$base/api/cover-proxy?url=${Uri.encodeComponent(url)}';
+        }
+      }
+      return url;
     }
 
-    final String? effectiveUrl = (!_primaryFailed &&
-            primaryUrl != null &&
-            primaryUrl.trim().isNotEmpty)
+    final String? primaryUrl = normalizeDisplayUrl(book.coverUrl);
+    final String? fallbackUrl = normalizeDisplayUrl(_fetchedUrl);
+
+    final String? effectiveUrl = (!_primaryFailed && primaryUrl != null)
         ? primaryUrl
-        : (!_fetchedFailed ? _fetchedUrl : null);
+        : (!_fetchedFailed ? fallbackUrl : null);
 
     return Container(
       width: width,
