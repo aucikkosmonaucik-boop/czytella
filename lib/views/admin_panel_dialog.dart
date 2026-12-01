@@ -323,6 +323,7 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
     final isDark = theme.brightness == Brightness.dark;
 
     return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 20),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       elevation: 12,
       child: ConstrainedBox(
@@ -350,22 +351,26 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
                     child: const Icon(Icons.shield_rounded, color: Color(0xFFFFC107), size: 18),
                   ),
                   const SizedBox(width: 10),
-                  const Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Panel Administratora',
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w900,
-                          color: Colors.white,
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Panel Administratora',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w900,
+                            color: Colors.white,
+                          ),
                         ),
-                      ),
-                      Text(
-                        'Zarządzanie kontami, moderacja i statystyki',
-                        style: TextStyle(fontSize: 11, color: Colors.white70),
-                      ),
-                    ],
+                        Text(
+                          'Zarządzanie kontami, moderacja i statystyki',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 11, color: Colors.white70),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -1254,34 +1259,64 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
                   children: [
                     Icon(Icons.campaign_rounded, color: Color(0xFF1E5128)),
                     SizedBox(width: 8),
-                    Text(
-                      'Wyślij powiadomienie',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                    Expanded(
+                      child: Text(
+                        'Wyślij powiadomienie',
+                        style: TextStyle(
+                            fontSize: 15, fontWeight: FontWeight.bold),
+                      ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 12),
-                SegmentedButton<bool>(
-                  segments: const [
-                    ButtonSegment<bool>(
-                      value: true,
-                      icon: Icon(Icons.groups_rounded, size: 16),
-                      label: Text('Wszyscy użytkownicy'),
-                    ),
-                    ButtonSegment<bool>(
-                      value: false,
-                      icon: Icon(Icons.person_rounded, size: 16),
-                      label: Text('Konkretny użytkownik'),
-                    ),
-                  ],
-                  selected: {_sendToAllUsers},
-                  onSelectionChanged: (sel) {
-                    setState(() => _sendToAllUsers = sel.first);
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    if (constraints.maxWidth >= 420) {
+                      return SegmentedButton<bool>(
+                        segments: const [
+                          ButtonSegment<bool>(
+                            value: true,
+                            icon: Icon(Icons.groups_rounded, size: 16),
+                            label: Text('Wszyscy użytkownicy'),
+                          ),
+                          ButtonSegment<bool>(
+                            value: false,
+                            icon: Icon(Icons.person_rounded, size: 16),
+                            label: Text('Konkretny użytkownik'),
+                          ),
+                        ],
+                        selected: {_sendToAllUsers},
+                        onSelectionChanged: (sel) {
+                          setState(() => _sendToAllUsers = sel.first);
+                        },
+                      );
+                    }
+                    return Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        ChoiceChip(
+                          avatar: const Icon(Icons.groups_rounded, size: 16),
+                          label: const Text('Wszyscy użytkownicy'),
+                          selected: _sendToAllUsers,
+                          onSelected: (_) =>
+                              setState(() => _sendToAllUsers = true),
+                        ),
+                        ChoiceChip(
+                          avatar: const Icon(Icons.person_rounded, size: 16),
+                          label: const Text('Konkretny użytkownik'),
+                          selected: !_sendToAllUsers,
+                          onSelected: (_) =>
+                              setState(() => _sendToAllUsers = false),
+                        ),
+                      ],
+                    );
                   },
                 ),
                 if (!_sendToAllUsers) ...[
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
+                    isExpanded: true,
                     value: nonAdminUsers.any((u) =>
                             (u['email'] as String).toLowerCase() ==
                             _selectedNotifTargetEmail)
@@ -1310,6 +1345,7 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
                 ],
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
                   value: _selectedNotifType,
                   decoration: InputDecoration(
                     labelText: 'Typ powiadomienia',
@@ -1385,11 +1421,12 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
           const SizedBox(height: 18),
           Row(
             children: [
-              const Text(
-                'Historia wysłanych powiadomień',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+              const Expanded(
+                child: Text(
+                  'Historia wysłanych powiadomień',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                ),
               ),
-              const Spacer(),
               IconButton(
                 icon: const Icon(Icons.refresh, size: 20),
                 tooltip: 'Odśwież historię',

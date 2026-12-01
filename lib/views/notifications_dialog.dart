@@ -73,11 +73,12 @@ class _NotificationsDialogState extends State<NotificationsDialog> {
     final isDark = theme.brightness == Brightness.dark;
 
     return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: 520,
-          maxHeight: MediaQuery.of(context).size.height * 0.8,
+          maxHeight: MediaQuery.of(context).size.height * 0.85,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -117,13 +118,21 @@ class _NotificationsDialogState extends State<NotificationsDialog> {
                   if (unreadCount > 0)
                     TextButton(
                       onPressed: () => provider.markAllNotificationsAsRead(),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 4),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
                       child: const Text(
                         'Oznacz przeczytane',
-                        style: TextStyle(color: Color(0xFFFFC107), fontSize: 12),
+                        style: TextStyle(color: Color(0xFFFFC107), fontSize: 11.5),
                       ),
                     ),
                   IconButton(
                     icon: const Icon(Icons.close, color: Colors.white),
+                    padding: const EdgeInsets.all(6),
+                    constraints: const BoxConstraints(),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                 ],
@@ -231,39 +240,50 @@ class _NotificationsDialogState extends State<NotificationsDialog> {
                                         ),
                                       ),
                                       const SizedBox(height: 6),
-                                      Row(
-                                        children: [
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                                horizontal: 6, vertical: 2),
-                                            decoration: BoxDecoration(
-                                              color: n.isBroadcast
-                                                  ? Colors.blueGrey.withOpacity(0.15)
-                                                  : color.withOpacity(0.15),
-                                              borderRadius: BorderRadius.circular(6),
-                                            ),
-                                            child: Text(
-                                              n.isBroadcast
-                                                  ? 'Ogłoszenie dla wszystkich'
-                                                  : 'Wiadomość indywidualna',
-                                              style: TextStyle(
-                                                fontSize: 10,
-                                                fontWeight: FontWeight.w600,
+                                      SizedBox(
+                                        width: double.infinity,
+                                        child: Wrap(
+                                          alignment: WrapAlignment.spaceBetween,
+                                          crossAxisAlignment:
+                                              WrapCrossAlignment.center,
+                                          spacing: 8,
+                                          runSpacing: 4,
+                                          children: [
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 6,
+                                                      vertical: 2),
+                                              decoration: BoxDecoration(
                                                 color: n.isBroadcast
                                                     ? Colors.blueGrey
-                                                    : color,
+                                                        .withOpacity(0.15)
+                                                    : color.withOpacity(0.15),
+                                                borderRadius:
+                                                    BorderRadius.circular(6),
+                                              ),
+                                              child: Text(
+                                                n.isBroadcast
+                                                    ? 'Ogłoszenie dla wszystkich'
+                                                    : 'Wiadomość indywidualna',
+                                                style: TextStyle(
+                                                  fontSize: 10,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: n.isBroadcast
+                                                      ? Colors.blueGrey
+                                                      : color,
+                                                ),
                                               ),
                                             ),
-                                          ),
-                                          const Spacer(),
-                                          Text(
-                                            _formatDate(n.createdAt),
-                                            style: TextStyle(
-                                              fontSize: 10.5,
-                                              color: Colors.grey.shade500,
+                                            Text(
+                                              _formatDate(n.createdAt),
+                                              style: TextStyle(
+                                                fontSize: 10.5,
+                                                color: Colors.grey.shade500,
+                                              ),
                                             ),
-                                          ),
-                                        ],
+                                          ],
+                                        ),
                                       ),
                                     ],
                                   ),
