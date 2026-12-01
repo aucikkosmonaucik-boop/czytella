@@ -1066,6 +1066,10 @@ class CzytellaProvider with ChangeNotifier {
     String? name,
     String? city,
     String? bio,
+    String? phone,
+    String? shippingAddress,
+    String? bankAccountNumber,
+    bool? payoutIdentityVerified,
   }) async {
     if (_currentUser == null) return;
     final previousName = _currentUser!.name;
@@ -1075,6 +1079,11 @@ class CzytellaProvider with ChangeNotifier {
       name: (name != null && name.trim().isNotEmpty) ? name.trim() : null,
       city: (city != null && city.trim().isNotEmpty) ? city.trim() : null,
       bio: bio?.trim(),
+      phone: phone != null ? phone.trim() : null,
+      shippingAddress: shippingAddress != null ? shippingAddress.trim() : null,
+      bankAccountNumber:
+          bankAccountNumber != null ? bankAccountNumber.trim() : null,
+      payoutIdentityVerified: payoutIdentityVerified,
     );
     _currentUser = updatedProfile;
     if (city != null && city.trim().isNotEmpty) {
@@ -1578,6 +1587,11 @@ class CzytellaProvider with ChangeNotifier {
     required DeliveryProviderOption deliveryProvider,
     required String deliveryAddress,
     String paczkomatCode = '',
+    String buyerName = '',
+    String buyerEmail = '',
+    String buyerPhone = '',
+    String buyerPostalCity = '',
+    String paymentMethod = 'blik',
   }) async {
     if (_currentUser == null) {
       return {
@@ -1595,8 +1609,13 @@ class CzytellaProvider with ChangeNotifier {
     final itemsToBuy = List<CartItem>.from(_cartItems);
     final res = await ApiService.createOrder(
       buyerId: _currentUser!.id,
-      buyerEmail: _currentUser!.email,
-      buyerName: _currentUser!.name,
+      buyerEmail:
+          buyerEmail.trim().isNotEmpty ? buyerEmail.trim() : _currentUser!.email,
+      buyerName:
+          buyerName.trim().isNotEmpty ? buyerName.trim() : _currentUser!.name,
+      buyerPhone: buyerPhone.trim(),
+      buyerPostalCity: buyerPostalCity.trim(),
+      paymentMethod: paymentMethod,
       deliveryProvider: deliveryProvider.apiKey,
       deliveryAddress: deliveryAddress.trim(),
       paczkomatCode: paczkomatCode.trim().toUpperCase(),

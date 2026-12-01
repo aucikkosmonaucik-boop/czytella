@@ -11,6 +11,10 @@ class UserProfile {
   final bool isAdmin;
   final bool isBlocked;
   final bool isVerified;
+  final String? phone;
+  final String? shippingAddress;
+  final String? bankAccountNumber;
+  final bool payoutIdentityVerified;
 
   const UserProfile({
     required this.id,
@@ -25,6 +29,10 @@ class UserProfile {
     this.isAdmin = false,
     this.isBlocked = false,
     this.isVerified = false,
+    this.phone,
+    this.shippingAddress,
+    this.bankAccountNumber,
+    this.payoutIdentityVerified = false,
   });
 
   static bool isSuperAdminEmail(String email) {
@@ -55,6 +63,10 @@ class UserProfile {
     bool? isAdmin,
     bool? isBlocked,
     bool? isVerified,
+    String? phone,
+    String? shippingAddress,
+    String? bankAccountNumber,
+    bool? payoutIdentityVerified,
   }) {
     return UserProfile(
       id: id ?? this.id,
@@ -69,6 +81,11 @@ class UserProfile {
       isAdmin: isAdmin ?? this.isAdmin,
       isBlocked: isBlocked ?? this.isBlocked,
       isVerified: isVerified ?? this.isVerified,
+      phone: phone ?? this.phone,
+      shippingAddress: shippingAddress ?? this.shippingAddress,
+      bankAccountNumber: bankAccountNumber ?? this.bankAccountNumber,
+      payoutIdentityVerified:
+          payoutIdentityVerified ?? this.payoutIdentityVerified,
     );
   }
 
@@ -86,6 +103,10 @@ class UserProfile {
       'isAdmin': isSuperAdmin,
       'isBlocked': isBlocked,
       'isVerified': isVerified,
+      'phone': phone,
+      'shippingAddress': shippingAddress,
+      'bankAccountNumber': bankAccountNumber,
+      'payoutIdentityVerified': payoutIdentityVerified,
     };
   }
 
@@ -107,6 +128,10 @@ class UserProfile {
       isAdmin: isSuper || (json['isAdmin'] as bool? ?? false),
       isBlocked: isSuper ? false : (json['isBlocked'] as bool? ?? false),
       isVerified: json['isVerified'] as bool? ?? false,
+      phone: json['phone'] as String?,
+      shippingAddress: json['shippingAddress'] as String?,
+      bankAccountNumber: json['bankAccountNumber'] as String?,
+      payoutIdentityVerified: json['payoutIdentityVerified'] as bool? ?? false,
     );
   }
 }

@@ -160,6 +160,9 @@ class MarketplaceOrder {
   final String buyerId;
   final String buyerEmail;
   final String buyerName;
+  final String buyerPhone;
+  final String buyerPostalCity;
+  final String paymentMethod;
   final String deliveryProvider;
   final String deliveryProviderName;
   final double deliveryCost;
@@ -178,6 +181,9 @@ class MarketplaceOrder {
     required this.buyerId,
     required this.buyerEmail,
     required this.buyerName,
+    this.buyerPhone = '',
+    this.buyerPostalCity = '',
+    this.paymentMethod = 'blik',
     required this.deliveryProvider,
     required this.deliveryProviderName,
     required this.deliveryCost,
@@ -229,6 +235,9 @@ class MarketplaceOrder {
       buyerId: json['buyerId'] as String? ?? '',
       buyerEmail: json['buyerEmail'] as String? ?? '',
       buyerName: json['buyerName'] as String? ?? '',
+      buyerPhone: json['buyerPhone'] as String? ?? '',
+      buyerPostalCity: json['buyerPostalCity'] as String? ?? '',
+      paymentMethod: json['paymentMethod'] as String? ?? 'blik',
       deliveryProvider: json['deliveryProvider'] as String? ?? 'inpost_paczkomat',
       deliveryProviderName:
           json['deliveryProviderName'] as String? ?? 'InPost Paczkomat 24/7',
@@ -257,6 +266,9 @@ class MarketplaceOrder {
       'buyerId': buyerId,
       'buyerEmail': buyerEmail,
       'buyerName': buyerName,
+      'buyerPhone': buyerPhone,
+      'buyerPostalCity': buyerPostalCity,
+      'paymentMethod': paymentMethod,
       'deliveryProvider': deliveryProvider,
       'deliveryProviderName': deliveryProviderName,
       'deliveryCost': deliveryCost,

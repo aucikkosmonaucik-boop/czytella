@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/url_launcher_service.dart';
 import 'apk_download_dialog.dart';
+import '../views/transaction_data_info_dialog.dart';
 
 class DesktopFooter extends StatelessWidget {
   final Function(int)? onNavigate;
@@ -194,6 +195,11 @@ class DesktopFooter extends StatelessWidget {
               _buildFooterLink('Lista życzeń (Wishlist)', () => onNavigate?.call(1), textSecondary),
               _buildFooterLink('Skaner kodów ISBN', () => onNavigate?.call(2), textSecondary),
               _buildFooterLink('Wiadomości / Czat', () => onNavigate?.call(3), textSecondary),
+              _buildFooterLink(
+                'Dane kupującego i sprzedającego',
+                () => TransactionDataInfoDialog.show(context),
+                textSecondary,
+              ),
             ],
           ),
         ),

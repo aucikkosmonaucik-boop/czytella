@@ -211,6 +211,9 @@ async function initTables() {
         ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_expires_at TIMESTAMP WITH TIME ZONE;
         ALTER TABLE listings ADD COLUMN IF NOT EXISTS views_count INT DEFAULT 0;
         ALTER TABLE listings ADD COLUMN IF NOT EXISTS is_sold BOOLEAN DEFAULT false;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS buyer_phone VARCHAR(40);
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS buyer_postal_city VARCHAR(120);
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_method VARCHAR(64);
         UPDATE users SET is_admin = true, is_verified = true WHERE LOWER(email) IN ('aucikkosmonaucik@gmail.com', 'admin@czytella.pl');
       `);
 
@@ -2340,6 +2343,9 @@ function mapOrderRow(r) {
     buyerId: r.buyer_id,
     buyerEmail: r.buyer_email,
     buyerName: r.buyer_name,
+    buyerPhone: r.buyer_phone || '',
+    buyerPostalCity: r.buyer_postal_city || '',
+    paymentMethod: r.payment_method || 'blik',
     deliveryProvider: r.delivery_provider,
     deliveryProviderName: r.delivery_provider_name,
     deliveryCost: Number(r.delivery_cost || 0),
@@ -2391,6 +2397,9 @@ app.post('/api/orders', async (req, res) => {
     buyerId,
     buyerEmail,
     buyerName,
+    buyerPhone,
+    buyerPostalCity,
+    paymentMethod,
     deliveryProvider,
     deliveryAddress,
     paczkomatCode,
@@ -2400,6 +2409,9 @@ app.post('/api/orders', async (req, res) => {
   const cleanBuyerId = String(buyerId || '').trim();
   const cleanBuyerEmail = String(buyerEmail || '').trim().toLowerCase();
   const cleanBuyerName = String(buyerName || 'Czytelnik').trim();
+  const cleanBuyerPhone = String(buyerPhone || '').trim();
+  const cleanBuyerPostalCity = String(buyerPostalCity || '').trim();
+  const cleanPaymentMethod = String(paymentMethod || 'blik').trim();
 
   if (!cleanBuyerId || !cleanBuyerEmail) {
     return res.status(400).json({ error: 'Musisz być zalogowany, aby złożyć zamówienie.' });
@@ -2501,6 +2513,9 @@ app.post('/api/orders', async (req, res) => {
       buyerId: cleanBuyerId,
       buyerEmail: cleanBuyerEmail,
       buyerName: cleanBuyerName,
+      buyerPhone: cleanBuyerPhone,
+      buyerPostalCity: cleanBuyerPostalCity,
+      paymentMethod: cleanPaymentMethod,
       deliveryProvider,
       deliveryProviderName: providerCfg.name,
       deliveryCost,
@@ -2518,15 +2533,19 @@ app.post('/api/orders', async (req, res) => {
     if (pool) {
       await pool.query(
         `INSERT INTO orders (
-          id, buyer_id, buyer_email, buyer_name, delivery_provider,
+          id, buyer_id, buyer_email, buyer_name, buyer_phone, buyer_postal_city,
+          payment_method, delivery_provider,
           delivery_provider_name, delivery_cost, delivery_address, paczkomat_code,
           items_json, items_total, total_amount, status, tracking_number
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'paid', $13)`,
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'paid', $16)`,
         [
           orderId,
           cleanBuyerId,
           cleanBuyerEmail,
           cleanBuyerName,
+          cleanBuyerPhone,
+          cleanBuyerPostalCity,
+          cleanPaymentMethod,
           deliveryProvider,
           providerCfg.name,
           deliveryCost,

@@ -4,6 +4,7 @@ import '../models/order.dart';
 import '../providers/czytella_provider.dart';
 import 'auth_dialog.dart';
 import 'notifications_dialog.dart';
+import 'transaction_data_info_dialog.dart';
 
 class CartDialog extends StatefulWidget {
   final int initialTab;
@@ -25,10 +26,22 @@ class _CartDialogState extends State<CartDialog>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   DeliveryProviderOption _selectedProvider = DeliveryProviderOption.all.first;
+  String _selectedPaymentMethod = 'blik';
+  final TextEditingController _buyerNameCtrl = TextEditingController();
+  final TextEditingController _buyerEmailCtrl = TextEditingController();
+  final TextEditingController _buyerPhoneCtrl = TextEditingController();
+  final TextEditingController _buyerPostalCityCtrl = TextEditingController();
   final TextEditingController _paczkomatCtrl = TextEditingController();
   final TextEditingController _addressCtrl = TextEditingController();
   bool _isSubmitting = false;
   String? _advancingOrderId;
+
+  static const List<Map<String, String>> _paymentMethods = [
+    {'id': 'blik', 'label': 'BLIK'},
+    {'id': 'card', 'label': 'Karta płatnicza'},
+    {'id': 'bank_transfer', 'label': 'Przelew bankowy / konto bankowe'},
+    {'id': 'cod', 'label': 'Płatność przy odbiorze'},
+  ];
 
   @override
   void initState() {
@@ -42,7 +55,12 @@ class _CartDialogState extends State<CartDialog>
       if (!mounted) return;
       final provider = context.read<CzytellaProvider>();
       if (provider.currentUser != null) {
-        _addressCtrl.text = provider.currentUser!.city;
+        final user = provider.currentUser!;
+        _buyerNameCtrl.text = user.name;
+        _buyerEmailCtrl.text = user.email;
+        _buyerPhoneCtrl.text = user.phone ?? '';
+        _buyerPostalCityCtrl.text = user.city;
+        _addressCtrl.text = user.city;
         provider.loadOrders();
       }
     });
@@ -51,6 +69,10 @@ class _CartDialogState extends State<CartDialog>
   @override
   void dispose() {
     _tabController.dispose();
+    _buyerNameCtrl.dispose();
+    _buyerEmailCtrl.dispose();
+    _buyerPhoneCtrl.dispose();
+    _buyerPostalCityCtrl.dispose();
     _paczkomatCtrl.dispose();
     _addressCtrl.dispose();
     super.dispose();
@@ -92,6 +114,11 @@ class _CartDialogState extends State<CartDialog>
       deliveryProvider: _selectedProvider,
       deliveryAddress: address,
       paczkomatCode: paczkomat,
+      buyerName: _buyerNameCtrl.text.trim(),
+      buyerEmail: _buyerEmailCtrl.text.trim(),
+      buyerPhone: _buyerPhoneCtrl.text.trim(),
+      buyerPostalCity: _buyerPostalCityCtrl.text.trim(),
+      paymentMethod: _selectedPaymentMethod,
     );
     if (!mounted) return;
     setState(() => _isSubmitting = false);
@@ -432,6 +459,78 @@ class _CartDialogState extends State<CartDialog>
           }),
 
           const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Dane kupującego i dostawa',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+              ),
+              TextButton.icon(
+                onPressed: () => TransactionDataInfoDialog.show(context),
+                icon: const Icon(Icons.privacy_tip_outlined, size: 15),
+                label: const Text(
+                  'Jakie dane i po co?',
+                  style: TextStyle(fontSize: 11.5),
+                ),
+              ),
+            ],
+          ),
+          Text(
+            'Nie wszystkie pola są wymagane w każdym zakupie.',
+            style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _buyerNameCtrl,
+            decoration: InputDecoration(
+              labelText: 'Imię i nazwisko (identyfikacja i realizacja transakcji)',
+              prefixIcon: const Icon(Icons.person_outline),
+              border:
+                  OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _buyerEmailCtrl,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: InputDecoration(
+                    labelText: 'Adres e-mail (powiadomienia)',
+                    prefixIcon: const Icon(Icons.email_outlined),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextField(
+                  controller: _buyerPhoneCtrl,
+                  keyboardType: TextInputType.phone,
+                  decoration: InputDecoration(
+                    labelText: 'Numer telefonu (opcjonalnie)',
+                    prefixIcon: const Icon(Icons.phone_outlined),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _buyerPostalCityCtrl,
+            decoration: InputDecoration(
+              labelText: 'Miasto lub kod pocztowy (wybór miejsca dostawy)',
+              prefixIcon: const Icon(Icons.location_city_outlined),
+              border:
+                  OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+          ),
+          const SizedBox(height: 10),
           if (_selectedProvider.requiresPaczkomatCode) ...[
             TextField(
               controller: _paczkomatCtrl,
@@ -445,18 +544,40 @@ class _CartDialogState extends State<CartDialog>
             ),
             const SizedBox(height: 10),
           ],
-          if (_selectedProvider.id != DeliveryProviderId.odbiorOsobisty)
+          if (_selectedProvider.id != DeliveryProviderId.odbiorOsobisty) ...[
             TextField(
               controller: _addressCtrl,
               decoration: InputDecoration(
                 labelText: _selectedProvider.requiresPaczkomatCode
-                    ? 'Miasto / ulica (opcjonalnie przy Paczkomacie)'
-                    : 'Adres dostawy (ulica, kod pocztowy, miasto)',
+                    ? 'Adres dostawy (opcjonalnie przy Paczkomacie)'
+                    : 'Adres dostawy (ulica, numer domu/mieszkania)',
                 prefixIcon: const Icon(Icons.location_on_outlined),
                 border:
                     OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
               ),
             ),
+            const SizedBox(height: 10),
+          ],
+          DropdownButtonFormField<String>(
+            value: _selectedPaymentMethod,
+            decoration: InputDecoration(
+              labelText: 'Metoda płatności / dane płatnicze',
+              prefixIcon: const Icon(Icons.payment_outlined),
+              border:
+                  OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            items: _paymentMethods
+                .map(
+                  (m) => DropdownMenuItem<String>(
+                    value: m['id'],
+                    child: Text(m['label']!),
+                  ),
+                )
+                .toList(),
+            onChanged: (val) {
+              if (val != null) setState(() => _selectedPaymentMethod = val);
+            },
+          ),
 
           const SizedBox(height: 16),
           Container(

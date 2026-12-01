@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../providers/czytella_provider.dart';
 import '../services/content_filter_service.dart';
 import 'admin_panel_dialog.dart';
+import 'transaction_data_info_dialog.dart';
 
 class UserProfileDialog extends StatefulWidget {
   final VoidCallback? onNavigateToShelf;
@@ -37,6 +38,10 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
   late TextEditingController _nameController;
   late TextEditingController _cityController;
   late TextEditingController _bioController;
+  late TextEditingController _phoneController;
+  late TextEditingController _shippingAddressController;
+  late TextEditingController _bankAccountController;
+  late bool _payoutIdentityVerified;
 
   @override
   void initState() {
@@ -45,6 +50,12 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
     _nameController = TextEditingController(text: profile?.name ?? '');
     _cityController = TextEditingController(text: profile?.city ?? '');
     _bioController = TextEditingController(text: profile?.bio ?? '');
+    _phoneController = TextEditingController(text: profile?.phone ?? '');
+    _shippingAddressController =
+        TextEditingController(text: profile?.shippingAddress ?? '');
+    _bankAccountController =
+        TextEditingController(text: profile?.bankAccountNumber ?? '');
+    _payoutIdentityVerified = profile?.payoutIdentityVerified ?? false;
   }
 
   @override
@@ -52,6 +63,9 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
     _nameController.dispose();
     _cityController.dispose();
     _bioController.dispose();
+    _phoneController.dispose();
+    _shippingAddressController.dispose();
+    _bankAccountController.dispose();
     super.dispose();
   }
 
@@ -86,6 +100,10 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
       name: name,
       city: city.isNotEmpty ? city : null,
       bio: bio,
+      phone: _phoneController.text.trim(),
+      shippingAddress: _shippingAddressController.text.trim(),
+      bankAccountNumber: _bankAccountController.text.trim(),
+      payoutIdentityVerified: _payoutIdentityVerified,
     );
     if (!mounted) return;
     setState(() => _isEditing = false);
@@ -471,6 +489,67 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                               labelText: 'Krótki opis o mnie',
                               border: OutlineInputBorder(),
                               isDense: true,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'Dane sprzedającego (opcjonalnie)',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: theme.colorScheme.primary,
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () =>
+                                    TransactionDataInfoDialog.show(context),
+                                child: const Text('Info o danych',
+                                    style: TextStyle(fontSize: 11.5)),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          TextFormField(
+                            controller: _phoneController,
+                            keyboardType: TextInputType.phone,
+                            decoration: const InputDecoration(
+                              labelText: 'Numer telefonu',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          TextFormField(
+                            controller: _shippingAddressController,
+                            decoration: const InputDecoration(
+                              labelText: 'Adres zamieszkania lub nadania paczki',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          TextFormField(
+                            controller: _bankAccountController,
+                            decoration: const InputDecoration(
+                              labelText:
+                                  'Numer rachunku bankowego do otrzymywania pieniędzy',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          CheckboxListTile(
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                            value: _payoutIdentityVerified,
+                            onChanged: (val) => setState(
+                                () => _payoutIdentityVerified = val ?? false),
+                            title: const Text(
+                              'Dane do weryfikacji tożsamości przez operatora płatności przekazane',
+                              style: TextStyle(fontSize: 12),
                             ),
                           ),
                           const SizedBox(height: 14),
