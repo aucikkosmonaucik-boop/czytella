@@ -168,7 +168,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                       ),
                                       if (screenWidth >= 1200)
                                         Text(
-                                          'Targ książek – wymiana i sprzedaż',
+                                          'Targ książek – Wymiana i sprzedaż',
                                           style: TextStyle(
                                             fontSize: 9,
                                             color: isDark

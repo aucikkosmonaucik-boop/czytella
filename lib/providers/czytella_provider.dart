@@ -1079,10 +1079,9 @@ class CzytellaProvider with ChangeNotifier {
       name: (name != null && name.trim().isNotEmpty) ? name.trim() : null,
       city: (city != null && city.trim().isNotEmpty) ? city.trim() : null,
       bio: bio?.trim(),
-      phone: phone != null ? phone.trim() : null,
-      shippingAddress: shippingAddress != null ? shippingAddress.trim() : null,
-      bankAccountNumber:
-          bankAccountNumber != null ? bankAccountNumber.trim() : null,
+      phone: phone?.trim(),
+      shippingAddress: shippingAddress?.trim(),
+      bankAccountNumber: bankAccountNumber?.trim(),
       payoutIdentityVerified: payoutIdentityVerified,
     );
     _currentUser = updatedProfile;
