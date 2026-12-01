@@ -59,6 +59,7 @@ class CzytellaProvider with ChangeNotifier {
   List<WishlistBook> _wishlist = SampleData.getInitialWishlist();
   List<ChatConversation> _conversations = SampleData.getInitialConversations();
   List<AppNotification> _notifications = [];
+  Set<String> _readNotificationIds = {};
 
   // Filter state
   String _searchQuery = '';
@@ -75,6 +76,7 @@ class CzytellaProvider with ChangeNotifier {
   String get _userScope => _currentUser?.id ?? 'guest';
   String get _userBooksPrefKey => 'czytella_user_books_$_userScope';
   String get _wishlistPrefKey => 'czytella_wishlist_$_userScope';
+  String get _readNotificationsPrefKey => 'czytella_read_notifications_$_userScope';
 
   CzytellaProvider({bool? autoSync}) {
     _loadInitialData();
@@ -803,6 +805,7 @@ class CzytellaProvider with ChangeNotifier {
     _lastAuthRequiresVerification = false;
     _pendingVerificationEmail = null;
     _loadUserScopedShelfAndWishlist(prefs);
+    _loadReadNotificationIds(prefs);
     if (wasDifferentUser) _conversations = [];
     _recalculateListingOwnership();
     _syncUserBooksWithListings();
@@ -1023,6 +1026,7 @@ class CzytellaProvider with ChangeNotifier {
     _conversations = [];
     _notifications = [];
     final prefs = await SharedPreferences.getInstance();
+    _loadReadNotificationIds(prefs);
     await prefs.remove('czytella_user_profile');
     await prefs.setBool('czytella_is_logged_in', false);
     _recalculateListingOwnership();
@@ -1145,19 +1149,57 @@ class CzytellaProvider with ChangeNotifier {
 
   // --- USER NOTIFICATIONS ---
 
+  void _loadReadNotificationIds(SharedPreferences prefs) {
+    _readNotificationIds =
+        (prefs.getStringList(_readNotificationsPrefKey) ?? []).toSet();
+  }
+
+  Future<void> _saveReadNotificationIds() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(
+          _readNotificationsPrefKey, _readNotificationIds.toList());
+    } catch (_) {}
+  }
+
   Future<void> loadNotifications() async {
+    if (!_isInitialized && _readNotificationIds.isEmpty) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        _loadReadNotificationIds(prefs);
+      } catch (_) {}
+    }
+
     final email = _currentUser?.email;
     final raw = await ApiService.fetchUserNotifications(email);
-    _notifications = raw.map((e) => AppNotification.fromJson(e)).toList();
+    final loaded = raw.map((e) => AppNotification.fromJson(e)).toList();
+
+    bool addedFromServer = false;
+    for (final n in loaded) {
+      if (n.isRead && _readNotificationIds.add(n.id)) {
+        addedFromServer = true;
+      }
+    }
+    if (addedFromServer) {
+      await _saveReadNotificationIds();
+    }
+
+    _notifications = loaded
+        .map((n) => _readNotificationIds.contains(n.id)
+            ? n.copyWith(isRead: true)
+            : n)
+        .toList();
     notifyListeners();
   }
 
   Future<void> markNotificationAsRead(String id) async {
     final email = _currentUser?.email;
+    _readNotificationIds.add(id);
     _notifications = _notifications
         .map((n) => n.id == id ? n.copyWith(isRead: true) : n)
         .toList();
     notifyListeners();
+    await _saveReadNotificationIds();
     if (email != null && email.isNotEmpty) {
       await ApiService.markNotificationRead(id, email);
     }
@@ -1165,8 +1207,11 @@ class CzytellaProvider with ChangeNotifier {
 
   Future<void> markAllNotificationsAsRead() async {
     final email = _currentUser?.email;
-    _notifications = _notifications.map((n) => n.copyWith(isRead: true)).toList();
+    _readNotificationIds.addAll(_notifications.map((n) => n.id));
+    _notifications =
+        _notifications.map((n) => n.copyWith(isRead: true)).toList();
     notifyListeners();
+    await _saveReadNotificationIds();
     if (email != null && email.isNotEmpty) {
       await ApiService.markAllNotificationsRead(email);
     }
@@ -1289,6 +1334,7 @@ class CzytellaProvider with ChangeNotifier {
 
       // Load per-user shelf and wishlist
       _loadUserScopedShelfAndWishlist(prefs);
+    _loadReadNotificationIds(prefs);
 
       // Conversations
       _conversations = SampleData.getInitialConversations();
