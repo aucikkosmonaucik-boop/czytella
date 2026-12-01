@@ -162,22 +162,12 @@ class DesktopFooter extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               Text(
-                'Lokalna społeczność miłośników literatury. Wymieniaj się i sprzedawaj książki w promieniu 5 km, skanuj kody ISBN i dogaduj wymiany bez udostępniania prywatnego numeru telefonu.',
+                'Krajowa wymiana i sprzedaż książek.',
                 style: TextStyle(
                   fontSize: 13,
                   color: textSecondary,
                   height: 1.5,
                 ),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  _buildTag('📚 Ponad 1000 książek', isDark: isDark),
-                  const SizedBox(width: 8),
-                  _buildTag('📍 Filtr do 5 km', isDark: isDark),
-                  const SizedBox(width: 8),
-                  _buildTag('🔒 Bezpieczny czat', isDark: isDark),
-                ],
               ),
             ],
           ),
@@ -362,7 +352,7 @@ class DesktopFooter extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          'Lokalna wymiana i sprzedaż książek w promieniu 5 km.',
+          'Krajowa wymiana i sprzedaż książek.',
           style: TextStyle(
             fontSize: 12,
             color: textSecondary,
@@ -428,28 +418,6 @@ class DesktopFooter extends StatelessWidget {
             fontSize: 12,
             color: color,
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTag(String text, {required bool isDark}) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: isDark
-            ? Colors.white.withOpacity(0.08)
-            : const Color(0xFFF0F4F0),
-        borderRadius: BorderRadius.circular(6),
-        border: isDark ? null : Border.all(color: Colors.grey.shade300),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 10,
-          color: isDark
-              ? Colors.white.withOpacity(0.8)
-              : Colors.grey.shade800,
         ),
       ),
     );
