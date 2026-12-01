@@ -214,6 +214,24 @@ async function initTables() {
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS buyer_phone VARCHAR(40);
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS buyer_postal_city VARCHAR(120);
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_method VARCHAR(64);
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_status VARCHAR(32) DEFAULT 'paid';
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS settlement_status VARCHAR(32) DEFAULT 'pending';
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS platform_fee NUMERIC(10, 2) DEFAULT 0;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS seller_payout NUMERIC(10, 2) DEFAULT 0;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS label_generated BOOLEAN DEFAULT false;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS label_generated_at TIMESTAMP WITH TIME ZONE;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS buyer_confirmed_at TIMESTAMP WITH TIME ZONE;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS issue_status VARCHAR(32);
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS issue_reason VARCHAR(160);
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS issue_description TEXT;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS issue_created_at TIMESTAMP WITH TIME ZONE;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS return_status VARCHAR(32);
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS return_type VARCHAR(32);
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS return_reason VARCHAR(160);
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS return_description TEXT;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS return_resolution_note TEXT;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS return_created_at TIMESTAMP WITH TIME ZONE;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS return_updated_at TIMESTAMP WITH TIME ZONE;
         UPDATE users SET is_admin = true, is_verified = true WHERE LOWER(email) IN ('aucikkosmonaucik@gmail.com', 'admin@czytella.pl');
       `);
 
@@ -2312,7 +2330,7 @@ const DELIVERY_PROVIDERS = {
   odbior_osobisty: { name: 'Odbiór osobisty', cost: 0.00, prefix: 'ODB' },
 };
 
-const ORDER_STATUS_FLOW = ['paid', 'shipped', 'in_transit', 'delivered'];
+const ORDER_STATUS_FLOW = ['paid', 'shipped', 'in_transit', 'delivered', 'completed'];
 
 async function createSystemNotification({ targetEmail, title, message, type = 'success', senderEmail = 'targ@czytella.pl' }) {
   const notifId = `notif_ord_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -2346,6 +2364,10 @@ function mapOrderRow(r) {
     buyerPhone: r.buyer_phone || '',
     buyerPostalCity: r.buyer_postal_city || '',
     paymentMethod: r.payment_method || 'blik',
+    paymentStatus: r.payment_status || (r.payment_method === 'cod' ? 'cod_pending' : 'paid'),
+    settlementStatus: r.settlement_status || 'pending',
+    platformFee: Number(r.platform_fee || 0),
+    sellerPayout: Number(r.seller_payout != null ? r.seller_payout : (r.items_total || 0)),
     deliveryProvider: r.delivery_provider,
     deliveryProviderName: r.delivery_provider_name,
     deliveryCost: Number(r.delivery_cost || 0),
@@ -2356,21 +2378,48 @@ function mapOrderRow(r) {
     totalAmount: Number(r.total_amount || 0),
     status: r.status || 'paid',
     trackingNumber: r.tracking_number || '',
+    labelGenerated: Boolean(r.label_generated),
+    labelGeneratedAt: r.label_generated_at || null,
+    buyerConfirmedAt: r.buyer_confirmed_at || null,
+    issueStatus: r.issue_status || null,
+    issueReason: r.issue_reason || null,
+    issueDescription: r.issue_description || null,
+    issueCreatedAt: r.issue_created_at || null,
+    returnStatus: r.return_status || null,
+    returnType: r.return_type || null,
+    returnReason: r.return_reason || null,
+    returnDescription: r.return_description || null,
+    returnResolutionNote: r.return_resolution_note || null,
+    returnCreatedAt: r.return_created_at || null,
+    returnUpdatedAt: r.return_updated_at || null,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
 }
 
-// GET /api/orders?buyerId=...&email=...
+// GET /api/orders?buyerId=...&email=...&sellerId=...
 app.get('/api/orders', async (req, res) => {
   const buyerId = String(req.query.buyerId || '').trim();
   const buyerEmail = String(req.query.email || '').trim().toLowerCase();
-  if (!buyerId && !buyerEmail) {
-    return res.status(400).json({ error: 'Missing buyerId or email' });
+  const sellerId = String(req.query.sellerId || '').trim();
+  if (!buyerId && !buyerEmail && !sellerId) {
+    return res.status(400).json({ error: 'Missing buyerId, email or sellerId' });
   }
 
   if (pool) {
     try {
+      if (sellerId) {
+        const { rows } = await pool.query(
+          `SELECT * FROM orders
+           WHERE EXISTS (
+             SELECT 1 FROM jsonb_array_elements(items_json) AS elem
+             WHERE elem->>'sellerId' = $1
+           )
+           ORDER BY created_at DESC`,
+          [sellerId]
+        );
+        return res.json(rows.map(mapOrderRow));
+      }
       const { rows } = await pool.query(
         `SELECT * FROM orders
          WHERE ($1 <> '' AND buyer_id = $1) OR ($2 <> '' AND LOWER(buyer_email) = $2)
@@ -2382,6 +2431,13 @@ app.get('/api/orders', async (req, res) => {
       console.error('Error fetching orders:', err.message);
       return res.status(500).json({ error: 'Błąd podczas pobierania zamówień' });
     }
+  }
+
+  if (sellerId) {
+    const list = inMemoryOrders.filter(o =>
+      Array.isArray(o.items) && o.items.some(it => it.sellerId === sellerId)
+    );
+    return res.json(list);
   }
 
   const list = inMemoryOrders.filter(o =>
@@ -2504,6 +2560,10 @@ app.post('/api/orders', async (req, res) => {
     const itemsTotal = verifiedItems.reduce((sum, it) => sum + Number(it.price || 0), 0);
     const deliveryCost = Number(providerCfg.cost || 0);
     const totalAmount = Number((itemsTotal + deliveryCost).toFixed(2));
+    const platformFee = 0.0;
+    const sellerPayout = Number((itemsTotal - platformFee).toFixed(2));
+    const paymentStatus = cleanPaymentMethod === 'cod' ? 'cod_pending' : 'paid';
+    const settlementStatus = 'pending';
     const orderId = `ord_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const trackingNumber = `${providerCfg.prefix}-${Date.now().toString().slice(-8)}`;
     const nowIso = new Date().toISOString();
@@ -2516,6 +2576,10 @@ app.post('/api/orders', async (req, res) => {
       buyerPhone: cleanBuyerPhone,
       buyerPostalCity: cleanBuyerPostalCity,
       paymentMethod: cleanPaymentMethod,
+      paymentStatus,
+      settlementStatus,
+      platformFee,
+      sellerPayout,
       deliveryProvider,
       deliveryProviderName: providerCfg.name,
       deliveryCost,
@@ -2526,6 +2590,20 @@ app.post('/api/orders', async (req, res) => {
       totalAmount,
       status: 'paid',
       trackingNumber,
+      labelGenerated: false,
+      labelGeneratedAt: null,
+      buyerConfirmedAt: null,
+      issueStatus: null,
+      issueReason: null,
+      issueDescription: null,
+      issueCreatedAt: null,
+      returnStatus: null,
+      returnType: null,
+      returnReason: null,
+      returnDescription: null,
+      returnResolutionNote: null,
+      returnCreatedAt: null,
+      returnUpdatedAt: null,
       createdAt: nowIso,
       updatedAt: nowIso,
     };
@@ -2534,10 +2612,10 @@ app.post('/api/orders', async (req, res) => {
       await pool.query(
         `INSERT INTO orders (
           id, buyer_id, buyer_email, buyer_name, buyer_phone, buyer_postal_city,
-          payment_method, delivery_provider,
-          delivery_provider_name, delivery_cost, delivery_address, paczkomat_code,
-          items_json, items_total, total_amount, status, tracking_number
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'paid', $16)`,
+          payment_method, payment_status, settlement_status, platform_fee, seller_payout,
+          delivery_provider, delivery_provider_name, delivery_cost, delivery_address, paczkomat_code,
+          items_json, items_total, total_amount, status, tracking_number, label_generated
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, 'paid', $20, false)`,
         [
           orderId,
           cleanBuyerId,
@@ -2546,6 +2624,10 @@ app.post('/api/orders', async (req, res) => {
           cleanBuyerPhone,
           cleanBuyerPostalCity,
           cleanPaymentMethod,
+          paymentStatus,
+          settlementStatus,
+          platformFee,
+          sellerPayout,
           deliveryProvider,
           providerCfg.name,
           deliveryCost,
@@ -2594,8 +2676,8 @@ app.post('/api/orders', async (req, res) => {
       if (sellerEmail) {
         await createSystemNotification({
           targetEmail: sellerEmail,
-          title: '💰 Sprzedano książkę na Targu Czytella!',
-          message: `Użytkownik ${cleanBuyerName} kupił Twoją książkę „${it.title}” za ${Number(it.price).toFixed(2)} zł. Dostawa: ${providerCfg.name} (${destinationText}). Numer przesyłki: ${trackingNumber}.`,
+          title: '💰 Nowe zamówienie! Instrukcja wysyłki',
+          message: `Użytkownik ${cleanBuyerName} kupił Twoją książkę „${it.title}” za ${Number(it.price).toFixed(2)} zł. Instrukcja wysyłki: Otwórz Panel Sprzedawcy, wygeneruj etykietę dla przesyłki ${trackingNumber} (${providerCfg.name} -> ${destinationText}) i nadaj paczkę.`,
           type: 'success',
         });
       }
@@ -2608,22 +2690,37 @@ app.post('/api/orders', async (req, res) => {
   }
 });
 
+async function findOrderById(orderId) {
+  if (pool) {
+    const { rows } = await pool.query('SELECT * FROM orders WHERE id = $1', [orderId]);
+    if (rows.length === 0) return null;
+    return mapOrderRow(rows[0]);
+  }
+  return inMemoryOrders.find(o => o.id === orderId) || null;
+}
+
+async function resolveSellerEmailsForOrder(order) {
+  const emails = new Set();
+  for (const it of (order.items || [])) {
+    if (!it.sellerId) continue;
+    if (pool) {
+      const uRes = await pool.query('SELECT email FROM users WHERE id = $1 LIMIT 1', [it.sellerId]);
+      if (uRes.rows.length > 0 && uRes.rows[0].email) emails.add(uRes.rows[0].email);
+    } else {
+      const u = Object.values(inMemoryUsers).find(u => u.id === it.sellerId);
+      if (u && u.email) emails.add(u.email);
+    }
+  }
+  return Array.from(emails);
+}
+
 // POST /api/orders/:id/advance-delivery
 app.post('/api/orders/:id/advance-delivery', async (req, res) => {
   const orderId = String(req.params.id || '').trim();
   try {
-    let order = null;
-    if (pool) {
-      const { rows } = await pool.query('SELECT * FROM orders WHERE id = $1', [orderId]);
-      if (rows.length === 0) {
-        return res.status(404).json({ error: 'Zamówienie nie istnieje.' });
-      }
-      order = mapOrderRow(rows[0]);
-    } else {
-      order = inMemoryOrders.find(o => o.id === orderId);
-      if (!order) {
-        return res.status(404).json({ error: 'Zamówienie nie istnieje.' });
-      }
+    const order = await findOrderById(orderId);
+    if (!order) {
+      return res.status(404).json({ error: 'Zamówienie nie istnieje.' });
     }
 
     const currentIdx = ORDER_STATUS_FLOW.indexOf(order.status);
@@ -2634,17 +2731,38 @@ app.post('/api/orders/:id/advance-delivery', async (req, res) => {
       return res.json({ success: true, order, changed: false });
     }
 
+    const nowIso = new Date().toISOString();
+    const markLabel = nextStatus === 'shipped' && !order.labelGenerated;
+    const markCompleted = nextStatus === 'completed';
+
     if (pool) {
       await pool.query(
-        'UPDATE orders SET status = $1, updated_at = NOW() WHERE id = $2',
-        [nextStatus, orderId]
+        `UPDATE orders SET
+           status = $1,
+           label_generated = CASE WHEN $2 THEN true ELSE label_generated END,
+           label_generated_at = CASE WHEN $2 AND label_generated_at IS NULL THEN NOW() ELSE label_generated_at END,
+           buyer_confirmed_at = CASE WHEN $3 THEN NOW() ELSE buyer_confirmed_at END,
+           payment_status = CASE WHEN $3 AND payment_status = 'cod_pending' THEN 'paid' ELSE payment_status END,
+           settlement_status = CASE WHEN $3 AND settlement_status = 'pending' THEN 'settled' ELSE settlement_status END,
+           updated_at = NOW()
+         WHERE id = $4`,
+        [nextStatus, markLabel, markCompleted, orderId]
       );
     } else {
       order.status = nextStatus;
-      order.updatedAt = new Date().toISOString();
+      if (markLabel) {
+        order.labelGenerated = true;
+        order.labelGeneratedAt = order.labelGeneratedAt || nowIso;
+      }
+      if (markCompleted) {
+        order.buyerConfirmedAt = nowIso;
+        if (order.paymentStatus === 'cod_pending') order.paymentStatus = 'paid';
+        if (order.settlementStatus === 'pending') order.settlementStatus = 'settled';
+      }
+      order.updatedAt = nowIso;
     }
-    order.status = nextStatus;
 
+    const updatedOrder = await findOrderById(orderId);
     const titlesSummary = (order.items || []).map(i => `„${i.title}”`).join(', ');
     let notifTitle = '🚚 Aktualizacja dostawy';
     let notifMsg = '';
@@ -2659,7 +2777,10 @@ app.post('/api/orders/:id/advance-delivery', async (req, res) => {
       const targetPlace = order.paczkomatCode
         ? `Paczkomatu ${order.paczkomatCode}`
         : (order.deliveryAddress || 'wskazanego miejsca');
-      notifMsg = `Twoja paczka (${titlesSummary}, nr ${order.trackingNumber}) dotarła do ${targetPlace}. Miłego czytania!`;
+      notifMsg = `Twoja paczka (${titlesSummary}, nr ${order.trackingNumber}) dotarła do ${targetPlace}. Potwierdź odbiór w Panelu Kupującego!`;
+    } else if (nextStatus === 'completed') {
+      notifTitle = '✅ Zamówienie zakończone';
+      notifMsg = `Potwierdzono odbiór zamówienia (${titlesSummary}). Dziękujemy za zakupy na Czytelli!`;
     }
 
     await createSystemNotification({
@@ -2669,10 +2790,302 @@ app.post('/api/orders/:id/advance-delivery', async (req, res) => {
       type: 'success',
     });
 
-    return res.json({ success: true, order, changed: true });
+    return res.json({ success: true, order: updatedOrder, changed: true });
   } catch (err) {
     console.error('Error advancing delivery:', err.message);
     return res.status(500).json({ error: 'Nie udało się zaktualizować statusu dostawy.' });
+  }
+});
+
+// POST /api/orders/:id/generate-label
+app.post('/api/orders/:id/generate-label', async (req, res) => {
+  const orderId = String(req.params.id || '').trim();
+  try {
+    const order = await findOrderById(orderId);
+    if (!order) {
+      return res.status(404).json({ error: 'Zamówienie nie istnieje.' });
+    }
+    const nowIso = new Date().toISOString();
+    if (pool) {
+      await pool.query(
+        `UPDATE orders SET
+           label_generated = true,
+           label_generated_at = COALESCE(label_generated_at, NOW()),
+           updated_at = NOW()
+         WHERE id = $1`,
+        [orderId]
+      );
+    } else {
+      order.labelGenerated = true;
+      order.labelGeneratedAt = order.labelGeneratedAt || nowIso;
+      order.updatedAt = nowIso;
+    }
+    const updatedOrder = await findOrderById(orderId);
+    return res.json({ success: true, order: updatedOrder });
+  } catch (err) {
+    console.error('Error generating label:', err.message);
+    return res.status(500).json({ error: 'Nie udało się wygenerować etykiety.' });
+  }
+});
+
+// POST /api/orders/:id/confirm-receipt
+app.post('/api/orders/:id/confirm-receipt', async (req, res) => {
+  const orderId = String(req.params.id || '').trim();
+  try {
+    const order = await findOrderById(orderId);
+    if (!order) {
+      return res.status(404).json({ error: 'Zamówienie nie istnieje.' });
+    }
+    const nowIso = new Date().toISOString();
+    const canSettle = order.issueStatus !== 'open' && order.returnStatus !== 'requested' && order.returnStatus !== 'approved';
+    const nextSettlement = canSettle ? 'settled' : order.settlementStatus;
+
+    if (pool) {
+      await pool.query(
+        `UPDATE orders SET
+           status = 'completed',
+           buyer_confirmed_at = COALESCE(buyer_confirmed_at, NOW()),
+           payment_status = CASE WHEN payment_status = 'cod_pending' THEN 'paid' ELSE payment_status END,
+           settlement_status = $1,
+           updated_at = NOW()
+         WHERE id = $2`,
+        [nextSettlement, orderId]
+      );
+    } else {
+      order.status = 'completed';
+      order.buyerConfirmedAt = order.buyerConfirmedAt || nowIso;
+      if (order.paymentStatus === 'cod_pending') order.paymentStatus = 'paid';
+      order.settlementStatus = nextSettlement;
+      order.updatedAt = nowIso;
+    }
+
+    const updatedOrder = await findOrderById(orderId);
+    const titlesSummary = (order.items || []).map(i => `„${i.title}”`).join(', ');
+    const sellerEmails = await resolveSellerEmailsForOrder(order);
+    for (const sEmail of sellerEmails) {
+      await createSystemNotification({
+        targetEmail: sEmail,
+        title: '💸 Rozliczenie transakcji – odbiór potwierdzony!',
+        message: `Kupujący ${order.buyerName} potwierdził odbiór (${titlesSummary}). Środki w kwocie ${Number(updatedOrder.sellerPayout).toFixed(2)} zł zostały rozliczone do wypłaty.`,
+        type: 'success',
+      });
+    }
+
+    return res.json({ success: true, order: updatedOrder });
+  } catch (err) {
+    console.error('Error confirming receipt:', err.message);
+    return res.status(500).json({ error: 'Nie udało się potwierdzić odbioru.' });
+  }
+});
+
+// POST /api/orders/:id/report-issue
+app.post('/api/orders/:id/report-issue', async (req, res) => {
+  const orderId = String(req.params.id || '').trim();
+  const reason = String(req.body?.reason || '').trim();
+  const description = String(req.body?.description || '').trim();
+  if (!reason) {
+    return res.status(400).json({ error: 'Wybierz powód zgłoszenia problemu.' });
+  }
+  try {
+    const order = await findOrderById(orderId);
+    if (!order) {
+      return res.status(404).json({ error: 'Zamówienie nie istnieje.' });
+    }
+    const nowIso = new Date().toISOString();
+    if (pool) {
+      await pool.query(
+        `UPDATE orders SET
+           issue_status = 'open',
+           issue_reason = $1,
+           issue_description = $2,
+           issue_created_at = NOW(),
+           settlement_status = CASE WHEN settlement_status = 'refunded' THEN 'refunded' ELSE 'on_hold' END,
+           updated_at = NOW()
+         WHERE id = $3`,
+        [reason, description, orderId]
+      );
+    } else {
+      order.issueStatus = 'open';
+      order.issueReason = reason;
+      order.issueDescription = description;
+      order.issueCreatedAt = nowIso;
+      if (order.settlementStatus !== 'refunded') order.settlementStatus = 'on_hold';
+      order.updatedAt = nowIso;
+    }
+
+    const updatedOrder = await findOrderById(orderId);
+    const sellerEmails = await resolveSellerEmailsForOrder(order);
+    for (const sEmail of sellerEmails) {
+      await createSystemNotification({
+        targetEmail: sEmail,
+        title: `⚠️ Zgłoszono problem do zamówienia ${orderId}`,
+        message: `Kupujący ${order.buyerName} zgłosił problem: „${reason}”${description ? ` (${description})` : ''}. Odpowiedz w Panelu Sprzedawcy.`,
+        type: 'warning',
+      });
+    }
+    return res.json({ success: true, order: updatedOrder });
+  } catch (err) {
+    console.error('Error reporting issue:', err.message);
+    return res.status(500).json({ error: 'Nie udało się zgłosić problemu.' });
+  }
+});
+
+// POST /api/orders/:id/request-return
+app.post('/api/orders/:id/request-return', async (req, res) => {
+  const orderId = String(req.params.id || '').trim();
+  const type = req.body?.type === 'complaint' ? 'complaint' : 'return';
+  const reason = String(req.body?.reason || '').trim();
+  const description = String(req.body?.description || '').trim();
+  if (!reason) {
+    return res.status(400).json({ error: 'Podaj powód zwrotu lub reklamacji.' });
+  }
+  try {
+    const order = await findOrderById(orderId);
+    if (!order) {
+      return res.status(404).json({ error: 'Zamówienie nie istnieje.' });
+    }
+    const nowIso = new Date().toISOString();
+    if (pool) {
+      await pool.query(
+        `UPDATE orders SET
+           return_status = 'requested',
+           return_type = $1,
+           return_reason = $2,
+           return_description = $3,
+           return_created_at = NOW(),
+           return_updated_at = NOW(),
+           settlement_status = CASE WHEN settlement_status = 'refunded' THEN 'refunded' ELSE 'on_hold' END,
+           updated_at = NOW()
+         WHERE id = $4`,
+        [type, reason, description, orderId]
+      );
+    } else {
+      order.returnStatus = 'requested';
+      order.returnType = type;
+      order.returnReason = reason;
+      order.returnDescription = description;
+      order.returnCreatedAt = nowIso;
+      order.returnUpdatedAt = nowIso;
+      if (order.settlementStatus !== 'refunded') order.settlementStatus = 'on_hold';
+      order.updatedAt = nowIso;
+    }
+
+    const updatedOrder = await findOrderById(orderId);
+    const label = type === 'complaint' ? 'reklamację' : 'zwrot';
+    const sellerEmails = await resolveSellerEmailsForOrder(order);
+    for (const sEmail of sellerEmails) {
+      await createSystemNotification({
+        targetEmail: sEmail,
+        title: `↩️ Nowe zgłoszenie (${label}) – ${orderId}`,
+        message: `Kupujący ${order.buyerName} rozpoczął ${label}: „${reason}”${description ? ` – ${description}` : ''}. Zarządzaj zgłoszeniem w Panelu Sprzedawcy.`,
+        type: 'warning',
+      });
+    }
+    return res.json({ success: true, order: updatedOrder });
+  } catch (err) {
+    console.error('Error requesting return:', err.message);
+    return res.status(500).json({ error: 'Nie udało się wysłać zgłoszenia zwrotu/reklamacji.' });
+  }
+});
+
+// POST /api/orders/:id/manage-return
+app.post('/api/orders/:id/manage-return', async (req, res) => {
+  const orderId = String(req.params.id || '').trim();
+  const action = String(req.body?.action || '').trim();
+  const note = String(req.body?.note || '').trim();
+  if (!['approve', 'reject', 'complete', 'resolve_issue'].includes(action)) {
+    return res.status(400).json({ error: 'Nieprawidłowa akcja.' });
+  }
+  try {
+    const order = await findOrderById(orderId);
+    if (!order) {
+      return res.status(404).json({ error: 'Zamówienie nie istnieje.' });
+    }
+    const nowIso = new Date().toISOString();
+    let notifTitle = 'Aktualizacja zgłoszenia';
+    let notifMsg = '';
+
+    if (action === 'resolve_issue') {
+      const nextSettlement =
+        order.returnStatus === 'requested' || order.returnStatus === 'approved'
+          ? 'on_hold'
+          : (order.status === 'completed' ? 'settled' : 'pending');
+      if (pool) {
+        await pool.query(
+          `UPDATE orders SET
+             issue_status = 'resolved',
+             return_resolution_note = COALESCE(NULLIF($1, ''), return_resolution_note),
+             settlement_status = $2,
+             updated_at = NOW()
+           WHERE id = $3`,
+          [note, nextSettlement, orderId]
+        );
+      } else {
+        order.issueStatus = 'resolved';
+        if (note) order.returnResolutionNote = note;
+        order.settlementStatus = nextSettlement;
+        order.updatedAt = nowIso;
+      }
+      notifTitle = '✅ Problem rozwiązany przez sprzedawcę';
+      notifMsg = `Sprzedawca oznaczył zgłoszony problem przy zamówieniu ${orderId} jako rozwiązany.${note ? ` Komentarz: ${note}` : ''}`;
+    } else {
+      const nextReturnStatus =
+        action === 'approve' ? 'approved' : (action === 'reject' ? 'rejected' : 'completed');
+      let nextPaymentStatus = order.paymentStatus;
+      let nextSettlement = order.settlementStatus;
+
+      if (action === 'complete') {
+        nextPaymentStatus = 'refunded';
+        nextSettlement = 'refunded';
+      } else if (action === 'reject') {
+        nextSettlement = order.status === 'completed' ? 'settled' : 'pending';
+      }
+
+      if (pool) {
+        await pool.query(
+          `UPDATE orders SET
+             return_status = $1,
+             return_resolution_note = COALESCE(NULLIF($2, ''), return_resolution_note),
+             payment_status = $3,
+             settlement_status = $4,
+             return_updated_at = NOW(),
+             updated_at = NOW()
+           WHERE id = $5`,
+          [nextReturnStatus, note, nextPaymentStatus, nextSettlement, orderId]
+        );
+      } else {
+        order.returnStatus = nextReturnStatus;
+        if (note) order.returnResolutionNote = note;
+        order.paymentStatus = nextPaymentStatus;
+        order.settlementStatus = nextSettlement;
+        order.returnUpdatedAt = nowIso;
+        order.updatedAt = nowIso;
+      }
+
+      if (action === 'approve') {
+        notifTitle = '↩️ Zwrot / reklamacja zaakceptowana';
+        notifMsg = `Sprzedawca zaakceptował Twoje zgłoszenie dla zamówienia ${orderId}.${note ? ` Wiadomość: ${note}` : ''}`;
+      } else if (action === 'reject') {
+        notifTitle = '❌ Zwrot / reklamacja odrzucona';
+        notifMsg = `Sprzedawca odrzucił zgłoszenie dla zamówienia ${orderId}.${note ? ` Uzasadnienie: ${note}` : ''}`;
+      } else {
+        notifTitle = '💸 Zwrot środków zrealizowany';
+        notifMsg = `Zwrot dla zamówienia ${orderId} został zakończony, a środki zostały zwrócone.${note ? ` Notatka: ${note}` : ''}`;
+      }
+    }
+
+    const updatedOrder = await findOrderById(orderId);
+    await createSystemNotification({
+      targetEmail: order.buyerEmail,
+      title: notifTitle,
+      message: notifMsg,
+      type: action === 'reject' ? 'warning' : 'success',
+    });
+
+    return res.json({ success: true, order: updatedOrder });
+  } catch (err) {
+    console.error('Error managing return:', err.message);
+    return res.status(500).json({ error: 'Nie udało się zaktualizować zgłoszenia.' });
   }
 });
 

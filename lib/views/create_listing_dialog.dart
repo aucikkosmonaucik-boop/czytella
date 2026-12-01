@@ -18,6 +18,7 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
   final _titleController = TextEditingController();
   final _authorController = TextEditingController();
   final _isbnController = TextEditingController();
+  final _coverUrlController = TextEditingController();
   final _priceController = TextEditingController();
   final _preferencesController = TextEditingController();
   final _cityController = TextEditingController();
@@ -45,6 +46,7 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
     _titleController.dispose();
     _authorController.dispose();
     _isbnController.dispose();
+    _coverUrlController.dispose();
     _priceController.dispose();
     _preferencesController.dispose();
     _cityController.dispose();
@@ -491,6 +493,20 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
               ),
               const SizedBox(height: 12),
 
+              // Photo / Cover URL
+              TextFormField(
+                controller: _coverUrlController,
+                keyboardType: TextInputType.url,
+                decoration: const InputDecoration(
+                  labelText: 'Zdjęcie książki / link do okładki (URL, opcjonalnie)',
+                  hintText: 'https://... (puste = automatyczna okładka po ISBN)',
+                  prefixIcon: Icon(Icons.add_a_photo_outlined),
+                  border: OutlineInputBorder(),
+                ),
+                validator: ContentFilterService.validateImageUrlField,
+              ),
+              const SizedBox(height: 12),
+
               // Preferences description
               TextFormField(
                 controller: _preferencesController,
@@ -533,6 +549,12 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
                           : provider.currentCity;
                       final district = _districtController.text.trim();
                       final prefs = _preferencesController.text.trim();
+                      final customCover = _coverUrlController.text.trim();
+                      final resolvedCover = customCover.isNotEmpty
+                          ? customCover
+                          : (isbn.isNotEmpty
+                              ? 'https://covers.openlibrary.org/b/isbn/$isbn-M.jpg?default=false'
+                              : null);
 
                       final book = Book(
                         id: 'book_${DateTime.now().millisecondsSinceEpoch}',
@@ -540,9 +562,7 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
                         title: title,
                         author: author,
                         condition: _condition,
-                        coverUrl: isbn.isNotEmpty
-                            ? 'https://covers.openlibrary.org/b/isbn/$isbn-M.jpg?default=false'
-                            : null,
+                        coverUrl: resolvedCover,
                         description: prefs,
                       );
 

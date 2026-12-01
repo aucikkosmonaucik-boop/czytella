@@ -1,0 +1,1909 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+import '../models/book.dart';
+import '../models/listing.dart';
+import '../models/order.dart';
+import '../providers/czytella_provider.dart';
+import '../services/content_filter_service.dart';
+import '../widgets/book_cover_widget.dart';
+import 'auth_dialog.dart';
+import 'create_listing_dialog.dart';
+import 'listing_detail_screen.dart';
+
+class BuyerSellerPanelDialog extends StatefulWidget {
+  final int initialRole; // 0 = Kupujący, 1 = Sprzedawca
+  final int initialSubTab;
+
+  const BuyerSellerPanelDialog({
+    super.key,
+    this.initialRole = 0,
+    this.initialSubTab = 0,
+  });
+
+  static Future<void> show(
+    BuildContext context, {
+    int initialRole = 0,
+    int initialSubTab = 0,
+  }) {
+    return showDialog<void>(
+      context: context,
+      builder: (ctx) => BuyerSellerPanelDialog(
+        initialRole: initialRole,
+        initialSubTab: initialSubTab,
+      ),
+    );
+  }
+
+  @override
+  State<BuyerSellerPanelDialog> createState() => _BuyerSellerPanelDialogState();
+}
+
+class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
+  late int _roleIndex; // 0 = Kupujący, 1 = Sprzedawca
+  late int _buyerTab; // 0 = Historia zakupów, 1 = Obserwowane
+  late int _sellerTab; // 0 = Zamówienia, 1 = Ogłoszenia, 2 = Zwroty, 3 = Historia sprzedaży
+  String? _busyOrderId;
+
+  @override
+  void initState() {
+    super.initState();
+    _roleIndex = widget.initialRole.clamp(0, 1);
+    _buyerTab = _roleIndex == 0 ? widget.initialSubTab.clamp(0, 1) : 0;
+    _sellerTab = _roleIndex == 1 ? widget.initialSubTab.clamp(0, 3) : 0;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final provider = context.read<CzytellaProvider>();
+      if (provider.isAuthenticated) {
+        provider.loadOrders();
+      }
+    });
+  }
+
+  Future<void> _runBusyOrderAction(
+    String orderId,
+    Future<Map<String, dynamic>> Function() fn,
+    String successMsg,
+  ) async {
+    setState(() => _busyOrderId = orderId);
+    final res = await fn();
+    if (!mounted) return;
+    setState(() => _busyOrderId = null);
+
+    if (res['success'] == true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(successMsg),
+          backgroundColor: const Color(0xFF1E5128),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(res['error']?.toString() ?? 'Wystąpił błąd.'),
+          backgroundColor: Colors.red.shade700,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  void _copyTracking(String tracking) {
+    Clipboard.setData(ClipboardData(text: tracking));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Skopiowano numer przesyłki: $tracking'),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  String _formatDate(DateTime dt) {
+    final l = dt.toLocal();
+    final d = l.day.toString().padLeft(2, '0');
+    final m = l.month.toString().padLeft(2, '0');
+    final h = l.hour.toString().padLeft(2, '0');
+    final min = l.minute.toString().padLeft(2, '0');
+    return '$d.$m.${l.year} $h:$min';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = context.watch<CzytellaProvider>();
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 780,
+          maxHeight: MediaQuery.of(context).size.height * 0.9,
+        ),
+        child: Column(
+          children: [
+            _buildHeader(context, provider, isDark),
+            if (!provider.isAuthenticated)
+              Expanded(child: _buildUnauthenticated(context))
+            else ...[
+              _buildSubTabBar(provider, theme, isDark),
+              Expanded(
+                child: _roleIndex == 0
+                    ? (_buyerTab == 0
+                        ? _buildBuyerOrdersTab(context, provider, theme, isDark)
+                        : _buildWatchedListingsTab(
+                            context, provider, theme, isDark))
+                    : _buildSellerTabBody(context, provider, theme, isDark),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeader(
+    BuildContext context,
+    CzytellaProvider provider,
+    bool isDark,
+  ) {
+    final pendingSeller = provider.pendingSellerActionsCount;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 14, 12, 14),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF141914) : const Color(0xFF1E5128),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.storefront_rounded,
+                  color: Color(0xFFFFC107), size: 24),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Centrum Transakcji Czytella',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 16.5,
+                      ),
+                    ),
+                    Text(
+                      'Panel Kupującego i Panel Sprzedawcy',
+                      style: TextStyle(color: Colors.white70, fontSize: 11.5),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'Odśwież',
+                icon: const Icon(Icons.refresh_rounded, color: Colors.white),
+                onPressed: provider.isAuthenticated
+                    ? () => provider.loadOrders()
+                    : null,
+              ),
+              IconButton(
+                icon: const Icon(Icons.close, color: Colors.white),
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _rolePill(
+                  label: 'Panel Kupującego (${provider.orders.length})',
+                  icon: Icons.shopping_bag_outlined,
+                  selected: _roleIndex == 0,
+                  onTap: () => setState(() => _roleIndex = 0),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _rolePill(
+                  label: 'Panel Sprzedawcy (${provider.sellerOrders.length})',
+                  icon: Icons.sell_outlined,
+                  selected: _roleIndex == 1,
+                  badgeCount: pendingSeller,
+                  onTap: () => setState(() => _roleIndex = 1),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _rolePill({
+    required String label,
+    required IconData icon,
+    required bool selected,
+    int badgeCount = 0,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 10),
+        decoration: BoxDecoration(
+          color: selected ? const Color(0xFFFFC107) : Colors.white12,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 17,
+              color: selected ? const Color(0xFF142814) : Colors.white,
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                  color: selected ? const Color(0xFF142814) : Colors.white,
+                ),
+              ),
+            ),
+            if (badgeCount > 0) ...[
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                decoration: BoxDecoration(
+                  color: Colors.red.shade600,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  '$badgeCount',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSubTabBar(
+    CzytellaProvider provider,
+    ThemeData theme,
+    bool isDark,
+  ) {
+    final tabs = _roleIndex == 0
+        ? [
+            'Historia zakupów (${provider.orders.length})',
+            'Obserwowane (${provider.favoritedListings.length})',
+          ]
+        : [
+            'Zamówienia i wysyłki',
+            'Moje ogłoszenia (${provider.userListings.length})',
+            'Zwroty i problemy (${_disputeOrders(provider).length})',
+            'Historia sprzedaży',
+          ];
+
+    final activeIdx = _roleIndex == 0 ? _buyerTab : _sellerTab;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: isDark ? Colors.white.withOpacity(0.03) : Colors.grey.shade100,
+        border: Border(bottom: BorderSide(color: theme.dividerColor)),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: List.generate(tabs.length, (i) {
+            final isSel = activeIdx == i;
+            return Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ChoiceChip(
+                label: Text(
+                  tabs[i],
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: isSel ? FontWeight.bold : FontWeight.w500,
+                  ),
+                ),
+                selected: isSel,
+                selectedColor: const Color(0xFF1E5128).withOpacity(0.18),
+                onSelected: (_) {
+                  setState(() {
+                    if (_roleIndex == 0) {
+                      _buyerTab = i;
+                    } else {
+                      _sellerTab = i;
+                    }
+                  });
+                },
+              ),
+            );
+          }),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildUnauthenticated(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.lock_outline, size: 52, color: Colors.grey),
+            const SizedBox(height: 12),
+            const Text(
+              'Zaloguj się, aby zarządzać zakupami i sprzedażą',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 14),
+            FilledButton.icon(
+              icon: const Icon(Icons.login),
+              label: const Text('Zaloguj się'),
+              onPressed: () => AuthDialog.show(context),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ── BUYER: PURCHASE HISTORY & ORDERS ────────────────────────────────────────
+
+  Widget _buildBuyerOrdersTab(
+    BuildContext context,
+    CzytellaProvider provider,
+    ThemeData theme,
+    bool isDark,
+  ) {
+    final orders = provider.orders;
+    if (orders.isEmpty) {
+      return _emptyState(
+        icon: Icons.shopping_bag_outlined,
+        title: 'Brak zakupionych książek',
+        subtitle:
+            'Gdy kupisz książkę przyciskiem „Kup teraz”, tutaj zobaczysz status zamówienia, płatność, numer przesyłki oraz opcje zwrotu.',
+      );
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.all(16),
+      itemCount: orders.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 12),
+      itemBuilder: (ctx, i) =>
+          _buildBuyerOrderCard(context, provider, orders[i], isDark),
+    );
+  }
+
+  Widget _buildBuyerOrderCard(
+    BuildContext context,
+    CzytellaProvider provider,
+    MarketplaceOrder order,
+    bool isDark,
+  ) {
+    final isBusy = _busyOrderId == order.id;
+    final canAdvance =
+        order.status == 'paid' ||
+        order.status == 'shipped' ||
+        order.status == 'in_transit';
+    final canConfirm =
+        order.status == 'delivered' || order.status == 'in_transit';
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isDark ? Colors.white.withOpacity(0.04) : Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isDark ? Colors.grey.shade800 : Colors.grey.shade300,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Zamówienie ${order.id}',
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w800, fontSize: 13),
+                    ),
+                    Text(
+                      _formatDate(order.createdAt),
+                      style:
+                          TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                    ),
+                  ],
+                ),
+              ),
+              _statusBadge(order.statusLabel, _statusColor(order.status)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          _buildOrderStepper(order.statusStepIndex),
+          const SizedBox(height: 12),
+          ...order.items.map((item) => Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                  children: [
+                    BookCoverWidget(
+                      book: Book(
+                        id: item.listingId,
+                        isbn: '',
+                        title: item.title,
+                        author: item.author,
+                        coverUrl: item.coverUrl,
+                      ),
+                      width: 36,
+                      height: 50,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item.title,
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 13),
+                          ),
+                          Text(
+                            'Sprzedający: ${item.sellerName} (${item.sellerCity})',
+                            style: TextStyle(
+                                fontSize: 11.5, color: Colors.grey.shade600),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      '${item.price.toStringAsFixed(2)} zł',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ],
+                ),
+              )),
+          const Divider(height: 18),
+          // Payment & Tracking info
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              _infoPill(
+                icon: Icons.payment_outlined,
+                label:
+                    'Płatność: ${order.paymentMethodLabel} (${order.paymentStatusLabel})',
+                color: Colors.blue.shade700,
+              ),
+              _infoPill(
+                icon: Icons.receipt_long_outlined,
+                label:
+                    'Razem: ${order.totalAmount.toStringAsFixed(2)} zł (w tym dostawa ${order.deliveryCost.toStringAsFixed(2)} zł)',
+                color: const Color(0xFF1E5128),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: isDark
+                  ? Colors.white.withOpacity(0.05)
+                  : Colors.grey.shade100,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.local_shipping_outlined, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${order.deliveryProviderName} • ${order.paczkomatCode.isNotEmpty ? 'Paczkomat ${order.paczkomatCode}' : (order.deliveryAddress.isNotEmpty ? order.deliveryAddress : 'Odbiór osobisty')}',
+                        style: const TextStyle(
+                            fontSize: 12, fontWeight: FontWeight.w600),
+                      ),
+                      Text(
+                        'Nr przesyłki: ${order.trackingNumber}',
+                        style: TextStyle(
+                            fontSize: 11.5, color: Colors.grey.shade600),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Kopiuj numer przesyłki',
+                  icon: const Icon(Icons.copy_rounded, size: 17),
+                  onPressed: () => _copyTracking(order.trackingNumber),
+                ),
+              ],
+            ),
+          ),
+          if (order.issueStatus != null || order.returnStatus != null) ...[
+            const SizedBox(height: 8),
+            _buildDisputeBanner(order, isDark),
+          ],
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (canConfirm)
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF1E5128),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 8),
+                  ),
+                  icon: const Icon(Icons.check_circle_outline, size: 16),
+                  label: const Text('Potwierdź odbiór',
+                      style: TextStyle(fontSize: 12)),
+                  onPressed: isBusy
+                      ? null
+                      : () => _runBusyOrderAction(
+                            order.id,
+                            () => provider.confirmOrderReceipt(order.id),
+                            'Potwierdzono odbiór! Transakcja została rozliczona.',
+                          ),
+                ),
+              if (canAdvance)
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.fast_forward_rounded, size: 16),
+                  label: const Text('Symuluj etap dostawy',
+                      style: TextStyle(fontSize: 12)),
+                  onPressed: isBusy
+                      ? null
+                      : () => _runBusyOrderAction(
+                            order.id,
+                            () => provider.advanceOrderDelivery(order.id),
+                            'Zaktualizowano status przesyłki.',
+                          ),
+                ),
+              if (order.issueStatus != 'open')
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.report_problem_outlined, size: 16),
+                  label: const Text('Zgłoś problem',
+                      style: TextStyle(fontSize: 12)),
+                  onPressed: isBusy
+                      ? null
+                      : () => _openReportIssueDialog(context, provider, order),
+                ),
+              if (order.returnStatus == null)
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.assignment_return_outlined, size: 16),
+                  label: const Text('Zwrot / Reklamacja',
+                      style: TextStyle(fontSize: 12)),
+                  onPressed: isBusy
+                      ? null
+                      : () =>
+                          _openRequestReturnDialog(context, provider, order),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ── BUYER: WATCHED PRODUCTS ─────────────────────────────────────────────────
+
+  Widget _buildWatchedListingsTab(
+    BuildContext context,
+    CzytellaProvider provider,
+    ThemeData theme,
+    bool isDark,
+  ) {
+    final watched = provider.favoritedListings;
+    if (watched.isEmpty) {
+      return _emptyState(
+        icon: Icons.favorite_border_rounded,
+        title: 'Brak obserwowanych produktów',
+        subtitle:
+            'Kliknij ikonę serca przy dowolnym ogłoszeniu, aby dodać książkę do listy obserwowanych.',
+      );
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.all(16),
+      itemCount: watched.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 10),
+      itemBuilder: (ctx, i) {
+        final listing = watched[i];
+        return Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: isDark ? Colors.white.withOpacity(0.04) : Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: isDark ? Colors.grey.shade800 : Colors.grey.shade300,
+            ),
+          ),
+          child: Row(
+            children: [
+              BookCoverWidget(
+                book: listing.book,
+                width: 48,
+                height: 68,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      listing.book.title,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 14),
+                    ),
+                    Text(
+                      '${listing.book.author} • ${listing.city}',
+                      style:
+                          TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      listing.price != null
+                          ? '${listing.price!.toStringAsFixed(2)} zł (${listing.type.shortBadge})'
+                          : listing.type.shortBadge,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF1E5128),
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'Usuń z obserwowanych',
+                icon: const Icon(Icons.favorite, color: Colors.red),
+                onPressed: () => provider.toggleListingFavorite(listing.id),
+              ),
+              FilledButton(
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => ListingDetailScreen(listing: listing),
+                    ),
+                  );
+                },
+                child: const Text('Zobacz'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  // ── SELLER PANEL ────────────────────────────────────────────────────────────
+
+  List<MarketplaceOrder> _disputeOrders(CzytellaProvider provider) {
+    return provider.sellerOrders
+        .where((o) => o.returnStatus != null || o.issueStatus != null)
+        .toList();
+  }
+
+  Widget _buildSellerTabBody(
+    BuildContext context,
+    CzytellaProvider provider,
+    ThemeData theme,
+    bool isDark,
+  ) {
+    switch (_sellerTab) {
+      case 0:
+        return _buildSellerOrdersTab(context, provider, isDark);
+      case 1:
+        return _buildSellerListingsTab(context, provider, isDark);
+      case 2:
+        return _buildSellerReturnsTab(context, provider, isDark);
+      case 3:
+      default:
+        return _buildSellerSalesHistoryTab(context, provider, isDark);
+    }
+  }
+
+  Widget _buildSellerOrdersTab(
+    BuildContext context,
+    CzytellaProvider provider,
+    bool isDark,
+  ) {
+    final orders = provider.sellerOrders;
+    if (orders.isEmpty) {
+      return _emptyState(
+        icon: Icons.inventory_2_outlined,
+        title: 'Brak zamówień od kupujących',
+        subtitle:
+            'Gdy ktoś kupi Twoją książkę, otrzymasz powiadomienie i instrukcję wysyłki. Tutaj wygenerujesz etykietę i nadasz paczkę.',
+      );
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.all(16),
+      itemCount: orders.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 12),
+      itemBuilder: (ctx, i) =>
+          _buildSellerOrderCard(context, provider, orders[i], isDark),
+    );
+  }
+
+  Widget _buildSellerOrderCard(
+    BuildContext context,
+    CzytellaProvider provider,
+    MarketplaceOrder order,
+    bool isDark,
+  ) {
+    final isBusy = _busyOrderId == order.id;
+    final destination = order.paczkomatCode.isNotEmpty
+        ? 'Paczkomat ${order.paczkomatCode}${order.deliveryAddress.isNotEmpty ? ' (${order.deliveryAddress})' : ''}'
+        : (order.deliveryAddress.isNotEmpty
+            ? order.deliveryAddress
+            : 'Odbiór osobisty');
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isDark ? Colors.white.withOpacity(0.04) : Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: order.status == 'paid'
+              ? Colors.amber.shade700
+              : (isDark ? Colors.grey.shade800 : Colors.grey.shade300),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Zamówienie ${order.id}',
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w800, fontSize: 13),
+                    ),
+                    Text(
+                      'Kupujący: ${order.buyerName} (${order.buyerEmail})',
+                      style:
+                          TextStyle(fontSize: 11.5, color: Colors.grey.shade600),
+                    ),
+                  ],
+                ),
+              ),
+              _statusBadge(order.statusLabel, _statusColor(order.status)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ...order.items.map((it) => Text(
+                '• ${it.title} — ${it.price.toStringAsFixed(2)} zł',
+                style:
+                    const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              )),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              _infoPill(
+                icon: Icons.payments_outlined,
+                label:
+                    'Płatność: ${order.paymentMethodLabel} (${order.paymentStatusLabel})',
+                color: Colors.blue.shade700,
+              ),
+              _infoPill(
+                icon: Icons.account_balance_wallet_outlined,
+                label: 'Rozliczenie: ${order.settlementStatusLabel}',
+                color: Colors.teal.shade700,
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          // Shipping instructions
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: isDark
+                  ? Colors.green.withOpacity(0.10)
+                  : const Color(0xFFF3F8F3),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: Colors.green.shade300),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Instrukcja wysyłki',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Przewoźnik: ${order.deliveryProviderName}\n'
+                  'Cel dostawy: $destination\n'
+                  'Telefon kupującego: ${order.buyerPhone.isNotEmpty ? order.buyerPhone : 'brak'}\n'
+                  'Numer przesyłki: ${order.trackingNumber}',
+                  style: const TextStyle(fontSize: 11.5, height: 1.4),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              OutlinedButton.icon(
+                icon: Icon(
+                  order.labelGenerated
+                      ? Icons.qr_code_2_rounded
+                      : Icons.print_outlined,
+                  size: 16,
+                ),
+                label: Text(
+                  order.labelGenerated
+                      ? 'Zobacz etykietę'
+                      : 'Generuj etykietę',
+                  style: const TextStyle(fontSize: 12),
+                ),
+                onPressed: isBusy
+                    ? null
+                    : () async {
+                        if (!order.labelGenerated) {
+                          await _runBusyOrderAction(
+                            order.id,
+                            () => provider.generateOrderLabel(order.id),
+                            'Wygenerowano etykietę nadawczą!',
+                          );
+                        }
+                        if (context.mounted) {
+                          _showShippingLabelDialog(context, order);
+                        }
+                      },
+              ),
+              if (order.status == 'paid')
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF1E5128),
+                  ),
+                  icon: const Icon(Icons.local_shipping_outlined, size: 16),
+                  label: const Text('Nadaj paczkę',
+                      style: TextStyle(fontSize: 12)),
+                  onPressed: isBusy
+                      ? null
+                      : () => _runBusyOrderAction(
+                            order.id,
+                            () => provider.advanceOrderDelivery(order.id),
+                            'Paczka oznaczona jako nadana! Kupujący otrzymał powiadomienie.',
+                          ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSellerListingsTab(
+    BuildContext context,
+    CzytellaProvider provider,
+    bool isDark,
+  ) {
+    final listings = provider.userListings;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Twoje ogłoszenia (${listings.length})',
+                  style: const TextStyle(
+                      fontWeight: FontWeight.bold, fontSize: 14),
+                ),
+              ),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF1E5128),
+                ),
+                icon: const Icon(Icons.add, size: 16),
+                label: const Text('Dodaj ogłoszenie i zdjęcia'),
+                onPressed: () {
+                  showModalBottomSheet(
+                    context: context,
+                    isScrollControlled: true,
+                    useSafeArea: true,
+                    shape: const RoundedRectangleBorder(
+                      borderRadius:
+                          BorderRadius.vertical(top: Radius.circular(24)),
+                    ),
+                    builder: (_) => const CreateListingDialog(),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: listings.isEmpty
+              ? _emptyState(
+                  icon: Icons.menu_book_outlined,
+                  title: 'Nie masz jeszcze aktywnych ogłoszeń',
+                  subtitle:
+                      'Kliknij „Dodaj ogłoszenie i zdjęcia”, ustal cenę i wystaw książkę na sprzedaż lub wymianę.',
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: listings.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
+                  itemBuilder: (ctx, i) {
+                    final l = listings[i];
+                    return Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? Colors.white.withOpacity(0.04)
+                            : Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isDark
+                              ? Colors.grey.shade800
+                              : Colors.grey.shade300,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          BookCoverWidget(
+                            book: l.book,
+                            width: 44,
+                            height: 64,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  l.book.title,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13.5),
+                                ),
+                                Text(
+                                  '${l.type.shortBadge} • ${l.price != null ? '${l.price!.toStringAsFixed(2)} zł' : 'Wymiana'}',
+                                  style: const TextStyle(
+                                    color: Color(0xFF1E5128),
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                                Text(
+                                  'Wyświetlenia: ${l.viewsCount} • Obserwujących: ${l.favoritesCount}',
+                                  style: TextStyle(
+                                      fontSize: 11,
+                                      color: Colors.grey.shade600),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Edytuj ogłoszenie i cenę',
+                            icon: const Icon(Icons.edit_outlined),
+                            onPressed: () =>
+                                _openQuickEditListingDialog(context, provider, l),
+                          ),
+                          IconButton(
+                            tooltip: 'Usuń ogłoszenie',
+                            icon: Icon(Icons.delete_outline,
+                                color: Colors.red.shade600),
+                            onPressed: () async {
+                              final ok = await showDialog<bool>(
+                                context: context,
+                                builder: (dCtx) => AlertDialog(
+                                  title: const Text('Usunąć ogłoszenie?'),
+                                  content: Text(
+                                      'Czy na pewno chcesz usunąć ogłoszenie „${l.book.title}”?'),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () =>
+                                          Navigator.pop(dCtx, false),
+                                      child: const Text('Anuluj'),
+                                    ),
+                                    FilledButton(
+                                      style: FilledButton.styleFrom(
+                                          backgroundColor: Colors.red.shade700),
+                                      onPressed: () =>
+                                          Navigator.pop(dCtx, true),
+                                      child: const Text('Usuń'),
+                                    ),
+                                  ],
+                                ),
+                              );
+                              if (ok == true) {
+                                provider.removeListing(l.id);
+                              }
+                            },
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSellerReturnsTab(
+    BuildContext context,
+    CzytellaProvider provider,
+    bool isDark,
+  ) {
+    final disputes = _disputeOrders(provider);
+    if (disputes.isEmpty) {
+      return _emptyState(
+        icon: Icons.verified_user_outlined,
+        title: 'Brak zwrotów i zgłoszonych problemów',
+        subtitle:
+            'Wszystkie Twoje transakcje przebiegają bezproblemowo. Ewentualne wnioski o zwrot lub reklamację pojawią się tutaj.',
+      );
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.all(16),
+      itemCount: disputes.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 12),
+      itemBuilder: (ctx, i) {
+        final order = disputes[i];
+        final isBusy = _busyOrderId == order.id;
+        return Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: isDark ? Colors.white.withOpacity(0.04) : Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: Colors.orange.shade400),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Zamówienie ${order.id} • ${order.buyerName}',
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 13),
+                    ),
+                  ),
+                  Text(
+                    '${order.sellerPayout.toStringAsFixed(2)} zł',
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              _buildDisputeBanner(order, isDark),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (order.returnStatus == 'requested') ...[
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFF1E5128)),
+                      icon: const Icon(Icons.check, size: 16),
+                      label: const Text('Zaakceptuj zwrot'),
+                      onPressed: isBusy
+                          ? null
+                          : () => _manageDisputeWithNote(
+                              context, provider, order, 'approve'),
+                    ),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.close, size: 16),
+                      label: const Text('Odrzuć'),
+                      onPressed: isBusy
+                          ? null
+                          : () => _manageDisputeWithNote(
+                              context, provider, order, 'reject'),
+                    ),
+                  ],
+                  if (order.returnStatus == 'approved')
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                          backgroundColor: Colors.teal.shade700),
+                      icon: const Icon(Icons.currency_exchange, size: 16),
+                      label: const Text('Oznacz jako zwrócone (zwrot środków)'),
+                      onPressed: isBusy
+                          ? null
+                          : () => _manageDisputeWithNote(
+                              context, provider, order, 'complete'),
+                    ),
+                  if (order.issueStatus == 'open')
+                    FilledButton.icon(
+                      icon: const Icon(Icons.task_alt, size: 16),
+                      label: const Text('Rozwiąż problem'),
+                      onPressed: isBusy
+                          ? null
+                          : () => _manageDisputeWithNote(
+                              context, provider, order, 'resolve_issue'),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildSellerSalesHistoryTab(
+    BuildContext context,
+    CzytellaProvider provider,
+    bool isDark,
+  ) {
+    final orders = provider.sellerOrders;
+    final totalRevenue =
+        orders.fold<double>(0.0, (s, o) => s + o.itemsTotal);
+    final settledSum = orders
+        .where((o) => o.settlementStatus == 'settled')
+        .fold<double>(0.0, (s, o) => s + o.sellerPayout);
+    final pendingSum = orders
+        .where((o) => o.settlementStatus == 'pending')
+        .fold<double>(0.0, (s, o) => s + o.sellerPayout);
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            _kpiCard('Łączna sprzedaż', '${totalRevenue.toStringAsFixed(2)} zł',
+                Icons.trending_up, const Color(0xFF1E5128), isDark),
+            _kpiCard('Sprzedane zamówienia', '${orders.length}',
+                Icons.shopping_cart_checkout, Colors.blue.shade700, isDark),
+            _kpiCard('Rozliczone do wypłaty', '${settledSum.toStringAsFixed(2)} zł',
+                Icons.account_balance_wallet, Colors.teal.shade700, isDark),
+            _kpiCard('Oczekujące na odbiór', '${pendingSum.toStringAsFixed(2)} zł',
+                Icons.hourglass_bottom, Colors.orange.shade700, isDark),
+          ],
+        ),
+        const SizedBox(height: 16),
+        if (orders.isEmpty)
+          _emptyState(
+            icon: Icons.receipt_long_outlined,
+            title: 'Brak historii sprzedaży',
+            subtitle: 'Po pierwszej sprzedaży zobaczysz tutaj zestawienie wypłat i rozliczeń.',
+          )
+        else
+          ...orders.map((o) => Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: isDark ? Colors.white.withOpacity(0.04) : Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: isDark ? Colors.grey.shade800 : Colors.grey.shade300,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            o.items.map((e) => e.title).join(', '),
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 13.5),
+                          ),
+                        ),
+                        Text(
+                          '+${o.sellerPayout.toStringAsFixed(2)} zł',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w900,
+                            color: Color(0xFF1E5128),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${_formatDate(o.createdAt)} • Kupujący: ${o.buyerName} • ${o.paymentMethodLabel}',
+                      style:
+                          TextStyle(fontSize: 11.5, color: Colors.grey.shade600),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        _statusBadge(
+                          o.settlementStatusLabel,
+                          o.settlementStatus == 'settled'
+                              ? Colors.green.shade700
+                              : (o.settlementStatus == 'refunded' ||
+                                      o.settlementStatus == 'on_hold'
+                                  ? Colors.orange.shade800
+                                  : Colors.blue.shade700),
+                        ),
+                        const Spacer(),
+                        Text(
+                          'Prowizja: ${o.platformFee.toStringAsFixed(2)} zł',
+                          style: TextStyle(
+                              fontSize: 11, color: Colors.grey.shade600),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              )),
+      ],
+    );
+  }
+
+  // ── DIALOGS & HELPERS ───────────────────────────────────────────────────────
+
+  Future<void> _openReportIssueDialog(
+    BuildContext context,
+    CzytellaProvider provider,
+    MarketplaceOrder order,
+  ) async {
+    String reason = 'Paczka nie dotarła';
+    final descCtrl = TextEditingController();
+    const reasons = [
+      'Paczka nie dotarła',
+      'Książka uszkodzona w transporcie',
+      'Niezgodność z opisem / inne wydanie',
+      'Problem z płatnością lub przesyłką',
+    ];
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          title: const Text('Zgłoś problem z zamówieniem'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<String>(
+                value: reason,
+                decoration: const InputDecoration(
+                  labelText: 'Powód zgłoszenia',
+                  border: OutlineInputBorder(),
+                ),
+                items: reasons
+                    .map((r) => DropdownMenuItem(value: r, child: Text(r)))
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setS(() => reason = v);
+                },
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: descCtrl,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Opis problemu',
+                  hintText: 'Opisz krótko sytuację...',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Anuluj'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Wyślij zgłoszenie'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final description = descCtrl.text.trim();
+    descCtrl.dispose();
+    if (confirmed == true) {
+      await _runBusyOrderAction(
+        order.id,
+        () => provider.reportOrderIssue(
+          order.id,
+          reason: reason,
+          description: description,
+        ),
+        'Zgłoszono problem. Sprzedawca otrzymał powiadomienie.',
+      );
+    }
+  }
+
+  Future<void> _openRequestReturnDialog(
+    BuildContext context,
+    CzytellaProvider provider,
+    MarketplaceOrder order,
+  ) async {
+    String type = 'return';
+    String reason = 'Odstąpienie od zakupu';
+    final descCtrl = TextEditingController();
+    const reasons = [
+      'Odstąpienie od zakupu',
+      'Książka uszkodzona / wady ukryte',
+      'Otrzymano inną książkę',
+      'Brakujące strony lub zalania',
+    ];
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          title: const Text('Rozpocznij zwrot lub reklamację'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'return', label: Text('Zwrot')),
+                  ButtonSegment(value: 'complaint', label: Text('Reklamacja')),
+                ],
+                selected: {type},
+                onSelectionChanged: (s) => setS(() => type = s.first),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                value: reason,
+                decoration: const InputDecoration(
+                  labelText: 'Powód',
+                  border: OutlineInputBorder(),
+                ),
+                items: reasons
+                    .map((r) => DropdownMenuItem(value: r, child: Text(r)))
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setS(() => reason = v);
+                },
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: descCtrl,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Dodatkowe informacje',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Anuluj'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Wyślij wniosek'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final description = descCtrl.text.trim();
+    descCtrl.dispose();
+    if (confirmed == true) {
+      await _runBusyOrderAction(
+        order.id,
+        () => provider.requestOrderReturn(
+          order.id,
+          type: type,
+          reason: reason,
+          description: description,
+        ),
+        'Wysłano wniosek o ${type == 'complaint' ? 'reklamację' : 'zwrot'}.',
+      );
+    }
+  }
+
+  Future<void> _manageDisputeWithNote(
+    BuildContext context,
+    CzytellaProvider provider,
+    MarketplaceOrder order,
+    String action,
+  ) async {
+    final noteCtrl = TextEditingController();
+    final titles = {
+      'approve': 'Zaakceptować zwrot / reklamację?',
+      'reject': 'Odrzucić wniosek?',
+      'complete': 'Zakończyć zwrot i zwrócić środki?',
+      'resolve_issue': 'Oznaczyć problem jako rozwiązany?',
+    };
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(titles[action] ?? 'Decyzja'),
+        content: TextField(
+          controller: noteCtrl,
+          maxLines: 2,
+          decoration: const InputDecoration(
+            labelText: 'Wiadomość dla kupującego (opcjonalnie)',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Anuluj'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Potwierdź'),
+          ),
+        ],
+      ),
+    );
+
+    final note = noteCtrl.text.trim();
+    noteCtrl.dispose();
+    if (ok == true) {
+      await _runBusyOrderAction(
+        order.id,
+        () => provider.manageOrderReturn(order.id, action: action, note: note),
+        'Zaktualizowano status zgłoszenia.',
+      );
+    }
+  }
+
+  Future<void> _openQuickEditListingDialog(
+    BuildContext context,
+    CzytellaProvider provider,
+    Listing listing,
+  ) async {
+    final titleCtrl = TextEditingController(text: listing.book.title);
+    final authorCtrl = TextEditingController(text: listing.book.author);
+    final priceCtrl = TextEditingController(
+      text: listing.price != null ? listing.price!.toStringAsFixed(2) : '',
+    );
+    final coverCtrl = TextEditingController(text: listing.book.coverUrl ?? '');
+    final prefsCtrl =
+        TextEditingController(text: listing.exchangePreferences ?? '');
+    var type = listing.type;
+    var condition = listing.book.condition;
+    final formKey = GlobalKey<FormState>();
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          title: const Text('Edytuj ogłoszenie'),
+          content: SingleChildScrollView(
+            child: Form(
+              key: formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    controller: titleCtrl,
+                    decoration: const InputDecoration(
+                        labelText: 'Tytuł', border: OutlineInputBorder()),
+                    validator: (v) =>
+                        (v == null || v.trim().isEmpty) ? 'Podaj tytuł' : null,
+                  ),
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    controller: authorCtrl,
+                    decoration: const InputDecoration(
+                        labelText: 'Autor', border: OutlineInputBorder()),
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<ListingType>(
+                    value: type,
+                    decoration: const InputDecoration(
+                        labelText: 'Typ ogłoszenia',
+                        border: OutlineInputBorder()),
+                    items: ListingType.values
+                        .map((t) =>
+                            DropdownMenuItem(value: t, child: Text(t.label)))
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) setS(() => type = v);
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  if (type != ListingType.exchange) ...[
+                    TextFormField(
+                      controller: priceCtrl,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(
+                        labelText: 'Cena (PLN)',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  DropdownButtonFormField<BookCondition>(
+                    value: condition,
+                    decoration: const InputDecoration(
+                        labelText: 'Stan książki',
+                        border: OutlineInputBorder()),
+                    items: BookCondition.values
+                        .map((c) =>
+                            DropdownMenuItem(value: c, child: Text(c.label)))
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) setS(() => condition = v);
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    controller: coverCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Zdjęcie / okładka (URL)',
+                      border: OutlineInputBorder(),
+                    ),
+                    validator: ContentFilterService.validateImageUrlField,
+                  ),
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    controller: prefsCtrl,
+                    maxLines: 2,
+                    decoration: const InputDecoration(
+                      labelText: 'Opis / preferencje',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Anuluj'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (formKey.currentState?.validate() == true) {
+                  Navigator.pop(ctx, true);
+                }
+              },
+              child: const Text('Zapisz zmiany'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (saved == true) {
+      final newPrice = type == ListingType.exchange
+          ? null
+          : double.tryParse(priceCtrl.text.replaceAll(',', '.').trim());
+      final updatedBook = listing.book.copyWith(
+        title: titleCtrl.text.trim(),
+        author: authorCtrl.text.trim(),
+        condition: condition,
+        coverUrl: coverCtrl.text.trim().isNotEmpty
+            ? coverCtrl.text.trim()
+            : listing.book.coverUrl,
+        description: prefsCtrl.text.trim(),
+      );
+      provider.updateListing(listing.copyWith(
+        book: updatedBook,
+        type: type,
+        price: newPrice,
+        exchangePreferences: prefsCtrl.text.trim(),
+      ));
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Zaktualizowano ogłoszenie.'),
+            backgroundColor: Color(0xFF1E5128),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
+
+    titleCtrl.dispose();
+    authorCtrl.dispose();
+    priceCtrl.dispose();
+    coverCtrl.dispose();
+    prefsCtrl.dispose();
+  }
+
+  void _showShippingLabelDialog(BuildContext context, MarketplaceOrder order) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.qr_code_2_rounded, color: Color(0xFF1E5128)),
+            SizedBox(width: 8),
+            Text('Etykieta nadawcza'),
+          ],
+        ),
+        content: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            border: Border.all(color: Colors.black87, width: 1.5),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                order.deliveryProviderName.toUpperCase(),
+                style:
+                    const TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
+              ),
+              const Divider(),
+              Text('Numer przesyłki: ${order.trackingNumber}',
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 6),
+              Text('Odbiorca: ${order.buyerName}'),
+              if (order.buyerPhone.isNotEmpty)
+                Text('Tel: ${order.buyerPhone}'),
+              if (order.paczkomatCode.isNotEmpty)
+                Text('Paczkomat: ${order.paczkomatCode}',
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
+              if (order.deliveryAddress.isNotEmpty)
+                Text('Adres: ${order.deliveryAddress}'),
+              const SizedBox(height: 10),
+              Center(
+                child: Column(
+                  children: [
+                    const Icon(Icons.barcode_reader, size: 42),
+                    Text(
+                      '||| || |||| | ||| ${order.trackingNumber} |||',
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 11,
+                        letterSpacing: 1.2,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton.icon(
+            icon: const Icon(Icons.copy),
+            label: const Text('Kopiuj numer'),
+            onPressed: () => _copyTracking(order.trackingNumber),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Zamknij'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDisputeBanner(MarketplaceOrder order, bool isDark) {
+    final parts = <String>[];
+    if (order.issueStatus != null) {
+      parts.add(
+          '${order.issueStatusLabel}: ${order.issueReason ?? ''}${order.issueDescription?.isNotEmpty == true ? ' (${order.issueDescription})' : ''}');
+    }
+    if (order.returnStatus != null) {
+      parts.add(
+          '${order.returnStatusLabel}: ${order.returnReason ?? ''}${order.returnDescription?.isNotEmpty == true ? ' (${order.returnDescription})' : ''}');
+    }
+    if (order.returnResolutionNote?.isNotEmpty == true) {
+      parts.add('Odpowiedź sprzedawcy: ${order.returnResolutionNote}');
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: isDark
+            ? Colors.orange.withOpacity(0.14)
+            : Colors.orange.shade50,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.orange.shade400),
+      ),
+      child: Text(
+        parts.join('\n'),
+        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+      ),
+    );
+  }
+
+  Widget _buildOrderStepper(int stepIndex) {
+    const labels = ['Opłacone', 'Nadane', 'W drodze', 'Dostarczone', 'Odebrane'];
+    return Row(
+      children: List.generate(labels.length, (i) {
+        final active = i <= stepIndex;
+        return Expanded(
+          child: Column(
+            children: [
+              Container(
+                height: 4,
+                margin: const EdgeInsets.symmetric(horizontal: 2),
+                decoration: BoxDecoration(
+                  color: active ? const Color(0xFF1E5128) : Colors.grey.shade300,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                labels[i],
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 9.5,
+                  fontWeight: active ? FontWeight.bold : FontWeight.normal,
+                  color: active ? const Color(0xFF1E5128) : Colors.grey,
+                ),
+              ),
+            ],
+          ),
+        );
+      }),
+    );
+  }
+
+  Widget _kpiCard(
+      String title, String value, IconData icon, Color color, bool isDark) {
+    return Container(
+      width: 165,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: isDark ? Colors.white.withOpacity(0.05) : Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withOpacity(0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: color, size: 20),
+          const SizedBox(height: 6),
+          Text(
+            value,
+            style: TextStyle(
+              fontWeight: FontWeight.w900,
+              fontSize: 15,
+              color: color,
+            ),
+          ),
+          Text(
+            title,
+            style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _statusBadge(String text, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.14),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withOpacity(0.45)),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          color: color,
+          fontSize: 11,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
+  }
+
+  Widget _infoPill({
+    required IconData icon,
+    required String label,
+    required Color color,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.08),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: color,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Color _statusColor(String status) {
+    switch (status) {
+      case 'completed':
+        return Colors.green.shade700;
+      case 'delivered':
+        return Colors.teal.shade700;
+      case 'in_transit':
+      case 'shipped':
+        return Colors.blue.shade700;
+      default:
+        return Colors.amber.shade800;
+    }
+  }
+
+  Widget _emptyState({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+  }) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 52, color: Colors.grey.shade400),
+            const SizedBox(height: 10),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              subtitle,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12.5, color: Colors.grey.shade600),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

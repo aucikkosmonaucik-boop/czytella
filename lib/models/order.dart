@@ -171,8 +171,26 @@ class MarketplaceOrder {
   final List<CartItem> items;
   final double itemsTotal;
   final double totalAmount;
-  final String status; // paid, shipped, in_transit, delivered
+  final String status; // paid, shipped, in_transit, delivered, completed
   final String trackingNumber;
+  final String paymentStatus; // paid, cod_pending, refunded
+  final String settlementStatus; // pending, settled, on_hold, refunded
+  final double platformFee;
+  final double sellerPayout;
+  final bool labelGenerated;
+  final DateTime? labelGeneratedAt;
+  final DateTime? buyerConfirmedAt;
+  final String? issueStatus; // open, resolved
+  final String? issueReason;
+  final String? issueDescription;
+  final DateTime? issueCreatedAt;
+  final String? returnStatus; // requested, approved, rejected, completed
+  final String? returnType; // return, complaint
+  final String? returnReason;
+  final String? returnDescription;
+  final String? returnResolutionNote;
+  final DateTime? returnCreatedAt;
+  final DateTime? returnUpdatedAt;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -184,6 +202,10 @@ class MarketplaceOrder {
     this.buyerPhone = '',
     this.buyerPostalCity = '',
     this.paymentMethod = 'blik',
+    this.paymentStatus = 'paid',
+    this.settlementStatus = 'pending',
+    this.platformFee = 0.0,
+    double? sellerPayout,
     required this.deliveryProvider,
     required this.deliveryProviderName,
     required this.deliveryCost,
@@ -194,9 +216,93 @@ class MarketplaceOrder {
     required this.totalAmount,
     required this.status,
     required this.trackingNumber,
+    this.labelGenerated = false,
+    this.labelGeneratedAt,
+    this.buyerConfirmedAt,
+    this.issueStatus,
+    this.issueReason,
+    this.issueDescription,
+    this.issueCreatedAt,
+    this.returnStatus,
+    this.returnType,
+    this.returnReason,
+    this.returnDescription,
+    this.returnResolutionNote,
+    this.returnCreatedAt,
+    this.returnUpdatedAt,
     required this.createdAt,
     required this.updatedAt,
-  });
+  }) : sellerPayout = sellerPayout ?? itemsTotal;
+
+  String get paymentMethodLabel {
+    switch (paymentMethod) {
+      case 'blik':
+        return 'BLIK';
+      case 'card':
+        return 'Karta płatnicza';
+      case 'bank_transfer':
+        return 'Szybki przelew';
+      case 'cod':
+        return 'Płatność przy odbiorze';
+      default:
+        return paymentMethod;
+    }
+  }
+
+  String get paymentStatusLabel {
+    switch (paymentStatus) {
+      case 'paid':
+        return 'Opłacone';
+      case 'cod_pending':
+        return 'Płatność przy odbiorze';
+      case 'refunded':
+        return 'Zwrócono środki';
+      default:
+        return paymentStatus;
+    }
+  }
+
+  String get settlementStatusLabel {
+    switch (settlementStatus) {
+      case 'pending':
+        return 'Oczekuje na potwierdzenie odbioru';
+      case 'settled':
+        return 'Rozliczone – gotowe do wypłaty';
+      case 'on_hold':
+        return 'Wstrzymane (zgłoszenie/zwrot)';
+      case 'refunded':
+        return 'Zwrócone kupującemu';
+      default:
+        return settlementStatus;
+    }
+  }
+
+  String get returnStatusLabel {
+    final prefix = returnType == 'complaint' ? 'Reklamacja' : 'Zwrot';
+    switch (returnStatus) {
+      case 'requested':
+        return '$prefix – oczekuje na decyzję';
+      case 'approved':
+        return '$prefix – zaakceptowano';
+      case 'rejected':
+        return '$prefix – odrzucono';
+      case 'completed':
+        return '$prefix – zakończono (zwrot środków)';
+      default:
+        return '';
+    }
+  }
+
+  String get issueStatusLabel {
+    switch (issueStatus) {
+      case 'open':
+        return 'Zgłoszony problem (otwarty)';
+      case 'resolved':
+        return 'Problem rozwiązany';
+      default:
+        return '';
+    }
+  }
 
   String get statusLabel {
     switch (status) {
@@ -208,6 +314,8 @@ class MarketplaceOrder {
         return 'W drodze do Ciebie';
       case 'delivered':
         return 'Dostarczone / gotowe do odbioru';
+      case 'completed':
+        return 'Odebrane i potwierdzone';
       default:
         return status;
     }
@@ -223,6 +331,8 @@ class MarketplaceOrder {
         return 2;
       case 'delivered':
         return 3;
+      case 'completed':
+        return 4;
       default:
         return 0;
     }
@@ -230,6 +340,7 @@ class MarketplaceOrder {
 
   factory MarketplaceOrder.fromJson(Map<String, dynamic> json) {
     final rawItems = (json['items'] as List<dynamic>?) ?? const [];
+    final itemsTotal = (json['itemsTotal'] as num?)?.toDouble() ?? 0.0;
     return MarketplaceOrder(
       id: json['id'] as String? ?? '',
       buyerId: json['buyerId'] as String? ?? '',
@@ -238,6 +349,11 @@ class MarketplaceOrder {
       buyerPhone: json['buyerPhone'] as String? ?? '',
       buyerPostalCity: json['buyerPostalCity'] as String? ?? '',
       paymentMethod: json['paymentMethod'] as String? ?? 'blik',
+      paymentStatus: json['paymentStatus'] as String? ??
+          ((json['paymentMethod'] == 'cod') ? 'cod_pending' : 'paid'),
+      settlementStatus: json['settlementStatus'] as String? ?? 'pending',
+      platformFee: (json['platformFee'] as num?)?.toDouble() ?? 0.0,
+      sellerPayout: (json['sellerPayout'] as num?)?.toDouble() ?? itemsTotal,
       deliveryProvider: json['deliveryProvider'] as String? ?? 'inpost_paczkomat',
       deliveryProviderName:
           json['deliveryProviderName'] as String? ?? 'InPost Paczkomat 24/7',
@@ -247,10 +363,34 @@ class MarketplaceOrder {
       items: rawItems
           .map((e) => CartItem.fromJson(Map<String, dynamic>.from(e as Map)))
           .toList(),
-      itemsTotal: (json['itemsTotal'] as num?)?.toDouble() ?? 0.0,
+      itemsTotal: itemsTotal,
       totalAmount: (json['totalAmount'] as num?)?.toDouble() ?? 0.0,
       status: json['status'] as String? ?? 'paid',
       trackingNumber: json['trackingNumber'] as String? ?? '',
+      labelGenerated: json['labelGenerated'] == true,
+      labelGeneratedAt: json['labelGeneratedAt'] != null
+          ? DateTime.tryParse(json['labelGeneratedAt'].toString())
+          : null,
+      buyerConfirmedAt: json['buyerConfirmedAt'] != null
+          ? DateTime.tryParse(json['buyerConfirmedAt'].toString())
+          : null,
+      issueStatus: json['issueStatus'] as String?,
+      issueReason: json['issueReason'] as String?,
+      issueDescription: json['issueDescription'] as String?,
+      issueCreatedAt: json['issueCreatedAt'] != null
+          ? DateTime.tryParse(json['issueCreatedAt'].toString())
+          : null,
+      returnStatus: json['returnStatus'] as String?,
+      returnType: json['returnType'] as String?,
+      returnReason: json['returnReason'] as String?,
+      returnDescription: json['returnDescription'] as String?,
+      returnResolutionNote: json['returnResolutionNote'] as String?,
+      returnCreatedAt: json['returnCreatedAt'] != null
+          ? DateTime.tryParse(json['returnCreatedAt'].toString())
+          : null,
+      returnUpdatedAt: json['returnUpdatedAt'] != null
+          ? DateTime.tryParse(json['returnUpdatedAt'].toString())
+          : null,
       createdAt: json['createdAt'] != null
           ? DateTime.tryParse(json['createdAt'].toString()) ?? DateTime.now()
           : DateTime.now(),
@@ -269,6 +409,10 @@ class MarketplaceOrder {
       'buyerPhone': buyerPhone,
       'buyerPostalCity': buyerPostalCity,
       'paymentMethod': paymentMethod,
+      'paymentStatus': paymentStatus,
+      'settlementStatus': settlementStatus,
+      'platformFee': platformFee,
+      'sellerPayout': sellerPayout,
       'deliveryProvider': deliveryProvider,
       'deliveryProviderName': deliveryProviderName,
       'deliveryCost': deliveryCost,
@@ -279,6 +423,20 @@ class MarketplaceOrder {
       'totalAmount': totalAmount,
       'status': status,
       'trackingNumber': trackingNumber,
+      'labelGenerated': labelGenerated,
+      'labelGeneratedAt': labelGeneratedAt?.toIso8601String(),
+      'buyerConfirmedAt': buyerConfirmedAt?.toIso8601String(),
+      'issueStatus': issueStatus,
+      'issueReason': issueReason,
+      'issueDescription': issueDescription,
+      'issueCreatedAt': issueCreatedAt?.toIso8601String(),
+      'returnStatus': returnStatus,
+      'returnType': returnType,
+      'returnReason': returnReason,
+      'returnDescription': returnDescription,
+      'returnResolutionNote': returnResolutionNote,
+      'returnCreatedAt': returnCreatedAt?.toIso8601String(),
+      'returnUpdatedAt': returnUpdatedAt?.toIso8601String(),
       'createdAt': createdAt.toIso8601String(),
       'updatedAt': updatedAt.toIso8601String(),
     };

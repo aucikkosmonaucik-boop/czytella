@@ -794,11 +794,36 @@ class ApiService {
     }
   }
 
-  /// Advance order delivery status and trigger delivery notification
-  static Future<Map<String, dynamic>> advanceOrderDelivery(String orderId) async {
+  /// Fetch orders where the user is the seller
+  static Future<List<MarketplaceOrder>> fetchSellerOrders(
+      String sellerId) async {
     try {
-      final uri = _getUri('/api/orders/$orderId/advance-delivery');
-      final res = await _postJson(uri, {});
+      final uri = _getUri(
+        '/api/orders?sellerId=${Uri.encodeQueryComponent(sellerId)}',
+      );
+      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      if (res.statusCode == 200) {
+        final List data = json.decode(utf8.decode(res.bodyBytes));
+        return data
+            .map((e) =>
+                MarketplaceOrder.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList();
+      }
+      return [];
+    } catch (e) {
+      debugPrint('ApiService.fetchSellerOrders error: $e');
+      return [];
+    }
+  }
+
+  static Future<Map<String, dynamic>> _postOrderAction(
+    String path,
+    Map<String, dynamic> body,
+    String fallbackError,
+  ) async {
+    try {
+      final uri = _getUri(path);
+      final res = await _postJson(uri, body);
       final decoded = json.decode(utf8.decode(res.bodyBytes));
       if (res.statusCode == 200) {
         return {
@@ -812,11 +837,78 @@ class ApiService {
       }
       return {
         'success': false,
-        'error': decoded['error'] ?? 'Nie udało się zaktualizować dostawy.',
+        'error': decoded['error'] ?? fallbackError,
       };
     } catch (e) {
-      debugPrint('ApiService.advanceOrderDelivery error: $e');
+      debugPrint('ApiService order action error ($path): $e');
       return {'success': false, 'error': 'Błąd połączenia: $e'};
     }
+  }
+
+  /// Advance order delivery status and trigger delivery notification
+  static Future<Map<String, dynamic>> advanceOrderDelivery(String orderId) {
+    return _postOrderAction(
+      '/api/orders/$orderId/advance-delivery',
+      {},
+      'Nie udało się zaktualizować dostawy.',
+    );
+  }
+
+  /// Generate shipping label for an order
+  static Future<Map<String, dynamic>> generateOrderLabel(String orderId) {
+    return _postOrderAction(
+      '/api/orders/$orderId/generate-label',
+      {},
+      'Nie udało się wygenerować etykiety.',
+    );
+  }
+
+  /// Buyer confirms receipt of the order and settles transaction
+  static Future<Map<String, dynamic>> confirmOrderReceipt(String orderId) {
+    return _postOrderAction(
+      '/api/orders/$orderId/confirm-receipt',
+      {},
+      'Nie udało się potwierdzić odbioru.',
+    );
+  }
+
+  /// Buyer reports a problem with an order
+  static Future<Map<String, dynamic>> reportOrderIssue(
+    String orderId, {
+    required String reason,
+    required String description,
+  }) {
+    return _postOrderAction(
+      '/api/orders/$orderId/report-issue',
+      {'reason': reason, 'description': description},
+      'Nie udało się zgłosić problemu.',
+    );
+  }
+
+  /// Buyer starts a return or complaint process
+  static Future<Map<String, dynamic>> requestOrderReturn(
+    String orderId, {
+    required String type,
+    required String reason,
+    required String description,
+  }) {
+    return _postOrderAction(
+      '/api/orders/$orderId/request-return',
+      {'type': type, 'reason': reason, 'description': description},
+      'Nie udało się wysłać zgłoszenia zwrotu.',
+    );
+  }
+
+  /// Seller manages return / complaint / issue
+  static Future<Map<String, dynamic>> manageOrderReturn(
+    String orderId, {
+    required String action,
+    String note = '',
+  }) {
+    return _postOrderAction(
+      '/api/orders/$orderId/manage-return',
+      {'action': action, 'note': note},
+      'Nie udało się zaktualizować zgłoszenia.',
+    );
   }
 }

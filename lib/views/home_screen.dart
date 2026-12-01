@@ -16,6 +16,7 @@ import 'user_profile_dialog.dart';
 import 'admin_panel_dialog.dart';
 import 'notifications_dialog.dart';
 import 'cart_dialog.dart';
+import 'buyer_seller_panel_dialog.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -389,6 +390,26 @@ class _HomeScreenState extends State<HomeScreen> {
                                           ? 'Przełącz na motyw jasny'
                                           : 'Przełącz na motyw ciemny',
                                       onPressed: () => provider.toggleTheme(),
+                                    ),
+
+                                    // Buyer & Seller Panel Button
+                                    IconButton(
+                                      icon: Badge(
+                                        isLabelVisible:
+                                            provider.pendingSellerActionsCount > 0,
+                                        label: Text(
+                                            '${provider.pendingSellerActionsCount}'),
+                                        child: Icon(
+                                          Icons.storefront_outlined,
+                                          size: 20,
+                                          color: isDark
+                                              ? const Color(0xFF86E875)
+                                              : const Color(0xFF1E5128),
+                                        ),
+                                      ),
+                                      tooltip: 'Panel Kupującego i Sprzedawcy',
+                                      onPressed: () =>
+                                          BuyerSellerPanelDialog.show(context),
                                     ),
 
                                     // Shopping Cart Button

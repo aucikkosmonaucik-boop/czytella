@@ -63,6 +63,7 @@ class CzytellaProvider with ChangeNotifier {
   Set<String> _readNotificationIds = {};
   List<CartItem> _cartItems = [];
   List<MarketplaceOrder> _orders = [];
+  List<MarketplaceOrder> _sellerOrders = [];
 
   // Filter state
   String _searchQuery = '';
@@ -132,6 +133,8 @@ class CzytellaProvider with ChangeNotifier {
   List<Listing> get allListings => _listings;
   List<Listing> get favoritedListings =>
       _listings.where((l) => l.isFavorited).toList();
+  List<Listing> get userListings =>
+      _listings.where((l) => l.isUserListing).toList();
   List<UserBook> get userBooks => _userBooks;
   List<WishlistBook> get wishlist => _wishlist;
   List<ChatConversation> get conversations => _conversations;
@@ -153,6 +156,13 @@ class CzytellaProvider with ChangeNotifier {
   double get cartItemsTotal =>
       _cartItems.fold(0.0, (sum, item) => sum + item.price);
   List<MarketplaceOrder> get orders => List.unmodifiable(_orders);
+  List<MarketplaceOrder> get sellerOrders => List.unmodifiable(_sellerOrders);
+  int get pendingSellerActionsCount => _sellerOrders
+      .where((o) =>
+          o.status == 'paid' ||
+          o.returnStatus == 'requested' ||
+          o.issueStatus == 'open')
+      .length;
 
   bool isInCart(String listingId) =>
       _cartItems.any((e) => e.listingId == listingId);
@@ -1051,6 +1061,7 @@ class CzytellaProvider with ChangeNotifier {
     _conversations = [];
     _notifications = [];
     _orders = [];
+    _sellerOrders = [];
     final prefs = await SharedPreferences.getInstance();
     _loadReadNotificationIds(prefs);
     _loadCart(prefs);
@@ -1574,11 +1585,15 @@ class CzytellaProvider with ChangeNotifier {
 
   Future<void> loadOrders() async {
     if (_currentUser == null) return;
-    final fetched = await ApiService.fetchOrders(
-      buyerId: _currentUser!.id,
-      email: _currentUser!.email,
-    );
-    _orders = fetched;
+    final results = await Future.wait([
+      ApiService.fetchOrders(
+        buyerId: _currentUser!.id,
+        email: _currentUser!.email,
+      ),
+      ApiService.fetchSellerOrders(_currentUser!.id),
+    ]);
+    _orders = results[0];
+    _sellerOrders = results[1];
     notifyListeners();
   }
 
@@ -1637,17 +1652,81 @@ class CzytellaProvider with ChangeNotifier {
     return res;
   }
 
-  Future<Map<String, dynamic>> advanceOrderDelivery(String orderId) async {
-    final res = await ApiService.advanceOrderDelivery(orderId);
+  Future<Map<String, dynamic>> _runOrderAction(
+    Future<Map<String, dynamic>> Function() action, {
+    bool refreshNotifications = true,
+  }) async {
+    final res = await action();
     if (res['success'] == true && res['order'] is MarketplaceOrder) {
       final updated = res['order'] as MarketplaceOrder;
-      final idx = _orders.indexWhere((o) => o.id == updated.id);
-      if (idx != -1) {
-        _orders[idx] = updated;
-      }
+      final bIdx = _orders.indexWhere((o) => o.id == updated.id);
+      if (bIdx != -1) _orders[bIdx] = updated;
+      final sIdx = _sellerOrders.indexWhere((o) => o.id == updated.id);
+      if (sIdx != -1) _sellerOrders[sIdx] = updated;
       notifyListeners();
-      await loadNotifications();
+      if (refreshNotifications) {
+        await loadNotifications();
+      }
     }
     return res;
+  }
+
+  Future<Map<String, dynamic>> advanceOrderDelivery(String orderId) {
+    return _runOrderAction(() => ApiService.advanceOrderDelivery(orderId));
+  }
+
+  Future<Map<String, dynamic>> generateOrderLabel(String orderId) {
+    return _runOrderAction(
+      () => ApiService.generateOrderLabel(orderId),
+      refreshNotifications: false,
+    );
+  }
+
+  Future<Map<String, dynamic>> confirmOrderReceipt(String orderId) {
+    return _runOrderAction(() => ApiService.confirmOrderReceipt(orderId));
+  }
+
+  Future<Map<String, dynamic>> reportOrderIssue(
+    String orderId, {
+    required String reason,
+    required String description,
+  }) {
+    return _runOrderAction(
+      () => ApiService.reportOrderIssue(
+        orderId,
+        reason: reason,
+        description: description,
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> requestOrderReturn(
+    String orderId, {
+    required String type,
+    required String reason,
+    required String description,
+  }) {
+    return _runOrderAction(
+      () => ApiService.requestOrderReturn(
+        orderId,
+        type: type,
+        reason: reason,
+        description: description,
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> manageOrderReturn(
+    String orderId, {
+    required String action,
+    String note = '',
+  }) {
+    return _runOrderAction(
+      () => ApiService.manageOrderReturn(
+        orderId,
+        action: action,
+        note: note,
+      ),
+    );
   }
 }

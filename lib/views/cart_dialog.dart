@@ -5,6 +5,7 @@ import '../providers/czytella_provider.dart';
 import 'auth_dialog.dart';
 import 'notifications_dialog.dart';
 import 'transaction_data_info_dialog.dart';
+import 'buyer_seller_panel_dialog.dart';
 
 class CartDialog extends StatefulWidget {
   final int initialTab;
@@ -39,7 +40,7 @@ class _CartDialogState extends State<CartDialog>
   static const List<Map<String, String>> _paymentMethods = [
     {'id': 'blik', 'label': 'BLIK'},
     {'id': 'card', 'label': 'Karta płatnicza'},
-    {'id': 'bank_transfer', 'label': 'Przelew bankowy / konto bankowe'},
+    {'id': 'bank_transfer', 'label': 'Szybki przelew (Przelew24 / bank)'},
     {'id': 'cod', 'label': 'Płatność przy odbiorze'},
   ];
 
@@ -734,9 +735,26 @@ class _CartDialogState extends State<CartDialog>
       );
     }
 
-    return ListView.separated(
-      padding: const EdgeInsets.all(16),
-      itemCount: orders.length,
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.open_in_new_rounded, size: 16),
+              label: const Text('Otwórz pełny Panel Kupującego (zwroty, obserwowane, potwierdzenie)'),
+              onPressed: () {
+                Navigator.of(context).pop();
+                BuyerSellerPanelDialog.show(context, initialRole: 0);
+              },
+            ),
+          ),
+        ),
+        Expanded(
+          child: ListView.separated(
+            padding: const EdgeInsets.all(16),
+            itemCount: orders.length,
       separatorBuilder: (_, __) => const SizedBox(height: 12),
       itemBuilder: (ctx, index) {
         final order = orders[index];
@@ -845,6 +863,9 @@ class _CartDialogState extends State<CartDialog>
           ),
         );
       },
+          ),
+        ),
+      ],
     );
   }
 }

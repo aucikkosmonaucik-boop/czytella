@@ -1267,77 +1267,107 @@ $shareUrl'''
                   runSpacing: 8,
                   children: [
                     if (provider.canAddToCart(_currentListing))
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton.icon(
-                          icon: Icon(
-                            provider.isInCart(_currentListing.id)
-                                ? Icons.shopping_cart_checkout
-                                : Icons.add_shopping_cart_rounded,
-                          ),
-                          label: Text(
-                            provider.isInCart(_currentListing.id)
-                                ? 'W koszyku – Przejdź do zakupu (${_currentListing.price?.toStringAsFixed(0) ?? "--"} zł)'
-                                : 'Dodaj do koszyka (${_currentListing.price?.toStringAsFixed(0) ?? "--"} zł)',
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: Colors.teal.shade700,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
+                      Row(
+                        children: [
+                          Expanded(
+                            flex: 3,
+                            child: FilledButton.icon(
+                              icon: const Icon(Icons.flash_on_rounded),
+                              label: Text(
+                                'Kup teraz (${_currentListing.price?.toStringAsFixed(0) ?? "--"} zł)',
+                                style: const TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: const Color(0xFF1E5128),
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(vertical: 14),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                              onPressed: () {
+                                if (!provider.isInCart(_currentListing.id)) {
+                                  provider.addToCart(_currentListing);
+                                }
+                                CartDialog.show(context);
+                              },
                             ),
                           ),
-                          onPressed: () {
-                            if (provider.isInCart(_currentListing.id)) {
-                              CartDialog.show(context);
-                            } else {
-                              provider.addToCart(_currentListing);
-                              ScaffoldMessenger.of(context)
-                                ..clearSnackBars()
-                                ..showSnackBar(
-                                  SnackBar(
-                                    backgroundColor: const Color(0xFF1E5128),
-                                    elevation: 8,
-                                    behavior: SnackBarBehavior.floating,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                      side: const BorderSide(
-                                        color: Color(0xFF86E875),
-                                        width: 1.2,
-                                      ),
-                                    ),
-                                    content: Row(
-                                      children: [
-                                        const Icon(
-                                          Icons.check_circle_rounded,
-                                          color: Color(0xFFFFC107),
-                                          size: 20,
-                                        ),
-                                        const SizedBox(width: 10),
-                                        Expanded(
-                                          child: Text(
-                                            'Dodano „${_currentListing.book.title}” do koszyka',
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontWeight: FontWeight.w700,
-                                              fontSize: 13.5,
-                                            ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            flex: 2,
+                            child: OutlinedButton.icon(
+                              icon: Icon(
+                                provider.isInCart(_currentListing.id)
+                                    ? Icons.shopping_cart_checkout
+                                    : Icons.add_shopping_cart_rounded,
+                                size: 18,
+                              ),
+                              label: Text(
+                                provider.isInCart(_currentListing.id)
+                                    ? 'W koszyku'
+                                    : 'Do koszyka',
+                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.teal.shade700,
+                                side: BorderSide(color: Colors.teal.shade700),
+                                padding: const EdgeInsets.symmetric(vertical: 14),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                              onPressed: () {
+                                if (provider.isInCart(_currentListing.id)) {
+                                  CartDialog.show(context);
+                                } else {
+                                  provider.addToCart(_currentListing);
+                                  ScaffoldMessenger.of(context)
+                                    ..clearSnackBars()
+                                    ..showSnackBar(
+                                      SnackBar(
+                                        backgroundColor: const Color(0xFF1E5128),
+                                        elevation: 8,
+                                        behavior: SnackBarBehavior.floating,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(12),
+                                          side: const BorderSide(
+                                            color: Color(0xFF86E875),
+                                            width: 1.2,
                                           ),
                                         ),
-                                      ],
-                                    ),
-                                    action: SnackBarAction(
-                                      label: 'KUP TERAZ',
-                                      textColor: const Color(0xFFFFC107),
-                                      onPressed: () => CartDialog.show(context),
-                                    ),
-                                  ),
-                                );
-                            }
-                          },
-                        ),
+                                        content: Row(
+                                          children: [
+                                            const Icon(
+                                              Icons.check_circle_rounded,
+                                              color: Color(0xFFFFC107),
+                                              size: 20,
+                                            ),
+                                            const SizedBox(width: 10),
+                                            Expanded(
+                                              child: Text(
+                                                'Dodano „${_currentListing.book.title}” do koszyka',
+                                                style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontWeight: FontWeight.w700,
+                                                  fontSize: 13.5,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        action: SnackBarAction(
+                                          label: 'KUP TERAZ',
+                                          textColor: const Color(0xFFFFC107),
+                                          onPressed: () => CartDialog.show(context),
+                                        ),
+                                      ),
+                                    );
+                                }
+                              },
+                            ),
+                          ),
+                        ],
                       ),
                     Row(
                       children: [

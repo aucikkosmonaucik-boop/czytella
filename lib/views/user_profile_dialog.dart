@@ -4,6 +4,7 @@ import '../providers/czytella_provider.dart';
 import '../services/content_filter_service.dart';
 import 'admin_panel_dialog.dart';
 import 'transaction_data_info_dialog.dart';
+import 'buyer_seller_panel_dialog.dart';
 
 class UserProfileDialog extends StatefulWidget {
   final VoidCallback? onNavigateToShelf;
@@ -690,6 +691,36 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
 
                   ],
 
+                  const SizedBox(height: 20),
+
+                  // Buyer & Seller Panels
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.tonalIcon(
+                          icon: const Icon(Icons.shopping_bag_outlined, size: 17),
+                          label: const Text('Panel Kupującego',
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                          onPressed: () {
+                            Navigator.of(context).pop();
+                            BuyerSellerPanelDialog.show(context, initialRole: 0);
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: FilledButton.tonalIcon(
+                          icon: const Icon(Icons.storefront_outlined, size: 17),
+                          label: const Text('Panel Sprzedawcy',
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                          onPressed: () {
+                            Navigator.of(context).pop();
+                            BuyerSellerPanelDialog.show(context, initialRole: 1);
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 20),
 
                   // Theme Mode Selector
