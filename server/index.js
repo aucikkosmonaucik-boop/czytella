@@ -18,7 +18,106 @@ const {
 const app = express();
 const port = process.env.PORT || 8080;
 
+const stripeSecretKey = String(process.env.STRIPE_SECRET_KEY || '').trim();
+const stripeWebhookSecret = String(process.env.STRIPE_WEBHOOK_SECRET || '').trim();
+const stripe = stripeSecretKey ? require('stripe')(stripeSecretKey) : null;
+const appBaseUrl = String(process.env.APP_BASE_URL || 'https://czytella.vercel.app').replace(/\/$/, '');
+
 app.use(cors());
+
+// Stripe Webhook must receive raw body BEFORE express.json()
+app.post('/api/payments/webhook', express.raw({ type: 'application/json' }), async (req, res) => {
+  if (!stripe) {
+    return res.status(503).json({ error: 'Stripe nie jest skonfigurowany na serwerze.' });
+  }
+  let event;
+  try {
+    if (stripeWebhookSecret) {
+      const sig = req.headers['stripe-signature'];
+      event = stripe.webhooks.constructEvent(req.body, sig, stripeWebhookSecret);
+    } else {
+      event = JSON.parse(req.body.toString('utf8'));
+    }
+  } catch (err) {
+    console.error('Stripe webhook signature error:', err.message);
+    return res.status(400).send(`Webhook Error: ${err.message}`);
+  }
+
+  try {
+    if (event.type === 'checkout.session.completed') {
+      const session = event.data.object;
+      const orderId = session?.metadata?.orderId;
+      const paymentIntentId = typeof session?.payment_intent === 'string'
+        ? session.payment_intent
+        : session?.payment_intent?.id || null;
+
+      if (orderId) {
+        if (pool) {
+          await pool.query(
+            `UPDATE orders SET
+               status = CASE WHEN status = 'awaiting_payment' THEN 'paid' ELSE status END,
+               payment_status = 'paid',
+               stripe_payment_intent_id = COALESCE($1, stripe_payment_intent_id),
+               updated_at = NOW()
+             WHERE id = $2`,
+            [paymentIntentId, orderId]
+          );
+        } else {
+          const ord = inMemoryOrders.find(o => o.id === orderId);
+          if (ord) {
+            if (ord.status === 'awaiting_payment') ord.status = 'paid';
+            ord.paymentStatus = 'paid';
+            if (paymentIntentId) ord.stripePaymentIntentId = paymentIntentId;
+            ord.updatedAt = new Date().toISOString();
+          }
+        }
+
+        const order = await findOrderById(orderId);
+        if (order) {
+          const titlesSummary = (order.items || []).map(i => `„${i.title}”`).join(', ');
+          await createSystemNotification({
+            targetEmail: order.buyerEmail,
+            title: `💳 Płatność potwierdzona – ${order.deliveryProviderName}`,
+            message: `Płatność za ${titlesSummary} (${Number(order.totalAmount).toFixed(2)} zł) została zaksięgowana przez Stripe. Numer przesyłki: ${order.trackingNumber}.`,
+            type: 'success',
+          });
+          const sellerEmails = await resolveSellerEmailsForOrder(order);
+          for (const sEmail of sellerEmails) {
+            await createSystemNotification({
+              targetEmail: sEmail,
+              title: '💰 Opłacone zamówienie! Wygeneruj etykietę',
+              message: `Kupujący ${order.buyerName} opłacił zamówienie (${titlesSummary}). Otwórz Panel Sprzedawcy, wygeneruj etykietę (${order.trackingNumber}) i nadaj paczkę.`,
+              type: 'success',
+            });
+          }
+        }
+      }
+    } else if (event.type === 'account.updated') {
+      const account = event.data.object;
+      if (account?.id) {
+        const completed = Boolean(account.charges_enabled && account.payouts_enabled);
+        if (pool) {
+          await pool.query(
+            `UPDATE users SET
+               stripe_onboarding_completed = $1,
+               raw_json = jsonb_set(
+                 jsonb_set(COALESCE(raw_json, '{}'::jsonb), '{stripeOnboardingCompleted}', to_jsonb($1::boolean)),
+                 '{payoutIdentityVerified}', to_jsonb($1::boolean)
+               ),
+               updated_at = NOW()
+             WHERE stripe_account_id = $2`,
+            [completed, account.id]
+          );
+        }
+      }
+    }
+    return res.json({ received: true });
+  } catch (err) {
+    console.error('Stripe webhook handling error:', err.message);
+    return res.status(500).json({ error: 'Webhook processing failed' });
+  }
+});
+
 app.use(express.json());
 
 // ── Database Connection ────────────────────────────────────────────────────────
@@ -209,6 +308,8 @@ async function initTables() {
         ALTER TABLE users ADD COLUMN IF NOT EXISTS is_verified BOOLEAN DEFAULT false;
         ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_code VARCHAR(16);
         ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_expires_at TIMESTAMP WITH TIME ZONE;
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS stripe_account_id VARCHAR(120);
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS stripe_onboarding_completed BOOLEAN DEFAULT false;
         ALTER TABLE listings ADD COLUMN IF NOT EXISTS views_count INT DEFAULT 0;
         ALTER TABLE listings ADD COLUMN IF NOT EXISTS is_sold BOOLEAN DEFAULT false;
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS buyer_phone VARCHAR(40);
@@ -232,6 +333,10 @@ async function initTables() {
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS return_resolution_note TEXT;
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS return_created_at TIMESTAMP WITH TIME ZONE;
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS return_updated_at TIMESTAMP WITH TIME ZONE;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS stripe_session_id VARCHAR(180);
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS stripe_payment_intent_id VARCHAR(180);
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS stripe_transfer_id VARCHAR(180);
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS stripe_refund_id VARCHAR(180);
         UPDATE users SET is_admin = true, is_verified = true WHERE LOWER(email) IN ('aucikkosmonaucik@gmail.com', 'admin@czytella.pl');
       `);
 
@@ -2392,6 +2497,10 @@ function mapOrderRow(r) {
     returnResolutionNote: r.return_resolution_note || null,
     returnCreatedAt: r.return_created_at || null,
     returnUpdatedAt: r.return_updated_at || null,
+    stripeSessionId: r.stripe_session_id || null,
+    stripePaymentIntentId: r.stripe_payment_intent_id || null,
+    stripeTransferId: r.stripe_transfer_id || null,
+    stripeRefundId: r.stripe_refund_id || null,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
@@ -2562,7 +2671,11 @@ app.post('/api/orders', async (req, res) => {
     const totalAmount = Number((itemsTotal + deliveryCost).toFixed(2));
     const platformFee = 0.0;
     const sellerPayout = Number((itemsTotal - platformFee).toFixed(2));
-    const paymentStatus = cleanPaymentMethod === 'cod' ? 'cod_pending' : 'paid';
+    const useStripeCheckout = Boolean(stripe) && cleanPaymentMethod !== 'cod';
+    const initialStatus = useStripeCheckout ? 'awaiting_payment' : 'paid';
+    const paymentStatus = cleanPaymentMethod === 'cod'
+      ? 'cod_pending'
+      : (useStripeCheckout ? 'pending_payment' : 'paid');
     const settlementStatus = 'pending';
     const orderId = `ord_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const trackingNumber = `${providerCfg.prefix}-${Date.now().toString().slice(-8)}`;
@@ -2588,7 +2701,7 @@ app.post('/api/orders', async (req, res) => {
       items: verifiedItems,
       itemsTotal: Number(itemsTotal.toFixed(2)),
       totalAmount,
-      status: 'paid',
+      status: initialStatus,
       trackingNumber,
       labelGenerated: false,
       labelGeneratedAt: null,
@@ -2604,9 +2717,52 @@ app.post('/api/orders', async (req, res) => {
       returnResolutionNote: null,
       returnCreatedAt: null,
       returnUpdatedAt: null,
+      stripeSessionId: null,
+      stripePaymentIntentId: null,
+      stripeTransferId: null,
+      stripeRefundId: null,
       createdAt: nowIso,
       updatedAt: nowIso,
     };
+
+    let checkoutUrl = null;
+    if (useStripeCheckout) {
+      const lineItems = verifiedItems.map(it => ({
+        price_data: {
+          currency: 'pln',
+          product_data: {
+            name: it.title,
+            description: it.author ? `Autor: ${it.author}` : undefined,
+          },
+          unit_amount: Math.round(Number(it.price) * 100),
+        },
+        quantity: 1,
+      }));
+      if (deliveryCost > 0) {
+        lineItems.push({
+          price_data: {
+            currency: 'pln',
+            product_data: { name: `Dostawa: ${providerCfg.name}` },
+            unit_amount: Math.round(deliveryCost * 100),
+          },
+          quantity: 1,
+        });
+      }
+      const session = await stripe.checkout.sessions.create({
+        mode: 'payment',
+        payment_method_types: ['card', 'blik', 'p24'],
+        customer_email: cleanBuyerEmail,
+        line_items: lineItems,
+        payment_intent_data: {
+          transfer_group: orderId,
+        },
+        metadata: { orderId },
+        success_url: `${appBaseUrl}/?payment=success&orderId=${encodeURIComponent(orderId)}`,
+        cancel_url: `${appBaseUrl}/?payment=cancelled&orderId=${encodeURIComponent(orderId)}`,
+      });
+      checkoutUrl = session.url;
+      orderObj.stripeSessionId = session.id;
+    }
 
     if (pool) {
       await pool.query(
@@ -2614,8 +2770,8 @@ app.post('/api/orders', async (req, res) => {
           id, buyer_id, buyer_email, buyer_name, buyer_phone, buyer_postal_city,
           payment_method, payment_status, settlement_status, platform_fee, seller_payout,
           delivery_provider, delivery_provider_name, delivery_cost, delivery_address, paczkomat_code,
-          items_json, items_total, total_amount, status, tracking_number, label_generated
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, 'paid', $20, false)`,
+          items_json, items_total, total_amount, status, tracking_number, label_generated, stripe_session_id
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, false, $22)`,
         [
           orderId,
           cleanBuyerId,
@@ -2636,7 +2792,9 @@ app.post('/api/orders', async (req, res) => {
           JSON.stringify(verifiedItems),
           orderObj.itemsTotal,
           totalAmount,
+          initialStatus,
           trackingNumber,
+          orderObj.stripeSessionId,
         ]
       );
 
@@ -2683,7 +2841,12 @@ app.post('/api/orders', async (req, res) => {
       }
     }
 
-    return res.status(201).json({ success: true, order: orderObj });
+    return res.status(201).json({
+      success: true,
+      order: orderObj,
+      checkoutUrl,
+      stripeEnabled: useStripeCheckout,
+    });
   } catch (err) {
     console.error('Error creating order:', err.message);
     return res.status(500).json({ error: 'Nie udało się złożyć zamówienia.' });
@@ -2840,6 +3003,31 @@ app.post('/api/orders/:id/confirm-receipt', async (req, res) => {
     const canSettle = order.issueStatus !== 'open' && order.returnStatus !== 'requested' && order.returnStatus !== 'approved';
     const nextSettlement = canSettle ? 'settled' : order.settlementStatus;
 
+    let stripeTransferId = order.stripeTransferId || null;
+    if (stripe && canSettle && !stripeTransferId && order.paymentStatus === 'paid') {
+      const firstSellerId = (order.items && order.items[0] && order.items[0].sellerId) || null;
+      if (firstSellerId && pool) {
+        const sRes = await pool.query(
+          'SELECT stripe_account_id, stripe_onboarding_completed FROM users WHERE id = $1 LIMIT 1',
+          [firstSellerId]
+        );
+        const sellerRow = sRes.rows[0];
+        if (sellerRow && sellerRow.stripe_account_id && sellerRow.stripe_onboarding_completed) {
+          const payoutCents = Math.round(Number(order.sellerPayout || order.itemsTotal || 0) * 100);
+          if (payoutCents > 0) {
+            const transfer = await stripe.transfers.create({
+              amount: payoutCents,
+              currency: 'pln',
+              destination: sellerRow.stripe_account_id,
+              transfer_group: order.id,
+              metadata: { orderId: order.id, sellerId: firstSellerId },
+            });
+            stripeTransferId = transfer.id;
+          }
+        }
+      }
+    }
+
     if (pool) {
       await pool.query(
         `UPDATE orders SET
@@ -2847,15 +3035,17 @@ app.post('/api/orders/:id/confirm-receipt', async (req, res) => {
            buyer_confirmed_at = COALESCE(buyer_confirmed_at, NOW()),
            payment_status = CASE WHEN payment_status = 'cod_pending' THEN 'paid' ELSE payment_status END,
            settlement_status = $1,
+           stripe_transfer_id = COALESCE($2, stripe_transfer_id),
            updated_at = NOW()
-         WHERE id = $2`,
-        [nextSettlement, orderId]
+         WHERE id = $3`,
+        [nextSettlement, stripeTransferId, orderId]
       );
     } else {
       order.status = 'completed';
       order.buyerConfirmedAt = order.buyerConfirmedAt || nowIso;
       if (order.paymentStatus === 'cod_pending') order.paymentStatus = 'paid';
       order.settlementStatus = nextSettlement;
+      if (stripeTransferId) order.stripeTransferId = stripeTransferId;
       order.updatedAt = nowIso;
     }
 
@@ -3034,7 +3224,15 @@ app.post('/api/orders/:id/manage-return', async (req, res) => {
       let nextPaymentStatus = order.paymentStatus;
       let nextSettlement = order.settlementStatus;
 
+      let stripeRefundId = order.stripeRefundId || null;
       if (action === 'complete') {
+        if (stripe && order.stripePaymentIntentId && !stripeRefundId) {
+          const refund = await stripe.refunds.create({
+            payment_intent: order.stripePaymentIntentId,
+            metadata: { orderId: order.id },
+          });
+          stripeRefundId = refund.id;
+        }
         nextPaymentStatus = 'refunded';
         nextSettlement = 'refunded';
       } else if (action === 'reject') {
@@ -3048,16 +3246,18 @@ app.post('/api/orders/:id/manage-return', async (req, res) => {
              return_resolution_note = COALESCE(NULLIF($2, ''), return_resolution_note),
              payment_status = $3,
              settlement_status = $4,
+             stripe_refund_id = COALESCE($5, stripe_refund_id),
              return_updated_at = NOW(),
              updated_at = NOW()
-           WHERE id = $5`,
-          [nextReturnStatus, note, nextPaymentStatus, nextSettlement, orderId]
+           WHERE id = $6`,
+          [nextReturnStatus, note, nextPaymentStatus, nextSettlement, stripeRefundId, orderId]
         );
       } else {
         order.returnStatus = nextReturnStatus;
         if (note) order.returnResolutionNote = note;
         order.paymentStatus = nextPaymentStatus;
         order.settlementStatus = nextSettlement;
+        if (stripeRefundId) order.stripeRefundId = stripeRefundId;
         order.returnUpdatedAt = nowIso;
         order.updatedAt = nowIso;
       }
@@ -3086,6 +3286,148 @@ app.post('/api/orders/:id/manage-return', async (req, res) => {
   } catch (err) {
     console.error('Error managing return:', err.message);
     return res.status(500).json({ error: 'Nie udało się zaktualizować zgłoszenia.' });
+  }
+});
+
+// ── Stripe Connect Seller Onboarding Endpoints ────────────────────────────────
+
+// POST /api/payments/connect/onboard
+app.post('/api/payments/connect/onboard', async (req, res) => {
+  if (!stripe) {
+    return res.status(503).json({
+      error: 'Stripe Connect nie jest jeszcze skonfigurowany (brak STRIPE_SECRET_KEY na serwerze).',
+      configured: false,
+    });
+  }
+  const userId = String(req.body?.userId || '').trim();
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  if (!userId || !email) {
+    return res.status(400).json({ error: 'Wymagane userId i email.' });
+  }
+
+  try {
+    let accountId = null;
+    if (pool) {
+      const { rows } = await pool.query(
+        'SELECT stripe_account_id FROM users WHERE id = $1 OR LOWER(email) = $2 LIMIT 1',
+        [userId, email]
+      );
+      if (rows.length > 0) accountId = rows[0].stripe_account_id;
+    } else if (inMemoryUsers[email]) {
+      accountId = inMemoryUsers[email].stripeAccountId || null;
+    }
+
+    if (!accountId) {
+      const account = await stripe.accounts.create({
+        type: 'express',
+        country: 'PL',
+        email,
+        capabilities: {
+          card_payments: { requested: true },
+          transfers: { requested: true },
+        },
+        business_type: 'individual',
+        metadata: { userId, email },
+      });
+      accountId = account.id;
+
+      if (pool) {
+        await pool.query(
+          `UPDATE users SET
+             stripe_account_id = $1,
+             raw_json = jsonb_set(COALESCE(raw_json, '{}'::jsonb), '{stripeAccountId}', to_jsonb($1::text)),
+             updated_at = NOW()
+           WHERE id = $2 OR LOWER(email) = $3`,
+          [accountId, userId, email]
+        );
+      } else if (inMemoryUsers[email]) {
+        inMemoryUsers[email].stripeAccountId = accountId;
+      }
+    }
+
+    const accountLink = await stripe.accountLinks.create({
+      account: accountId,
+      refresh_url: `${appBaseUrl}/?connect=refresh`,
+      return_url: `${appBaseUrl}/?connect=success`,
+      type: 'account_onboarding',
+    });
+
+    return res.json({
+      success: true,
+      configured: true,
+      accountId,
+      url: accountLink.url,
+    });
+  } catch (err) {
+    console.error('Stripe Connect onboard error:', err.message);
+    return res.status(500).json({ error: `Błąd Stripe Connect: ${err.message}` });
+  }
+});
+
+// GET /api/payments/connect/status?userId=...&email=...
+app.get('/api/payments/connect/status', async (req, res) => {
+  const userId = String(req.query.userId || '').trim();
+  const email = String(req.query.email || '').trim().toLowerCase();
+  if (!stripe) {
+    return res.json({
+      configured: false,
+      connected: false,
+      onboardingCompleted: false,
+      payoutsEnabled: false,
+    });
+  }
+  if (!userId && !email) {
+    return res.status(400).json({ error: 'Wymagane userId lub email.' });
+  }
+
+  try {
+    let accountId = null;
+    if (pool) {
+      const { rows } = await pool.query(
+        'SELECT stripe_account_id FROM users WHERE ($1 <> \'\' AND id = $1) OR ($2 <> \'\' AND LOWER(email) = $2) LIMIT 1',
+        [userId, email]
+      );
+      if (rows.length > 0) accountId = rows[0].stripe_account_id;
+    } else if (email && inMemoryUsers[email]) {
+      accountId = inMemoryUsers[email].stripeAccountId || null;
+    }
+
+    if (!accountId) {
+      return res.json({
+        configured: true,
+        connected: false,
+        onboardingCompleted: false,
+        payoutsEnabled: false,
+      });
+    }
+
+    const account = await stripe.accounts.retrieve(accountId);
+    const completed = Boolean(account.charges_enabled && account.payouts_enabled);
+    if (pool) {
+      await pool.query(
+        `UPDATE users SET
+           stripe_onboarding_completed = $1,
+           raw_json = jsonb_set(
+             jsonb_set(COALESCE(raw_json, '{}'::jsonb), '{stripeOnboardingCompleted}', to_jsonb($1::boolean)),
+             '{payoutIdentityVerified}', to_jsonb($1::boolean)
+           ),
+           updated_at = NOW()
+         WHERE stripe_account_id = $2`,
+        [completed, accountId]
+      );
+    }
+
+    return res.json({
+      configured: true,
+      connected: true,
+      accountId,
+      onboardingCompleted: completed,
+      payoutsEnabled: Boolean(account.payouts_enabled),
+      detailsSubmitted: Boolean(account.details_submitted),
+    });
+  } catch (err) {
+    console.error('Stripe Connect status error:', err.message);
+    return res.status(500).json({ error: `Błąd sprawdzania statusu Stripe: ${err.message}` });
   }
 });
 

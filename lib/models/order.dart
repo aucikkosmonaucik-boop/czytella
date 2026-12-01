@@ -251,6 +251,8 @@ class MarketplaceOrder {
 
   String get paymentStatusLabel {
     switch (paymentStatus) {
+      case 'pending_payment':
+        return 'Oczekuje na płatność (Stripe)';
       case 'paid':
         return 'Opłacone';
       case 'cod_pending':
@@ -306,6 +308,8 @@ class MarketplaceOrder {
 
   String get statusLabel {
     switch (status) {
+      case 'awaiting_payment':
+        return 'Oczekuje na opłacenie (Stripe)';
       case 'paid':
         return 'Opłacone – oczekuje na nadanie';
       case 'shipped':

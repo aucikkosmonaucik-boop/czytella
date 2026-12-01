@@ -5,7 +5,9 @@ import '../models/book.dart';
 import '../models/listing.dart';
 import '../models/order.dart';
 import '../providers/czytella_provider.dart';
+import '../services/api_service.dart';
 import '../services/content_filter_service.dart';
+import '../services/url_launcher_service.dart';
 import '../widgets/book_cover_widget.dart';
 import 'auth_dialog.dart';
 import 'create_listing_dialog.dart';
@@ -44,6 +46,8 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
   late int _buyerTab; // 0 = Historia zakupów, 1 = Obserwowane
   late int _sellerTab; // 0 = Zamówienia, 1 = Ogłoszenia, 2 = Zwroty, 3 = Historia sprzedaży
   String? _busyOrderId;
+  Map<String, dynamic>? _stripeConnectStatus;
+  bool _loadingStripeStatus = false;
 
   @override
   void initState() {
@@ -56,8 +60,54 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
       final provider = context.read<CzytellaProvider>();
       if (provider.isAuthenticated) {
         provider.loadOrders();
+        _refreshStripeStatus(provider);
       }
     });
+  }
+
+  Future<void> _refreshStripeStatus(CzytellaProvider provider) async {
+    final user = provider.currentUser;
+    if (user == null) return;
+    setState(() => _loadingStripeStatus = true);
+    final status = await ApiService.fetchStripeConnectStatus(
+      userId: user.id,
+      email: user.email,
+    );
+    if (!mounted) return;
+    setState(() {
+      _stripeConnectStatus = status;
+      _loadingStripeStatus = false;
+    });
+  }
+
+  Future<void> _startStripeOnboarding(CzytellaProvider provider) async {
+    final user = provider.currentUser;
+    if (user == null) return;
+    setState(() => _loadingStripeStatus = true);
+    final res = await ApiService.createStripeConnectOnboarding(
+      userId: user.id,
+      email: user.email,
+    );
+    if (!mounted) return;
+    setState(() => _loadingStripeStatus = false);
+    if (res['success'] == true && res['url'] != null) {
+      await UrlLauncherService.openUrl(res['url'] as String);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Otwarto formularz Stripe Connect. Po zakończeniu kliknij „Odśwież status”.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(res['error']?.toString() ?? 'Stripe Connect nie jest jeszcze skonfigurowany.'),
+          backgroundColor: Colors.orange.shade800,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   Future<void> _runBusyOrderAction(
@@ -1186,6 +1236,8 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        _buildStripeConnectCard(provider, isDark),
+        const SizedBox(height: 12),
         Wrap(
           spacing: 10,
           runSpacing: 10,
@@ -1778,6 +1830,85 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
           ),
         );
       }),
+    );
+  }
+
+  Widget _buildStripeConnectCard(CzytellaProvider provider, bool isDark) {
+    final configured = _stripeConnectStatus?['configured'] == true;
+    final completed = _stripeConnectStatus?['onboardingCompleted'] == true;
+    final connected = _stripeConnectStatus?['connected'] == true;
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: isDark
+            ? Colors.indigo.withOpacity(0.12)
+            : const Color(0xFFF3F6FF),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: completed ? Colors.green.shade400 : Colors.indigo.shade200,
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            completed ? Icons.verified_rounded : Icons.account_balance_rounded,
+            color: completed ? Colors.green.shade700 : Colors.indigo.shade700,
+            size: 26,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  completed
+                      ? 'Wypłaty Stripe Connect aktywne'
+                      : 'Wypłaty na konto bankowe (Stripe Connect)',
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  !configured
+                      ? 'Dodaj STRIPE_SECRET_KEY na serwerze, aby aktywować automatyczne przelewy na konto sprzedawcy.'
+                      : (completed
+                          ? 'Twoje konto bankowe jest zweryfikowane. Środki trafiają bezpośrednio po potwierdzeniu odbioru.'
+                          : (connected
+                              ? 'Dokończ weryfikację danych w Stripe, aby otrzymywać wypłaty.'
+                              : 'Połącz konto bankowe w Stripe Express, aby otrzymywać środki ze sprzedaży.')),
+                  style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          if (_loadingStripeStatus)
+            const SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          else ...[
+            IconButton(
+              tooltip: 'Odśwież status',
+              icon: const Icon(Icons.refresh, size: 18),
+              onPressed: () => _refreshStripeStatus(provider),
+            ),
+            if (!completed)
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.indigo.shade700,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                ),
+                onPressed: () => _startStripeOnboarding(provider),
+                child: Text(
+                  connected ? 'Dokończ' : 'Połącz konto',
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+          ],
+        ],
+      ),
     );
   }
 

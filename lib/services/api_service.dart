@@ -775,6 +775,8 @@ class ApiService {
       if (res.statusCode == 200 || res.statusCode == 201) {
         return {
           'success': true,
+          'checkoutUrl': decoded['checkoutUrl'],
+          'stripeEnabled': decoded['stripeEnabled'] == true,
           'order': decoded['order'] != null
               ? MarketplaceOrder.fromJson(
                   Map<String, dynamic>.from(decoded['order'] as Map))
@@ -910,5 +912,54 @@ class ApiService {
       {'action': action, 'note': note},
       'Nie udało się zaktualizować zgłoszenia.',
     );
+  }
+
+  /// Create or resume Stripe Connect Express onboarding link for a seller
+  static Future<Map<String, dynamic>> createStripeConnectOnboarding({
+    required String userId,
+    required String email,
+  }) async {
+    try {
+      final uri = _getUri('/api/payments/connect/onboard');
+      final res = await _postJson(uri, {'userId': userId, 'email': email});
+      final decoded = json.decode(utf8.decode(res.bodyBytes));
+      if (res.statusCode == 200 && decoded['url'] != null) {
+        return {
+          'success': true,
+          'configured': true,
+          'url': decoded['url'] as String,
+          'accountId': decoded['accountId'],
+        };
+      }
+      return {
+        'success': false,
+        'configured': decoded['configured'] != false,
+        'error': decoded['error'] ?? 'Nie udało się rozpocząć konfiguracji wypłat Stripe.',
+      };
+    } catch (e) {
+      debugPrint('ApiService.createStripeConnectOnboarding error: $e');
+      return {'success': false, 'error': 'Błąd połączenia: $e'};
+    }
+  }
+
+  /// Check seller's Stripe Connect onboarding & payout status
+  static Future<Map<String, dynamic>> fetchStripeConnectStatus({
+    required String userId,
+    required String email,
+  }) async {
+    try {
+      final uri = _getUri(
+        '/api/payments/connect/status?userId=${Uri.encodeQueryComponent(userId)}&email=${Uri.encodeQueryComponent(email)}',
+      );
+      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      if (res.statusCode == 200) {
+        return Map<String, dynamic>.from(
+            json.decode(utf8.decode(res.bodyBytes)) as Map);
+      }
+      return {'configured': false, 'connected': false, 'onboardingCompleted': false};
+    } catch (e) {
+      debugPrint('ApiService.fetchStripeConnectStatus error: $e');
+      return {'configured': false, 'connected': false, 'onboardingCompleted': false};
+    }
   }
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/order.dart';
 import '../providers/czytella_provider.dart';
+import '../services/url_launcher_service.dart';
 import 'auth_dialog.dart';
 import 'notifications_dialog.dart';
 import 'transaction_data_info_dialog.dart';
@@ -126,13 +127,20 @@ class _CartDialogState extends State<CartDialog>
 
     if (res['success'] == true) {
       final order = res['order'] as MarketplaceOrder?;
+      final checkoutUrl = res['checkoutUrl'] as String?;
       _tabController.animateTo(1);
+      if (checkoutUrl != null && checkoutUrl.isNotEmpty) {
+        await UrlLauncherService.openUrl(checkoutUrl);
+      }
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            order != null
-                ? 'Kupiono! Przesyłka ${order.deliveryProviderName} (${order.trackingNumber}). Wysłaliśmy powiadomienie o dostawie!'
-                : 'Zamówienie złożone! Wysłaliśmy powiadomienie o dostawie.',
+            checkoutUrl != null
+                ? 'Przekierowano do płatności Stripe (BLIK / karta / Przelewy24). Po opłaceniu status zmieni się automatycznie!'
+                : (order != null
+                    ? 'Kupiono! Przesyłka ${order.deliveryProviderName} (${order.trackingNumber}). Wysłaliśmy powiadomienie o dostawie!'
+                    : 'Zamówienie złożone! Wysłaliśmy powiadomienie o dostawie.'),
           ),
           backgroundColor: const Color(0xFF1E5128),
           behavior: SnackBarBehavior.floating,
