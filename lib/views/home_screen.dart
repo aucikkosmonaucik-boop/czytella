@@ -15,6 +15,7 @@ import 'auth_dialog.dart';
 import 'user_profile_dialog.dart';
 import 'admin_panel_dialog.dart';
 import 'notifications_dialog.dart';
+import 'cart_dialog.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -167,7 +168,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                       ),
                                       if (screenWidth >= 1200)
                                         Text(
-                                          'Wymiana i sprzedaż książek',
+                                          'Targ książek – wymiana i sprzedaż',
                                           style: TextStyle(
                                             fontSize: 9,
                                             color: isDark
@@ -388,6 +389,24 @@ class _HomeScreenState extends State<HomeScreen> {
                                           ? 'Przełącz na motyw jasny'
                                           : 'Przełącz na motyw ciemny',
                                       onPressed: () => provider.toggleTheme(),
+                                    ),
+
+                                    // Shopping Cart Button
+                                    IconButton(
+                                      icon: Badge(
+                                        isLabelVisible:
+                                            provider.cartItemCount > 0,
+                                        label: Text('${provider.cartItemCount}'),
+                                        child: Icon(
+                                          Icons.shopping_cart_outlined,
+                                          size: 20,
+                                          color: isDark
+                                              ? const Color(0xFF86E875)
+                                              : const Color(0xFF1E5128),
+                                        ),
+                                      ),
+                                      tooltip: 'Koszyk i zakupy',
+                                      onPressed: () => CartDialog.show(context),
                                     ),
 
                                     // Notifications Bell Button

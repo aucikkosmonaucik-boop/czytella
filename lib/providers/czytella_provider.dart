@@ -9,6 +9,7 @@ import '../models/listing.dart';
 import '../models/chat_message.dart';
 import '../models/user_profile.dart';
 import '../models/app_notification.dart';
+import '../models/order.dart';
 import '../services/api_service.dart';
 import '../services/content_filter_service.dart';
 import '../services/distance_service.dart';
@@ -60,6 +61,8 @@ class CzytellaProvider with ChangeNotifier {
   List<ChatConversation> _conversations = SampleData.getInitialConversations();
   List<AppNotification> _notifications = [];
   Set<String> _readNotificationIds = {};
+  List<CartItem> _cartItems = [];
+  List<MarketplaceOrder> _orders = [];
 
   // Filter state
   String _searchQuery = '';
@@ -77,6 +80,7 @@ class CzytellaProvider with ChangeNotifier {
   String get _userBooksPrefKey => 'czytella_user_books_$_userScope';
   String get _wishlistPrefKey => 'czytella_wishlist_$_userScope';
   String get _readNotificationsPrefKey => 'czytella_read_notifications_$_userScope';
+  String get _cartPrefKey => 'czytella_cart_$_userScope';
 
   CzytellaProvider({bool? autoSync}) {
     _loadInitialData();
@@ -102,6 +106,7 @@ class CzytellaProvider with ChangeNotifier {
       _syncTick++;
       if (_currentUser != null) {
         _syncConversationsWithBackend();
+        loadOrders();
       }
       if (_syncTick % 2 == 0) {
         _syncWithBackendListings();
@@ -143,6 +148,24 @@ class CzytellaProvider with ChangeNotifier {
   List<AppNotification> get notifications => _notifications;
   int get unreadNotificationsCount =>
       _notifications.where((n) => !n.isRead).length;
+  List<CartItem> get cartItems => List.unmodifiable(_cartItems);
+  int get cartItemCount => _cartItems.length;
+  double get cartItemsTotal =>
+      _cartItems.fold(0.0, (sum, item) => sum + item.price);
+  List<MarketplaceOrder> get orders => List.unmodifiable(_orders);
+
+  bool isInCart(String listingId) =>
+      _cartItems.any((e) => e.listingId == listingId);
+
+  bool canAddToCart(Listing listing) {
+    if (listing.type == ListingType.exchange) return false;
+    if ((listing.price ?? 0) <= 0) return false;
+    if (listing.isUserListing) return false;
+    if (_currentUser != null && listing.sellerId == _currentUser!.id) {
+      return false;
+    }
+    return true;
+  }
 
   // Filtered listings logic
   List<Listing> get filteredListings {
@@ -806,6 +829,7 @@ class CzytellaProvider with ChangeNotifier {
     _pendingVerificationEmail = null;
     _loadUserScopedShelfAndWishlist(prefs);
     _loadReadNotificationIds(prefs);
+    _loadCart(prefs);
     if (wasDifferentUser) _conversations = [];
     _recalculateListingOwnership();
     _syncUserBooksWithListings();
@@ -814,6 +838,7 @@ class CzytellaProvider with ChangeNotifier {
     _syncConversationsWithBackend();
     _syncWithBackendListings();
     loadNotifications();
+    loadOrders();
   }
 
   Future<bool> register({
@@ -1025,8 +1050,10 @@ class CzytellaProvider with ChangeNotifier {
     _wishlist = [];
     _conversations = [];
     _notifications = [];
+    _orders = [];
     final prefs = await SharedPreferences.getInstance();
     _loadReadNotificationIds(prefs);
+    _loadCart(prefs);
     await prefs.remove('czytella_user_profile');
     await prefs.setBool('czytella_is_logged_in', false);
     _recalculateListingOwnership();
@@ -1334,7 +1361,8 @@ class CzytellaProvider with ChangeNotifier {
 
       // Load per-user shelf and wishlist
       _loadUserScopedShelfAndWishlist(prefs);
-    _loadReadNotificationIds(prefs);
+      _loadReadNotificationIds(prefs);
+      _loadCart(prefs);
 
       // Conversations
       _conversations = SampleData.getInitialConversations();
@@ -1353,6 +1381,7 @@ class CzytellaProvider with ChangeNotifier {
       _syncWithBackendListings();
       if (_currentUser != null) {
         _syncConversationsWithBackend();
+        loadOrders();
       }
     }
   }
@@ -1482,5 +1511,125 @@ class CzytellaProvider with ChangeNotifier {
     } catch (e) {
       debugPrint('Error saving state: $e');
     }
+  }
+
+  // ==========================================
+  // CART & MARKETPLACE ORDERS
+  // ==========================================
+
+  void _loadCart(SharedPreferences prefs) {
+    try {
+      final raw = prefs.getString(_cartPrefKey);
+      if (raw != null && raw.isNotEmpty) {
+        final List decoded = json.decode(raw);
+        _cartItems = decoded
+            .map((e) => CartItem.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList();
+      } else {
+        _cartItems = [];
+      }
+    } catch (_) {
+      _cartItems = [];
+    }
+  }
+
+  Future<void> _saveCart() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _cartPrefKey,
+        json.encode(_cartItems.map((e) => e.toJson()).toList()),
+      );
+    } catch (_) {}
+  }
+
+  bool addToCart(Listing listing) {
+    if (!canAddToCart(listing)) return false;
+    if (isInCart(listing.id)) return false;
+    _cartItems.add(CartItem.fromListing(listing));
+    notifyListeners();
+    _saveCart();
+    return true;
+  }
+
+  void removeFromCart(String listingId) {
+    _cartItems.removeWhere((e) => e.listingId == listingId);
+    notifyListeners();
+    _saveCart();
+  }
+
+  void clearCart() {
+    _cartItems.clear();
+    notifyListeners();
+    _saveCart();
+  }
+
+  Future<void> loadOrders() async {
+    if (_currentUser == null) return;
+    final fetched = await ApiService.fetchOrders(
+      buyerId: _currentUser!.id,
+      email: _currentUser!.email,
+    );
+    _orders = fetched;
+    notifyListeners();
+  }
+
+  Future<Map<String, dynamic>> checkoutCart({
+    required DeliveryProviderOption deliveryProvider,
+    required String deliveryAddress,
+    String paczkomatCode = '',
+  }) async {
+    if (_currentUser == null) {
+      return {
+        'success': false,
+        'error': 'Zaloguj się, aby kupić książki.',
+      };
+    }
+    if (_cartItems.isEmpty) {
+      return {
+        'success': false,
+        'error': 'Koszyk jest pusty.',
+      };
+    }
+
+    final itemsToBuy = List<CartItem>.from(_cartItems);
+    final res = await ApiService.createOrder(
+      buyerId: _currentUser!.id,
+      buyerEmail: _currentUser!.email,
+      buyerName: _currentUser!.name,
+      deliveryProvider: deliveryProvider.apiKey,
+      deliveryAddress: deliveryAddress.trim(),
+      paczkomatCode: paczkomatCode.trim().toUpperCase(),
+      items: itemsToBuy,
+    );
+
+    if (res['success'] == true) {
+      final purchasedIds = itemsToBuy.map((e) => e.listingId).toSet();
+      _cartItems.removeWhere((e) => purchasedIds.contains(e.listingId));
+      _listings.removeWhere((l) => purchasedIds.contains(l.id));
+      final order = res['order'] as MarketplaceOrder?;
+      if (order != null) {
+        _orders.insert(0, order);
+      }
+      await _saveCart();
+      await _saveState();
+      notifyListeners();
+      await loadNotifications();
+    }
+    return res;
+  }
+
+  Future<Map<String, dynamic>> advanceOrderDelivery(String orderId) async {
+    final res = await ApiService.advanceOrderDelivery(orderId);
+    if (res['success'] == true && res['order'] is MarketplaceOrder) {
+      final updated = res['order'] as MarketplaceOrder;
+      final idx = _orders.indexWhere((o) => o.id == updated.id);
+      if (idx != -1) {
+        _orders[idx] = updated;
+      }
+      notifyListeners();
+      await loadNotifications();
+    }
+    return res;
   }
 }

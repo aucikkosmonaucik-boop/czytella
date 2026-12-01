@@ -1,0 +1,729 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../models/order.dart';
+import '../providers/czytella_provider.dart';
+import 'auth_dialog.dart';
+import 'notifications_dialog.dart';
+
+class CartDialog extends StatefulWidget {
+  final int initialTab;
+
+  const CartDialog({super.key, this.initialTab = 0});
+
+  static Future<void> show(BuildContext context, {int initialTab = 0}) {
+    return showDialog<void>(
+      context: context,
+      builder: (ctx) => CartDialog(initialTab: initialTab),
+    );
+  }
+
+  @override
+  State<CartDialog> createState() => _CartDialogState();
+}
+
+class _CartDialogState extends State<CartDialog>
+    with SingleTickerProviderStateMixin {
+  late TabController _tabController;
+  DeliveryProviderOption _selectedProvider = DeliveryProviderOption.all.first;
+  final TextEditingController _paczkomatCtrl = TextEditingController();
+  final TextEditingController _addressCtrl = TextEditingController();
+  bool _isSubmitting = false;
+  String? _advancingOrderId;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(
+      length: 2,
+      vsync: this,
+      initialIndex: widget.initialTab.clamp(0, 1),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final provider = context.read<CzytellaProvider>();
+      if (provider.currentUser != null) {
+        _addressCtrl.text = provider.currentUser!.city;
+        provider.loadOrders();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    _paczkomatCtrl.dispose();
+    _addressCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submitOrder(CzytellaProvider provider) async {
+    if (!provider.isAuthenticated) {
+      final loggedIn = await AuthDialog.show(context);
+      if (loggedIn != true || !mounted) return;
+    }
+
+    final paczkomat = _paczkomatCtrl.text.trim().toUpperCase();
+    final address = _addressCtrl.text.trim();
+
+    if (_selectedProvider.requiresPaczkomatCode &&
+        paczkomat.isEmpty &&
+        address.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Podaj kod Paczkomatu InPost (np. WAW01M) lub miasto.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    if (_selectedProvider.requiresAddress && address.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Podaj adres dostawy.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isSubmitting = true);
+    final res = await provider.checkoutCart(
+      deliveryProvider: _selectedProvider,
+      deliveryAddress: address,
+      paczkomatCode: paczkomat,
+    );
+    if (!mounted) return;
+    setState(() => _isSubmitting = false);
+
+    if (res['success'] == true) {
+      final order = res['order'] as MarketplaceOrder?;
+      _tabController.animateTo(1);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            order != null
+                ? 'Kupiono! Przesyłka ${order.deliveryProviderName} (${order.trackingNumber}). Wysłaliśmy powiadomienie o dostawie!'
+                : 'Zamówienie złożone! Wysłaliśmy powiadomienie o dostawie.',
+          ),
+          backgroundColor: const Color(0xFF1E5128),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 5),
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            res['error']?.toString() ?? 'Nie udało się sfinalizować zakupu.',
+          ),
+          backgroundColor: Colors.red.shade700,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  Future<void> _advanceDelivery(
+      CzytellaProvider provider, MarketplaceOrder order) async {
+    setState(() => _advancingOrderId = order.id);
+    final res = await provider.advanceOrderDelivery(order.id);
+    if (!mounted) return;
+    setState(() => _advancingOrderId = null);
+
+    if (res['success'] == true) {
+      final updated = res['order'] as MarketplaceOrder?;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            updated != null
+                ? 'Nowy status dostawy: ${updated.statusLabel}. Sprawdź powiadomienia!'
+                : 'Zaktualizowano status dostawy.',
+          ),
+          backgroundColor: const Color(0xFF1E5128),
+          behavior: SnackBarBehavior.floating,
+          action: SnackBarAction(
+            label: 'Powiadomienia',
+            textColor: const Color(0xFFFFC107),
+            onPressed: () {
+              if (mounted) NotificationsDialog.show(context);
+            },
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = context.watch<CzytellaProvider>();
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final items = provider.cartItems;
+    final orders = provider.orders;
+
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 620,
+          maxHeight: MediaQuery.of(context).size.height * 0.88,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Header
+            Container(
+              padding: const EdgeInsets.fromLTRB(20, 16, 12, 10),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF141914) : const Color(0xFF1E5128),
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(20)),
+              ),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.shopping_bag_rounded,
+                          color: Color(0xFFFFC107), size: 22),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Targ Książek – Koszyk i Zakupy',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 16,
+                              ),
+                            ),
+                            Text(
+                              'Kupuj książki od innych czytelników w całej Polsce',
+                              style: TextStyle(
+                                color: Colors.white70,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close, color: Colors.white),
+                        onPressed: () => Navigator.of(context).pop(),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  TabBar(
+                    controller: _tabController,
+                    indicatorColor: const Color(0xFFFFC107),
+                    labelColor: Colors.white,
+                    unselectedLabelColor: Colors.white70,
+                    labelStyle: const TextStyle(
+                        fontWeight: FontWeight.bold, fontSize: 12.5),
+                    tabs: [
+                      Tab(text: 'Koszyk (${items.length})'),
+                      Tab(text: 'Moje zakupy (${orders.length})'),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+
+            // Body
+            Expanded(
+              child: TabBarView(
+                controller: _tabController,
+                children: [
+                  _buildCartTab(context, provider, items, theme, isDark),
+                  _buildOrdersTab(context, provider, orders, theme, isDark),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCartTab(
+    BuildContext context,
+    CzytellaProvider provider,
+    List<CartItem> items,
+    ThemeData theme,
+    bool isDark,
+  ) {
+    if (items.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.shopping_cart_outlined,
+                  size: 56, color: Colors.grey.shade400),
+              const SizedBox(height: 12),
+              const Text(
+                'Twój koszyk jest pusty',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Przeglądaj oferty sprzedażowe użytkowników i dodaj wybrane książki do koszyka.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final itemsTotal = provider.cartItemsTotal;
+    final deliveryCost = _selectedProvider.cost;
+    final grandTotal = itemsTotal + deliveryCost;
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Cart items
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Wybrane książki',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+              ),
+              TextButton.icon(
+                onPressed: () => provider.clearCart(),
+                icon: const Icon(Icons.delete_sweep_outlined, size: 16),
+                label: const Text('Wyczyść', style: TextStyle(fontSize: 12)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          ...items.map(
+            (item) => Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? Colors.white.withOpacity(0.04)
+                    : const Color(0xFFF6F8F6),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: isDark ? Colors.grey.shade800 : Colors.grey.shade200,
+                ),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.menu_book_rounded,
+                      color: Color(0xFF2E7D32), size: 28),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.title,
+                          style: const TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 13.5),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          '${item.author} • Sprzedawca: ${item.sellerName} (${item.sellerCity})',
+                          style: TextStyle(
+                              fontSize: 11.5, color: Colors.grey.shade600),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${item.price.toStringAsFixed(2)} zł',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13.5,
+                      color: isDark
+                          ? const Color(0xFF86E875)
+                          : const Color(0xFF1E5128),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close, size: 18),
+                    tooltip: 'Usuń z koszyka',
+                    onPressed: () => provider.removeFromCart(item.listingId),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 14),
+          const Text(
+            'Wybierz dostawcę',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+          ),
+          const SizedBox(height: 8),
+          ...DeliveryProviderOption.all.map((opt) {
+            final isSelected = _selectedProvider.id == opt.id;
+            return Container(
+              margin: const EdgeInsets.only(bottom: 6),
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? (isDark
+                        ? const Color(0xFF1B341E)
+                        : const Color(0xFFEAF5EA))
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: isSelected
+                      ? const Color(0xFF2E7D32)
+                      : (isDark ? Colors.grey.shade800 : Colors.grey.shade300),
+                  width: isSelected ? 1.5 : 1,
+                ),
+              ),
+              child: RadioListTile<DeliveryProviderOption>(
+                value: opt,
+                groupValue: _selectedProvider,
+                dense: true,
+                activeColor: const Color(0xFF2E7D32),
+                onChanged: (val) {
+                  if (val != null) setState(() => _selectedProvider = val);
+                },
+                title: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        opt.name,
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 13),
+                      ),
+                    ),
+                    Text(
+                      opt.cost == 0
+                          ? 'Bezpłatnie'
+                          : '${opt.cost.toStringAsFixed(2)} zł',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12.5,
+                        color: isDark
+                            ? const Color(0xFF86E875)
+                            : const Color(0xFF1E5128),
+                      ),
+                    ),
+                  ],
+                ),
+                subtitle: Text(
+                  opt.subtitle,
+                  style: const TextStyle(fontSize: 11.5),
+                ),
+              ),
+            );
+          }),
+
+          const SizedBox(height: 12),
+          if (_selectedProvider.requiresPaczkomatCode) ...[
+            TextField(
+              controller: _paczkomatCtrl,
+              textCapitalization: TextCapitalization.characters,
+              decoration: InputDecoration(
+                labelText: 'Kod Paczkomatu InPost (np. WAW01M, KRA12A)',
+                prefixIcon: const Icon(Icons.inventory_2_outlined),
+                border:
+                    OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+          if (_selectedProvider.id != DeliveryProviderId.odbiorOsobisty)
+            TextField(
+              controller: _addressCtrl,
+              decoration: InputDecoration(
+                labelText: _selectedProvider.requiresPaczkomatCode
+                    ? 'Miasto / ulica (opcjonalnie przy Paczkomacie)'
+                    : 'Adres dostawy (ulica, kod pocztowy, miasto)',
+                prefixIcon: const Icon(Icons.location_on_outlined),
+                border:
+                    OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+            ),
+
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: isDark
+                  ? Colors.white.withOpacity(0.05)
+                  : const Color(0xFFF3F7F3),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: isDark ? Colors.grey.shade800 : Colors.green.shade200,
+              ),
+            ),
+            child: Column(
+              children: [
+                _summaryRow('Książki (${items.length}):',
+                    '${itemsTotal.toStringAsFixed(2)} zł'),
+                const SizedBox(height: 4),
+                _summaryRow(
+                  'Dostawa (${_selectedProvider.name}):',
+                  deliveryCost == 0
+                      ? '0.00 zł'
+                      : '${deliveryCost.toStringAsFixed(2)} zł',
+                ),
+                const Divider(height: 16),
+                _summaryRow(
+                  'Razem do zapłaty:',
+                  '${grandTotal.toStringAsFixed(2)} zł',
+                  isBold: true,
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: isDark
+                    ? const Color(0xFF2E7D32)
+                    : const Color(0xFF1E5128),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 15),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              icon: _isSubmitting
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.shopping_cart_checkout_rounded),
+              label: Text(
+                _isSubmitting
+                    ? 'Przetwarzanie zakupu...'
+                    : 'Kup i zapłać (${grandTotal.toStringAsFixed(2)} zł)',
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                ),
+              ),
+              onPressed: _isSubmitting ? null : () => _submitOrder(provider),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _summaryRow(String label, String value, {bool isBold = false}) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: isBold ? 14 : 12.5,
+              fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
+            ),
+          ),
+        ),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: isBold ? 15.5 : 12.5,
+            fontWeight: isBold ? FontWeight.w900 : FontWeight.w600,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildOrdersTab(
+    BuildContext context,
+    CzytellaProvider provider,
+    List<MarketplaceOrder> orders,
+    ThemeData theme,
+    bool isDark,
+  ) {
+    if (!provider.isAuthenticated) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.lock_outline, size: 48, color: Colors.grey),
+              const SizedBox(height: 10),
+              const Text(
+                'Zaloguj się, aby zobaczyć swoje zakupy i status dostaw.',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 14),
+              FilledButton(
+                onPressed: () => AuthDialog.show(context),
+                child: const Text('Zaloguj się'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (orders.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.local_shipping_outlined,
+                  size: 56, color: Colors.grey.shade400),
+              const SizedBox(height: 12),
+              const Text(
+                'Brak zrealizowanych zakupów',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Tutaj pojawią się Twoje zamówienia, numery przesyłek oraz powiadomienia o dostawie.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.all(16),
+      itemCount: orders.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 12),
+      itemBuilder: (ctx, index) {
+        final order = orders[index];
+        final isDelivered = order.status == 'delivered';
+        final isAdvancing = _advancingOrderId == order.id;
+
+        return Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: isDark
+                ? Colors.white.withOpacity(0.04)
+                : const Color(0xFFF8FAF8),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: isDelivered
+                  ? Colors.green.shade400
+                  : (isDark ? Colors.grey.shade800 : Colors.grey.shade300),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${order.deliveryProviderName} • ${order.trackingNumber}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: isDelivered
+                          ? Colors.green.withOpacity(0.15)
+                          : Colors.amber.withOpacity(0.2),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      order.statusLabel,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: isDelivered
+                            ? Colors.green.shade700
+                            : Colors.amber.shade900,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              ...order.items.map(
+                (it) => Padding(
+                  padding: const EdgeInsets.only(bottom: 3),
+                  child: Text(
+                    '• ${it.title} (${it.author}) – ${it.price.toStringAsFixed(2)} zł',
+                    style: const TextStyle(fontSize: 12.5),
+                  ),
+                ),
+              ),
+              if (order.paczkomatCode.isNotEmpty ||
+                  order.deliveryAddress.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Dostawa: ${order.paczkomatCode.isNotEmpty ? "Paczkomat ${order.paczkomatCode} " : ""}${order.deliveryAddress}',
+                  style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600),
+                ),
+              ],
+              const SizedBox(height: 6),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Suma: ${order.totalAmount.toStringAsFixed(2)} zł',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                    ),
+                  ),
+                  if (!isDelivered)
+                    OutlinedButton.icon(
+                      onPressed: isAdvancing
+                          ? null
+                          : () => _advanceDelivery(provider, order),
+                      icon: isAdvancing
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.local_shipping_outlined, size: 15),
+                      label: const Text(
+                        'Aktualizuj status dostawy',
+                        style: TextStyle(fontSize: 11.5),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}

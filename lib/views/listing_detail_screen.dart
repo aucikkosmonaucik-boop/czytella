@@ -15,6 +15,7 @@ import '../widgets/book_cover_widget.dart';
 import '../widgets/safe_exchange_badge.dart';
 import 'chat_detail_screen.dart';
 import 'auth_dialog.dart';
+import 'cart_dialog.dart';
 
 class ListingDetailScreen extends StatefulWidget {
   final Listing listing;
@@ -1261,73 +1262,125 @@ $shareUrl'''
                     ),
                   ],
                 )
-              : Row(
+              : Wrap(
+                  spacing: 10,
+                  runSpacing: 8,
                   children: [
-                    // Propose Exchange Button
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        icon: const Icon(Icons.swap_horiz),
-                        label: const Text('Zaproponuj wymianę'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: isDark ? const Color(0xFF86E875) : const Color(0xFF1E5128),
-                          side: BorderSide(color: isDark ? const Color(0xFF4E9F3D) : const Color(0xFF1E5128)),
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
+                    if (provider.canAddToCart(_currentListing))
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          icon: Icon(
+                            provider.isInCart(_currentListing.id)
+                                ? Icons.shopping_cart_checkout
+                                : Icons.add_shopping_cart_rounded,
                           ),
-                        ),
-                        onPressed: () {
-                          if (!provider.isAuthenticated) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                    'Zaloguj się, aby zaproponować wymianę książek.'),
-                              ),
-                            );
-                            AuthDialog.show(context);
-                            return;
-                          }
-                          _openExchangeProposalModal(context, provider);
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-
-                    // Open Internal Chat Button
-                    Expanded(
-                      child: FilledButton.icon(
-                        icon: const Icon(Icons.chat_outlined),
-                        label: const Text('Napisz na czacie'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: isDark ? const Color(0xFF2E7D32) : const Color(0xFF1E5128),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
+                          label: Text(
+                            provider.isInCart(_currentListing.id)
+                                ? 'W koszyku – Przejdź do zakupu (${_currentListing.price?.toStringAsFixed(0) ?? "--"} zł)'
+                                : 'Dodaj do koszyka (${_currentListing.price?.toStringAsFixed(0) ?? "--"} zł)',
+                            style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
-                        ),
-                        onPressed: () {
-                          if (!provider.isAuthenticated) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                    'Zaloguj się, aby pisać na czacie z właścicielem oferty.'),
-                              ),
-                            );
-                            AuthDialog.show(context);
-                            return;
-                          }
-                          final conv = provider
-                              .getOrCreateConversationForListing(_currentListing);
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (ctx) =>
-                                  ChatDetailScreen(conversation: conv),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: Colors.teal.shade700,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
                             ),
-                          );
-                        },
+                          ),
+                          onPressed: () {
+                            if (provider.isInCart(_currentListing.id)) {
+                              CartDialog.show(context);
+                            } else {
+                              provider.addToCart(_currentListing);
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'Dodano „${_currentListing.book.title}” do koszyka.',
+                                  ),
+                                  behavior: SnackBarBehavior.floating,
+                                  action: SnackBarAction(
+                                    label: 'Kup teraz',
+                                    onPressed: () => CartDialog.show(context),
+                                  ),
+                                ),
+                              );
+                            }
+                          },
+                        ),
                       ),
+                    Row(
+                      children: [
+                        if (_currentListing.type != ListingType.sale) ...[
+                          // Propose Exchange Button
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              icon: const Icon(Icons.swap_horiz),
+                              label: const Text('Zaproponuj wymianę'),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: isDark ? const Color(0xFF86E875) : const Color(0xFF1E5128),
+                                side: BorderSide(color: isDark ? const Color(0xFF4E9F3D) : const Color(0xFF1E5128)),
+                                padding: const EdgeInsets.symmetric(vertical: 14),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                              onPressed: () {
+                                if (!provider.isAuthenticated) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                          'Zaloguj się, aby zaproponować wymianę książek.'),
+                                    ),
+                                  );
+                                  AuthDialog.show(context);
+                                  return;
+                                }
+                                _openExchangeProposalModal(context, provider);
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                        ],
+
+                        // Open Internal Chat Button
+                        Expanded(
+                          child: FilledButton.icon(
+                            icon: const Icon(Icons.chat_outlined),
+                            label: const Text('Napisz na czacie'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: isDark ? const Color(0xFF2E7D32) : const Color(0xFF1E5128),
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            onPressed: () {
+                              if (!provider.isAuthenticated) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                        'Zaloguj się, aby pisać na czacie z właścicielem oferty.'),
+                                  ),
+                                );
+                                AuthDialog.show(context);
+                                return;
+                              }
+                              final conv = provider
+                                  .getOrCreateConversationForListing(_currentListing);
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (ctx) =>
+                                      ChatDetailScreen(conversation: conv),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),

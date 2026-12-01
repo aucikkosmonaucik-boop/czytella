@@ -54,6 +54,7 @@ let inMemoryConversations = [];
 let inMemoryMessages = [];
 let inMemoryNotifications = [];
 let inMemoryNotificationReads = {};
+let inMemoryOrders = [];
 
 const SUPER_ADMIN_EMAILS = new Set([
   'aucikkosmonaucik@gmail.com',
@@ -175,6 +176,25 @@ async function initTables() {
       read_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (notification_id, user_email)
     );
+
+    CREATE TABLE IF NOT EXISTS orders (
+      id VARCHAR(64) PRIMARY KEY,
+      buyer_id VARCHAR(64) NOT NULL,
+      buyer_email VARCHAR(180) NOT NULL,
+      buyer_name VARCHAR(120) NOT NULL,
+      delivery_provider VARCHAR(64) NOT NULL,
+      delivery_provider_name VARCHAR(120) NOT NULL,
+      delivery_cost NUMERIC(10, 2) NOT NULL DEFAULT 0,
+      delivery_address TEXT,
+      paczkomat_code VARCHAR(64),
+      items_json JSONB NOT NULL,
+      items_total NUMERIC(10, 2) NOT NULL DEFAULT 0,
+      total_amount NUMERIC(10, 2) NOT NULL DEFAULT 0,
+      status VARCHAR(32) NOT NULL DEFAULT 'paid',
+      tracking_number VARCHAR(64) NOT NULL,
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    );
   `;
   try {
     await pool.query(sql);
@@ -190,6 +210,7 @@ async function initTables() {
         ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_code VARCHAR(16);
         ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_expires_at TIMESTAMP WITH TIME ZONE;
         ALTER TABLE listings ADD COLUMN IF NOT EXISTS views_count INT DEFAULT 0;
+        ALTER TABLE listings ADD COLUMN IF NOT EXISTS is_sold BOOLEAN DEFAULT false;
         UPDATE users SET is_admin = true, is_verified = true WHERE LOWER(email) IN ('aucikkosmonaucik@gmail.com', 'admin@czytella.pl');
       `);
 
@@ -388,6 +409,7 @@ app.get('/api/listings', async (req, res) => {
            FROM listing_favorites
            WHERE user_id = $1
          ) uf ON uf.listing_id = l.id
+         WHERE COALESCE(l.is_sold, false) = false
          ORDER BY l.created_at DESC`,
         [userId]
       );
@@ -414,7 +436,7 @@ app.get('/api/listings', async (req, res) => {
       return res.status(500).json({ error: 'Failed to fetch listings' });
     }
   }
-  res.json(inMemoryListings);
+  res.json(inMemoryListings.filter(l => !l.isSold));
 });
 
 // GET /api/listings/:id
@@ -2274,6 +2296,365 @@ app.post('/api/notifications/read-all', async (req, res) => {
     }
   }
   return res.json({ success: true });
+});
+
+// ── Marketplace Orders & Delivery API Endpoints ────────────────────────────────
+
+const DELIVERY_PROVIDERS = {
+  inpost_paczkomat: { name: 'InPost Paczkomat 24/7', cost: 11.99, prefix: 'INP' },
+  inpost_kurier: { name: 'InPost Kurier', cost: 15.99, prefix: 'INK' },
+  orlen_paczka: { name: 'Orlen Paczka', cost: 9.99, prefix: 'ORL' },
+  dpd: { name: 'DPD Kurier / Pickup', cost: 14.99, prefix: 'DPD' },
+  poczta_polska: { name: 'Poczta Polska (Pocztex)', cost: 12.50, prefix: 'POC' },
+  odbior_osobisty: { name: 'Odbiór osobisty', cost: 0.00, prefix: 'ODB' },
+};
+
+const ORDER_STATUS_FLOW = ['paid', 'shipped', 'in_transit', 'delivered'];
+
+async function createSystemNotification({ targetEmail, title, message, type = 'success', senderEmail = 'targ@czytella.pl' }) {
+  const notifId = `notif_ord_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const cleanTarget = targetEmail ? String(targetEmail).trim().toLowerCase() : null;
+  if (pool) {
+    await pool.query(
+      `INSERT INTO notifications (id, target_email, title, message, type, sender_email, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, NOW())`,
+      [notifId, cleanTarget, title, message, type, senderEmail]
+    );
+  } else {
+    inMemoryNotifications.unshift({
+      id: notifId,
+      targetEmail: cleanTarget,
+      title,
+      message,
+      type,
+      senderEmail,
+      createdAt: new Date().toISOString(),
+    });
+  }
+  return notifId;
+}
+
+function mapOrderRow(r) {
+  return {
+    id: r.id,
+    buyerId: r.buyer_id,
+    buyerEmail: r.buyer_email,
+    buyerName: r.buyer_name,
+    deliveryProvider: r.delivery_provider,
+    deliveryProviderName: r.delivery_provider_name,
+    deliveryCost: Number(r.delivery_cost || 0),
+    deliveryAddress: r.delivery_address || '',
+    paczkomatCode: r.paczkomat_code || '',
+    items: Array.isArray(r.items_json) ? r.items_json : [],
+    itemsTotal: Number(r.items_total || 0),
+    totalAmount: Number(r.total_amount || 0),
+    status: r.status || 'paid',
+    trackingNumber: r.tracking_number || '',
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  };
+}
+
+// GET /api/orders?buyerId=...&email=...
+app.get('/api/orders', async (req, res) => {
+  const buyerId = String(req.query.buyerId || '').trim();
+  const buyerEmail = String(req.query.email || '').trim().toLowerCase();
+  if (!buyerId && !buyerEmail) {
+    return res.status(400).json({ error: 'Missing buyerId or email' });
+  }
+
+  if (pool) {
+    try {
+      const { rows } = await pool.query(
+        `SELECT * FROM orders
+         WHERE ($1 <> '' AND buyer_id = $1) OR ($2 <> '' AND LOWER(buyer_email) = $2)
+         ORDER BY created_at DESC`,
+        [buyerId, buyerEmail]
+      );
+      return res.json(rows.map(mapOrderRow));
+    } catch (err) {
+      console.error('Error fetching orders:', err.message);
+      return res.status(500).json({ error: 'Błąd podczas pobierania zamówień' });
+    }
+  }
+
+  const list = inMemoryOrders.filter(o =>
+    (buyerId && o.buyerId === buyerId) ||
+    (buyerEmail && String(o.buyerEmail || '').toLowerCase() === buyerEmail)
+  );
+  return res.json(list);
+});
+
+// POST /api/orders
+app.post('/api/orders', async (req, res) => {
+  const {
+    buyerId,
+    buyerEmail,
+    buyerName,
+    deliveryProvider,
+    deliveryAddress,
+    paczkomatCode,
+    items,
+  } = req.body || {};
+
+  const cleanBuyerId = String(buyerId || '').trim();
+  const cleanBuyerEmail = String(buyerEmail || '').trim().toLowerCase();
+  const cleanBuyerName = String(buyerName || 'Czytelnik').trim();
+
+  if (!cleanBuyerId || !cleanBuyerEmail) {
+    return res.status(400).json({ error: 'Musisz być zalogowany, aby złożyć zamówienie.' });
+  }
+  if (!Array.isArray(items) || items.length === 0) {
+    return res.status(400).json({ error: 'Koszyk jest pusty.' });
+  }
+
+  const providerCfg = DELIVERY_PROVIDERS[deliveryProvider];
+  if (!providerCfg) {
+    return res.status(400).json({ error: 'Wybierz prawidłowego dostawcę.' });
+  }
+
+  const cleanAddress = String(deliveryAddress || '').trim();
+  const cleanPaczkomat = String(paczkomatCode || '').trim().toUpperCase();
+  if (deliveryProvider === 'inpost_paczkomat' && !cleanPaczkomat && !cleanAddress) {
+    return res.status(400).json({ error: 'Podaj kod Paczkomatu lub adres odbioru.' });
+  }
+  if (deliveryProvider !== 'odbior_osobisty' && deliveryProvider !== 'inpost_paczkomat' && !cleanAddress) {
+    return res.status(400).json({ error: 'Podaj adres dostawy.' });
+  }
+
+  try {
+    const verifiedItems = [];
+    for (const item of items) {
+      const listingId = String(item.listingId || item.id || '').trim();
+      if (!listingId) continue;
+
+      if (pool) {
+        const { rows } = await pool.query(
+          'SELECT id, title, author, cover_url, seller_id, seller_name, city, type, price, is_sold FROM listings WHERE id = $1',
+          [listingId]
+        );
+        if (rows.length === 0) {
+          return res.status(404).json({ error: `Ogłoszenie "${item.title || listingId}" nie istnieje lub zostało usunięte.` });
+        }
+        const row = rows[0];
+        if (row.is_sold) {
+          return res.status(409).json({ error: `Książka „${row.title}” została już kupiona przez innego użytkownika.` });
+        }
+        if (row.seller_id === cleanBuyerId) {
+          return res.status(400).json({ error: `Nie możesz kupić własnego ogłoszenia („${row.title}”).` });
+        }
+        if (row.type === 'exchange') {
+          return res.status(400).json({ error: `Książka „${row.title}” jest dostępna tylko na wymianę.` });
+        }
+        const price = Number(row.price || item.price || 0);
+        if (price <= 0) {
+          return res.status(400).json({ error: `Książka „${row.title}” nie ma określonej ceny.` });
+        }
+        verifiedItems.push({
+          listingId: row.id,
+          title: row.title,
+          author: row.author,
+          coverUrl: row.cover_url || item.coverUrl || null,
+          price,
+          sellerId: row.seller_id,
+          sellerName: row.seller_name,
+          sellerCity: row.city,
+        });
+      } else {
+        const found = inMemoryListings.find(l => l.id === listingId);
+        if (!found) {
+          return res.status(404).json({ error: `Ogłoszenie "${item.title || listingId}" nie istnieje.` });
+        }
+        if (found.isSold) {
+          return res.status(409).json({ error: `Książka „${found.book?.title || ''}” została już kupiona.` });
+        }
+        if (found.sellerId === cleanBuyerId) {
+          return res.status(400).json({ error: 'Nie możesz kupić własnego ogłoszenia.' });
+        }
+        const price = Number(found.price || item.price || 0);
+        verifiedItems.push({
+          listingId: found.id,
+          title: found.book?.title || item.title || 'Książka',
+          author: found.book?.author || item.author || '',
+          coverUrl: found.book?.coverUrl || item.coverUrl || null,
+          price,
+          sellerId: found.sellerId,
+          sellerName: found.sellerName,
+          sellerCity: found.city,
+        });
+      }
+    }
+
+    if (verifiedItems.length === 0) {
+      return res.status(400).json({ error: 'Brak prawidłowych książek w zamówieniu.' });
+    }
+
+    const itemsTotal = verifiedItems.reduce((sum, it) => sum + Number(it.price || 0), 0);
+    const deliveryCost = Number(providerCfg.cost || 0);
+    const totalAmount = Number((itemsTotal + deliveryCost).toFixed(2));
+    const orderId = `ord_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const trackingNumber = `${providerCfg.prefix}-${Date.now().toString().slice(-8)}`;
+    const nowIso = new Date().toISOString();
+
+    const orderObj = {
+      id: orderId,
+      buyerId: cleanBuyerId,
+      buyerEmail: cleanBuyerEmail,
+      buyerName: cleanBuyerName,
+      deliveryProvider,
+      deliveryProviderName: providerCfg.name,
+      deliveryCost,
+      deliveryAddress: cleanAddress,
+      paczkomatCode: cleanPaczkomat,
+      items: verifiedItems,
+      itemsTotal: Number(itemsTotal.toFixed(2)),
+      totalAmount,
+      status: 'paid',
+      trackingNumber,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    if (pool) {
+      await pool.query(
+        `INSERT INTO orders (
+          id, buyer_id, buyer_email, buyer_name, delivery_provider,
+          delivery_provider_name, delivery_cost, delivery_address, paczkomat_code,
+          items_json, items_total, total_amount, status, tracking_number
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'paid', $13)`,
+        [
+          orderId,
+          cleanBuyerId,
+          cleanBuyerEmail,
+          cleanBuyerName,
+          deliveryProvider,
+          providerCfg.name,
+          deliveryCost,
+          cleanAddress,
+          cleanPaczkomat,
+          JSON.stringify(verifiedItems),
+          orderObj.itemsTotal,
+          totalAmount,
+          trackingNumber,
+        ]
+      );
+
+      for (const it of verifiedItems) {
+        await pool.query('UPDATE listings SET is_sold = true WHERE id = $1', [it.listingId]);
+      }
+    } else {
+      inMemoryOrders.unshift(orderObj);
+      for (const it of verifiedItems) {
+        const idx = inMemoryListings.findIndex(l => l.id === it.listingId);
+        if (idx !== -1) inMemoryListings[idx].isSold = true;
+      }
+    }
+
+    const titlesSummary = verifiedItems.map(i => `„${i.title}”`).join(', ');
+    const destinationText = cleanPaczkomat
+      ? `Paczkomat ${cleanPaczkomat}${cleanAddress ? ` (${cleanAddress})` : ''}`
+      : (cleanAddress || 'Odbiór osobisty');
+
+    await createSystemNotification({
+      targetEmail: cleanBuyerEmail,
+      title: `📦 Zamówienie przyjęte – ${providerCfg.name}`,
+      message: `Kupiono: ${titlesSummary} (${totalAmount.toFixed(2)} zł). Dostawca: ${providerCfg.name} (${destinationText}). Numer przesyłki: ${trackingNumber}. Powiadomimy Cię o kolejnych etapach dostawy!`,
+      type: 'success',
+    });
+
+    // Notify each seller if we can resolve their email
+    for (const it of verifiedItems) {
+      let sellerEmail = null;
+      if (pool) {
+        const uRes = await pool.query('SELECT email FROM users WHERE id = $1 LIMIT 1', [it.sellerId]);
+        if (uRes.rows.length > 0) sellerEmail = uRes.rows[0].email;
+      } else {
+        const u = Object.values(inMemoryUsers).find(u => u.id === it.sellerId);
+        if (u) sellerEmail = u.email;
+      }
+      if (sellerEmail) {
+        await createSystemNotification({
+          targetEmail: sellerEmail,
+          title: '💰 Sprzedano książkę na Targu Czytella!',
+          message: `Użytkownik ${cleanBuyerName} kupił Twoją książkę „${it.title}” za ${Number(it.price).toFixed(2)} zł. Dostawa: ${providerCfg.name} (${destinationText}). Numer przesyłki: ${trackingNumber}.`,
+          type: 'success',
+        });
+      }
+    }
+
+    return res.status(201).json({ success: true, order: orderObj });
+  } catch (err) {
+    console.error('Error creating order:', err.message);
+    return res.status(500).json({ error: 'Nie udało się złożyć zamówienia.' });
+  }
+});
+
+// POST /api/orders/:id/advance-delivery
+app.post('/api/orders/:id/advance-delivery', async (req, res) => {
+  const orderId = String(req.params.id || '').trim();
+  try {
+    let order = null;
+    if (pool) {
+      const { rows } = await pool.query('SELECT * FROM orders WHERE id = $1', [orderId]);
+      if (rows.length === 0) {
+        return res.status(404).json({ error: 'Zamówienie nie istnieje.' });
+      }
+      order = mapOrderRow(rows[0]);
+    } else {
+      order = inMemoryOrders.find(o => o.id === orderId);
+      if (!order) {
+        return res.status(404).json({ error: 'Zamówienie nie istnieje.' });
+      }
+    }
+
+    const currentIdx = ORDER_STATUS_FLOW.indexOf(order.status);
+    const nextIdx = currentIdx < ORDER_STATUS_FLOW.length - 1 ? currentIdx + 1 : currentIdx;
+    const nextStatus = ORDER_STATUS_FLOW[nextIdx];
+
+    if (nextStatus === order.status) {
+      return res.json({ success: true, order, changed: false });
+    }
+
+    if (pool) {
+      await pool.query(
+        'UPDATE orders SET status = $1, updated_at = NOW() WHERE id = $2',
+        [nextStatus, orderId]
+      );
+    } else {
+      order.status = nextStatus;
+      order.updatedAt = new Date().toISOString();
+    }
+    order.status = nextStatus;
+
+    const titlesSummary = (order.items || []).map(i => `„${i.title}”`).join(', ');
+    let notifTitle = '🚚 Aktualizacja dostawy';
+    let notifMsg = '';
+    if (nextStatus === 'shipped') {
+      notifTitle = `📦 Przesyłka nadana (${order.deliveryProviderName})`;
+      notifMsg = `Twoje zamówienie (${titlesSummary}) zostało nadane przez sprzedawcę. Numer przesyłki: ${order.trackingNumber}.`;
+    } else if (nextStatus === 'in_transit') {
+      notifTitle = `🚚 Przesyłka w drodze (${order.deliveryProviderName})`;
+      notifMsg = `Paczka z książkami (${titlesSummary}) o numerze ${order.trackingNumber} jest już w drodze do Ciebie!`;
+    } else if (nextStatus === 'delivered') {
+      notifTitle = `📬 Przesyłka dostarczona! (${order.deliveryProviderName})`;
+      const targetPlace = order.paczkomatCode
+        ? `Paczkomatu ${order.paczkomatCode}`
+        : (order.deliveryAddress || 'wskazanego miejsca');
+      notifMsg = `Twoja paczka (${titlesSummary}, nr ${order.trackingNumber}) dotarła do ${targetPlace}. Miłego czytania!`;
+    }
+
+    await createSystemNotification({
+      targetEmail: order.buyerEmail,
+      title: notifTitle,
+      message: notifMsg,
+      type: 'success',
+    });
+
+    return res.json({ success: true, order, changed: true });
+  } catch (err) {
+    console.error('Error advancing delivery:', err.message);
+    return res.status(500).json({ error: 'Nie udało się zaktualizować statusu dostawy.' });
+  }
 });
 
 // ── Chat & Messages API Endpoints ──────────────────────────────────────────────

@@ -11,6 +11,7 @@ import 'auth_dialog.dart';
 import 'user_profile_dialog.dart';
 import 'admin_panel_dialog.dart';
 import 'notifications_dialog.dart';
+import 'cart_dialog.dart';
 
 class ListingsView extends StatefulWidget {
   final Function(int)? onNavigate;
@@ -486,6 +487,16 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
                     tooltip: 'Panel Administratora',
                     onPressed: () => AdminPanelDialog.show(context),
                   ),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  icon: Badge(
+                    isLabelVisible: provider.cartItemCount > 0,
+                    label: Text('${provider.cartItemCount}'),
+                    child: const Icon(Icons.shopping_cart_outlined),
+                  ),
+                  tooltip: 'Koszyk i zakupy',
+                  onPressed: () => CartDialog.show(context),
+                ),
                 IconButton(
                   visualDensity: VisualDensity.compact,
                   icon: Badge(

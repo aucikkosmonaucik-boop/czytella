@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/listing.dart';
 import '../models/user_profile.dart';
 import '../models/chat_message.dart';
+import '../models/order.dart';
 
 class AuthApiResult {
   final bool success;
@@ -717,6 +718,99 @@ class ApiService {
     } catch (e) {
       debugPrint('ApiService.deleteConversation error: $e');
       return false;
+    }
+  }
+
+  /// Fetch buyer's marketplace orders
+  static Future<List<MarketplaceOrder>> fetchOrders({
+    required String buyerId,
+    required String email,
+  }) async {
+    try {
+      final uri = _getUri(
+        '/api/orders?buyerId=${Uri.encodeQueryComponent(buyerId)}&email=${Uri.encodeQueryComponent(email)}',
+      );
+      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      if (res.statusCode == 200) {
+        final List data = json.decode(utf8.decode(res.bodyBytes));
+        return data
+            .map((e) => MarketplaceOrder.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList();
+      }
+      return [];
+    } catch (e) {
+      debugPrint('ApiService.fetchOrders error: $e');
+      return [];
+    }
+  }
+
+  /// Place a marketplace order (buy books from other users)
+  static Future<Map<String, dynamic>> createOrder({
+    required String buyerId,
+    required String buyerEmail,
+    required String buyerName,
+    required String deliveryProvider,
+    required String deliveryAddress,
+    required String paczkomatCode,
+    required List<CartItem> items,
+  }) async {
+    try {
+      final uri = _getUri('/api/orders');
+      final res = await _postJson(uri, {
+        'buyerId': buyerId,
+        'buyerEmail': buyerEmail,
+        'buyerName': buyerName,
+        'deliveryProvider': deliveryProvider,
+        'deliveryAddress': deliveryAddress,
+        'paczkomatCode': paczkomatCode,
+        'items': items.map((e) => e.toJson()).toList(),
+      });
+      final decoded = json.decode(utf8.decode(res.bodyBytes));
+      if (res.statusCode == 200 || res.statusCode == 201) {
+        return {
+          'success': true,
+          'order': decoded['order'] != null
+              ? MarketplaceOrder.fromJson(
+                  Map<String, dynamic>.from(decoded['order'] as Map))
+              : null,
+        };
+      }
+      return {
+        'success': false,
+        'error': decoded['error'] ?? 'Nie udało się złożyć zamówienia.',
+      };
+    } catch (e) {
+      debugPrint('ApiService.createOrder error: $e');
+      return {
+        'success': false,
+        'error': 'Błąd połączenia z serwerem: $e',
+      };
+    }
+  }
+
+  /// Advance order delivery status and trigger delivery notification
+  static Future<Map<String, dynamic>> advanceOrderDelivery(String orderId) async {
+    try {
+      final uri = _getUri('/api/orders/$orderId/advance-delivery');
+      final res = await _postJson(uri, {});
+      final decoded = json.decode(utf8.decode(res.bodyBytes));
+      if (res.statusCode == 200) {
+        return {
+          'success': true,
+          'changed': decoded['changed'] == true,
+          'order': decoded['order'] != null
+              ? MarketplaceOrder.fromJson(
+                  Map<String, dynamic>.from(decoded['order'] as Map))
+              : null,
+        };
+      }
+      return {
+        'success': false,
+        'error': decoded['error'] ?? 'Nie udało się zaktualizować dostawy.',
+      };
+    } catch (e) {
+      debugPrint('ApiService.advanceOrderDelivery error: $e');
+      return {'success': false, 'error': 'Błąd połączenia: $e'};
     }
   }
 }

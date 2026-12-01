@@ -5,6 +5,7 @@ import '../models/book.dart';
 import '../providers/czytella_provider.dart';
 import '../services/distance_service.dart';
 import '../views/listing_detail_screen.dart';
+import '../views/cart_dialog.dart';
 import 'book_cover_widget.dart';
 
 class ListingCard extends StatefulWidget {
@@ -326,6 +327,93 @@ class _ListingCardState extends State<ListingCard> {
                         ),
                       ],
                     ),
+                    if (provider.canAddToCart(listing)) ...[
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: Builder(
+                          builder: (ctx) {
+                            final inCart = provider.isInCart(listing.id);
+                            return InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: () {
+                                if (inCart) {
+                                  CartDialog.show(context);
+                                } else {
+                                  final added = provider.addToCart(listing);
+                                  if (added) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          'Dodano „${listing.book.title}” do koszyka.',
+                                        ),
+                                        behavior: SnackBarBehavior.floating,
+                                        action: SnackBarAction(
+                                          label: 'Koszyk',
+                                          onPressed: () =>
+                                              CartDialog.show(context),
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                }
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 5),
+                                decoration: BoxDecoration(
+                                  color: inCart
+                                      ? (isDark
+                                          ? const Color(0xFF2E7D32)
+                                          : const Color(0xFF1E5128))
+                                      : (isDark
+                                          ? Colors.teal.shade900
+                                              .withOpacity(0.45)
+                                          : Colors.teal.shade50),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: inCart
+                                        ? Colors.transparent
+                                        : (isDark
+                                            ? Colors.teal.shade700
+                                            : Colors.teal.shade300),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      inCart
+                                          ? Icons.shopping_cart_checkout
+                                          : Icons.add_shopping_cart_rounded,
+                                      size: 14,
+                                      color: inCart
+                                          ? Colors.white
+                                          : (isDark
+                                              ? Colors.teal.shade200
+                                              : Colors.teal.shade800),
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      inCart ? 'W koszyku' : 'Do koszyka',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                        color: inCart
+                                            ? Colors.white
+                                            : (isDark
+                                                ? Colors.teal.shade200
+                                                : Colors.teal.shade800),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
