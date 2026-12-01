@@ -1294,18 +1294,47 @@ $shareUrl'''
                               CartDialog.show(context);
                             } else {
                               provider.addToCart(_currentListing);
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Dodano „${_currentListing.book.title}” do koszyka.',
+                              ScaffoldMessenger.of(context)
+                                ..clearSnackBars()
+                                ..showSnackBar(
+                                  SnackBar(
+                                    backgroundColor: const Color(0xFF1E5128),
+                                    elevation: 8,
+                                    behavior: SnackBarBehavior.floating,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                      side: const BorderSide(
+                                        color: Color(0xFF86E875),
+                                        width: 1.2,
+                                      ),
+                                    ),
+                                    content: Row(
+                                      children: [
+                                        const Icon(
+                                          Icons.check_circle_rounded,
+                                          color: Color(0xFFFFC107),
+                                          size: 20,
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: Text(
+                                            'Dodano „${_currentListing.book.title}” do koszyka',
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 13.5,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    action: SnackBarAction(
+                                      label: 'KUP TERAZ',
+                                      textColor: const Color(0xFFFFC107),
+                                      onPressed: () => CartDialog.show(context),
+                                    ),
                                   ),
-                                  behavior: SnackBarBehavior.floating,
-                                  action: SnackBarAction(
-                                    label: 'Kup teraz',
-                                    onPressed: () => CartDialog.show(context),
-                                  ),
-                                ),
-                              );
+                                );
                             }
                           },
                         ),
