@@ -306,12 +306,17 @@ class MarketplaceOrder {
     }
   }
 
+  bool get isAwaitingPayment =>
+      status == 'awaiting_payment' || paymentStatus == 'pending_payment';
+
   String get statusLabel {
     switch (status) {
       case 'awaiting_payment':
         return 'Oczekuje na opłacenie (Stripe)';
       case 'paid':
-        return 'Opłacone – oczekuje na nadanie';
+        return paymentStatus == 'cod_pending'
+            ? 'Przyjęte (przy odbiorze) – oczekuje na nadanie'
+            : 'Opłacone – oczekuje na nadanie';
       case 'shipped':
         return 'Nadane przez sprzedawcę';
       case 'in_transit':
@@ -326,6 +331,7 @@ class MarketplaceOrder {
   }
 
   int get statusStepIndex {
+    if (isAwaitingPayment) return -1;
     switch (status) {
       case 'paid':
         return 0;
@@ -338,13 +344,14 @@ class MarketplaceOrder {
       case 'completed':
         return 4;
       default:
-        return 0;
+        return -1;
     }
   }
 
   factory MarketplaceOrder.fromJson(Map<String, dynamic> json) {
     final rawItems = (json['items'] as List<dynamic>?) ?? const [];
     final itemsTotal = (json['itemsTotal'] as num?)?.toDouble() ?? 0.0;
+    final rawStatus = json['status'] as String? ?? 'awaiting_payment';
     return MarketplaceOrder(
       id: json['id'] as String? ?? '',
       buyerId: json['buyerId'] as String? ?? '',
@@ -354,7 +361,9 @@ class MarketplaceOrder {
       buyerPostalCity: json['buyerPostalCity'] as String? ?? '',
       paymentMethod: json['paymentMethod'] as String? ?? 'blik',
       paymentStatus: json['paymentStatus'] as String? ??
-          ((json['paymentMethod'] == 'cod') ? 'cod_pending' : 'paid'),
+          ((json['paymentMethod'] == 'cod')
+              ? 'cod_pending'
+              : (rawStatus == 'awaiting_payment' ? 'pending_payment' : 'paid')),
       settlementStatus: json['settlementStatus'] as String? ?? 'pending',
       platformFee: (json['platformFee'] as num?)?.toDouble() ?? 0.0,
       sellerPayout: (json['sellerPayout'] as num?)?.toDouble() ?? itemsTotal,

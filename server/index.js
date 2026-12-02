@@ -2672,6 +2672,11 @@ app.post('/api/orders', async (req, res) => {
     const platformFee = 0.0;
     const sellerPayout = Number((itemsTotal - platformFee).toFixed(2));
     const useStripeCheckout = Boolean(stripe) && cleanPaymentMethod !== 'cod';
+    if (cleanPaymentMethod !== 'cod' && !stripe) {
+      return res.status(503).json({
+        error: 'Płatności online (Stripe) nie są skonfigurowane na serwerze. Wybierz płatność przy odbiorze.',
+      });
+    }
     const initialStatus = useStripeCheckout ? 'awaiting_payment' : 'paid';
     const paymentStatus = cleanPaymentMethod === 'cod'
       ? 'cod_pending'
@@ -2814,30 +2819,39 @@ app.post('/api/orders', async (req, res) => {
       ? `Paczkomat ${cleanPaczkomat}${cleanAddress ? ` (${cleanAddress})` : ''}`
       : (cleanAddress || 'Odbiór osobisty');
 
-    await createSystemNotification({
-      targetEmail: cleanBuyerEmail,
-      title: `📦 Zamówienie przyjęte – ${providerCfg.name}`,
-      message: `Kupiono: ${titlesSummary} (${totalAmount.toFixed(2)} zł). Dostawca: ${providerCfg.name} (${destinationText}). Numer przesyłki: ${trackingNumber}. Powiadomimy Cię o kolejnych etapach dostawy!`,
-      type: 'success',
-    });
+    if (useStripeCheckout) {
+      await createSystemNotification({
+        targetEmail: cleanBuyerEmail,
+        title: `⏳ Zamówienie utworzone – oczekuje na płatność`,
+        message: `Zamówienie ${orderId} (${titlesSummary}, ${totalAmount.toFixed(2)} zł) oczekuje na opłacenie przez Stripe. Po zaksięgowaniu płatności sprzedawca otrzyma instrukcję wysyłki.`,
+        type: 'info',
+      });
+    } else {
+      await createSystemNotification({
+        targetEmail: cleanBuyerEmail,
+        title: `📦 Zamówienie przyjęte – ${providerCfg.name}`,
+        message: `Kupiono: ${titlesSummary} (${totalAmount.toFixed(2)} zł). Dostawca: ${providerCfg.name} (${destinationText}). Numer przesyłki: ${trackingNumber}. Powiadomimy Cię o kolejnych etapach dostawy!`,
+        type: 'success',
+      });
 
-    // Notify each seller if we can resolve their email
-    for (const it of verifiedItems) {
-      let sellerEmail = null;
-      if (pool) {
-        const uRes = await pool.query('SELECT email FROM users WHERE id = $1 LIMIT 1', [it.sellerId]);
-        if (uRes.rows.length > 0) sellerEmail = uRes.rows[0].email;
-      } else {
-        const u = Object.values(inMemoryUsers).find(u => u.id === it.sellerId);
-        if (u) sellerEmail = u.email;
-      }
-      if (sellerEmail) {
-        await createSystemNotification({
-          targetEmail: sellerEmail,
-          title: '💰 Nowe zamówienie! Instrukcja wysyłki',
-          message: `Użytkownik ${cleanBuyerName} kupił Twoją książkę „${it.title}” za ${Number(it.price).toFixed(2)} zł. Instrukcja wysyłki: Otwórz Panel Sprzedawcy, wygeneruj etykietę dla przesyłki ${trackingNumber} (${providerCfg.name} -> ${destinationText}) i nadaj paczkę.`,
-          type: 'success',
-        });
+      // Notify each seller only once order is paid or COD
+      for (const it of verifiedItems) {
+        let sellerEmail = null;
+        if (pool) {
+          const uRes = await pool.query('SELECT email FROM users WHERE id = $1 LIMIT 1', [it.sellerId]);
+          if (uRes.rows.length > 0) sellerEmail = uRes.rows[0].email;
+        } else {
+          const u = Object.values(inMemoryUsers).find(u => u.id === it.sellerId);
+          if (u) sellerEmail = u.email;
+        }
+        if (sellerEmail) {
+          await createSystemNotification({
+            targetEmail: sellerEmail,
+            title: '💰 Nowe zamówienie! Instrukcja wysyłki',
+            message: `Użytkownik ${cleanBuyerName} kupił Twoją książkę „${it.title}” za ${Number(it.price).toFixed(2)} zł. Instrukcja wysyłki: Otwórz Panel Sprzedawcy, wygeneruj etykietę dla przesyłki ${trackingNumber} (${providerCfg.name} -> ${destinationText}) i nadaj paczkę.`,
+            type: 'success',
+          });
+        }
       }
     }
 
@@ -2860,6 +2874,10 @@ async function findOrderById(orderId) {
     return mapOrderRow(rows[0]);
   }
   return inMemoryOrders.find(o => o.id === orderId) || null;
+}
+
+function isOrderAwaitingPayment(order) {
+  return Boolean(order && (order.status === 'awaiting_payment' || order.paymentStatus === 'pending_payment'));
 }
 
 async function resolveSellerEmailsForOrder(order) {
@@ -2886,7 +2904,14 @@ app.post('/api/orders/:id/advance-delivery', async (req, res) => {
       return res.status(404).json({ error: 'Zamówienie nie istnieje.' });
     }
 
+    if (isOrderAwaitingPayment(order)) {
+      return res.status(400).json({ error: 'Zamówienie nie zostało jeszcze opłacone.' });
+    }
+
     const currentIdx = ORDER_STATUS_FLOW.indexOf(order.status);
+    if (currentIdx === -1) {
+      return res.status(400).json({ error: 'Nieprawidłowy status zamówienia do aktualizacji dostawy.' });
+    }
     const nextIdx = currentIdx < ORDER_STATUS_FLOW.length - 1 ? currentIdx + 1 : currentIdx;
     const nextStatus = ORDER_STATUS_FLOW[nextIdx];
 
@@ -2968,6 +2993,9 @@ app.post('/api/orders/:id/generate-label', async (req, res) => {
     if (!order) {
       return res.status(404).json({ error: 'Zamówienie nie istnieje.' });
     }
+    if (isOrderAwaitingPayment(order)) {
+      return res.status(400).json({ error: 'Nie można wygenerować etykiety dla nieopłaconego zamówienia.' });
+    }
     const nowIso = new Date().toISOString();
     if (pool) {
       await pool.query(
@@ -2998,6 +3026,9 @@ app.post('/api/orders/:id/confirm-receipt', async (req, res) => {
     const order = await findOrderById(orderId);
     if (!order) {
       return res.status(404).json({ error: 'Zamówienie nie istnieje.' });
+    }
+    if (isOrderAwaitingPayment(order)) {
+      return res.status(400).json({ error: 'Nie można potwierdzić odbioru nieopłaconego zamówienia.' });
     }
     const nowIso = new Date().toISOString();
     const canSettle = order.issueStatus !== 'open' && order.returnStatus !== 'requested' && order.returnStatus !== 'approved';
@@ -3133,6 +3164,9 @@ app.post('/api/orders/:id/request-return', async (req, res) => {
     const order = await findOrderById(orderId);
     if (!order) {
       return res.status(404).json({ error: 'Zamówienie nie istnieje.' });
+    }
+    if (isOrderAwaitingPayment(order)) {
+      return res.status(400).json({ error: 'Nie można zgłosić zwrotu dla nieopłaconego zamówienia.' });
     }
     const nowIso = new Date().toISOString();
     if (pool) {

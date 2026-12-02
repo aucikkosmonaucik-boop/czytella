@@ -454,12 +454,12 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
     bool isDark,
   ) {
     final isBusy = _busyOrderId == order.id;
-    final canAdvance =
-        order.status == 'paid' ||
-        order.status == 'shipped' ||
-        order.status == 'in_transit';
-    final canConfirm =
-        order.status == 'delivered' || order.status == 'in_transit';
+    final canAdvance = !order.isAwaitingPayment &&
+        (order.status == 'paid' ||
+            order.status == 'shipped' ||
+            order.status == 'in_transit');
+    final canConfirm = !order.isAwaitingPayment &&
+        (order.status == 'delivered' || order.status == 'in_transit');
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -496,7 +496,37 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
             ],
           ),
           const SizedBox(height: 10),
-          _buildOrderStepper(order.statusStepIndex),
+          if (order.isAwaitingPayment)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? Colors.amber.withOpacity(0.14)
+                    : Colors.amber.shade50,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.amber.shade600),
+              ),
+              child: const Row(
+                children: [
+                  Icon(Icons.hourglass_top_rounded,
+                      size: 16, color: Colors.amber),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Zamówienie nie zostało jeszcze opłacone. Dokończ płatność, aby rozpocząć realizację i śledzenie przesyłki.',
+                      style:
+                          TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            _buildOrderStepper(
+              order.statusStepIndex,
+              isCodPending: order.paymentStatus == 'cod_pending',
+            ),
           const SizedBox(height: 12),
           ...order.items.map((item) => Padding(
                 padding: const EdgeInsets.only(bottom: 6),
@@ -645,7 +675,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                       ? null
                       : () => _openReportIssueDialog(context, provider, order),
                 ),
-              if (order.returnStatus == null)
+              if (order.returnStatus == null && !order.isAwaitingPayment)
                 OutlinedButton.icon(
                   icon: const Icon(Icons.assignment_return_outlined, size: 16),
                   label: const Text('Zwrot / Reklamacja',
@@ -879,86 +909,104 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
             ],
           ),
           const SizedBox(height: 10),
-          // Shipping instructions
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: isDark
-                  ? Colors.green.withOpacity(0.10)
-                  : const Color(0xFFF3F8F3),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Colors.green.shade300),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Instrukcja wysyłki',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Przewoźnik: ${order.deliveryProviderName}\n'
-                  'Cel dostawy: $destination\n'
-                  'Telefon kupującego: ${order.buyerPhone.isNotEmpty ? order.buyerPhone : 'brak'}\n'
-                  'Numer przesyłki: ${order.trackingNumber}',
-                  style: const TextStyle(fontSize: 11.5, height: 1.4),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              OutlinedButton.icon(
-                icon: Icon(
-                  order.labelGenerated
-                      ? Icons.qr_code_2_rounded
-                      : Icons.print_outlined,
-                  size: 16,
-                ),
-                label: Text(
-                  order.labelGenerated
-                      ? 'Zobacz etykietę'
-                      : 'Generuj etykietę',
-                  style: const TextStyle(fontSize: 12),
-                ),
-                onPressed: isBusy
-                    ? null
-                    : () async {
-                        if (!order.labelGenerated) {
-                          await _runBusyOrderAction(
-                            order.id,
-                            () => provider.generateOrderLabel(order.id),
-                            'Wygenerowano etykietę nadawczą!',
-                          );
-                        }
-                        if (context.mounted) {
-                          _showShippingLabelDialog(context, order);
-                        }
-                      },
+          if (order.isAwaitingPayment)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? Colors.amber.withOpacity(0.14)
+                    : Colors.amber.shade50,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.amber.shade600),
               ),
-              if (order.status == 'paid')
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF1E5128),
+              child: const Text(
+                'Oczekuje na opłacenie przez kupującego – nie generuj etykiety i nie wysyłaj paczki przed potwierdzeniem płatności.',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+              ),
+            )
+          else ...[
+            // Shipping instructions
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? Colors.green.withOpacity(0.10)
+                    : const Color(0xFFF3F8F3),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.green.shade300),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Instrukcja wysyłki',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
                   ),
-                  icon: const Icon(Icons.local_shipping_outlined, size: 16),
-                  label: const Text('Nadaj paczkę',
-                      style: TextStyle(fontSize: 12)),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Przewoźnik: ${order.deliveryProviderName}\n'
+                    'Cel dostawy: $destination\n'
+                    'Telefon kupującego: ${order.buyerPhone.isNotEmpty ? order.buyerPhone : 'brak'}\n'
+                    'Numer przesyłki: ${order.trackingNumber}',
+                    style: const TextStyle(fontSize: 11.5, height: 1.4),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  icon: Icon(
+                    order.labelGenerated
+                        ? Icons.qr_code_2_rounded
+                        : Icons.print_outlined,
+                    size: 16,
+                  ),
+                  label: Text(
+                    order.labelGenerated
+                        ? 'Zobacz etykietę'
+                        : 'Generuj etykietę',
+                    style: const TextStyle(fontSize: 12),
+                  ),
                   onPressed: isBusy
                       ? null
-                      : () => _runBusyOrderAction(
-                            order.id,
-                            () => provider.advanceOrderDelivery(order.id),
-                            'Paczka oznaczona jako nadana! Kupujący otrzymał powiadomienie.',
-                          ),
+                      : () async {
+                          if (!order.labelGenerated) {
+                            await _runBusyOrderAction(
+                              order.id,
+                              () => provider.generateOrderLabel(order.id),
+                              'Wygenerowano etykietę nadawczą!',
+                            );
+                          }
+                          if (context.mounted) {
+                            _showShippingLabelDialog(context, order);
+                          }
+                        },
                 ),
-            ],
-          ),
+                if (order.status == 'paid')
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF1E5128),
+                    ),
+                    icon: const Icon(Icons.local_shipping_outlined, size: 16),
+                    label: const Text('Nadaj paczkę',
+                        style: TextStyle(fontSize: 12)),
+                    onPressed: isBusy
+                        ? null
+                        : () => _runBusyOrderAction(
+                              order.id,
+                              () => provider.advanceOrderDelivery(order.id),
+                              'Paczka oznaczona jako nadana! Kupujący otrzymał powiadomienie.',
+                            ),
+                  ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -1799,11 +1847,17 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
     );
   }
 
-  Widget _buildOrderStepper(int stepIndex) {
-    const labels = ['Opłacone', 'Nadane', 'W drodze', 'Dostarczone', 'Odebrane'];
+  Widget _buildOrderStepper(int stepIndex, {bool isCodPending = false}) {
+    final labels = [
+      isCodPending ? 'Przyjęte' : 'Opłacone',
+      'Nadane',
+      'W drodze',
+      'Dostarczone',
+      'Odebrane',
+    ];
     return Row(
       children: List.generate(labels.length, (i) {
-        final active = i <= stepIndex;
+        final active = stepIndex >= 0 && i <= stepIndex;
         return Expanded(
           child: Column(
             children: [

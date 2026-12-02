@@ -766,7 +766,12 @@ class _CartDialogState extends State<CartDialog>
       separatorBuilder: (_, __) => const SizedBox(height: 12),
       itemBuilder: (ctx, index) {
         final order = orders[index];
-        final isDelivered = order.status == 'delivered';
+        final isDelivered =
+            order.status == 'delivered' || order.status == 'completed';
+        final canAdvance = !order.isAwaitingPayment &&
+            (order.status == 'paid' ||
+                order.status == 'shipped' ||
+                order.status == 'in_transit');
         final isAdvancing = _advancingOrderId == order.id;
 
         return Container(
@@ -848,7 +853,7 @@ class _CartDialogState extends State<CartDialog>
                       fontSize: 13,
                     ),
                   ),
-                  if (!isDelivered)
+                  if (canAdvance)
                     OutlinedButton.icon(
                       onPressed: isAdvancing
                           ? null
