@@ -853,7 +853,42 @@ class _CartDialogState extends State<CartDialog>
                       fontSize: 13,
                     ),
                   ),
-                  if (canAdvance)
+                  if (order.isAwaitingPayment)
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF1E5128),
+                      ),
+                      onPressed: isAdvancing
+                          ? null
+                          : () async {
+                              setState(() => _advancingOrderId = order.id);
+                              final res =
+                                  await provider.resumeOrderPayment(order.id);
+                              if (!mounted) return;
+                              setState(() => _advancingOrderId = null);
+                              final url = res['checkoutUrl'] as String?;
+                              if (res['success'] == true &&
+                                  url != null &&
+                                  url.isNotEmpty) {
+                                await UrlLauncherService.openUrl(url);
+                              } else {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(res['error']?.toString() ??
+                                        'Nie udało się otworzyć płatności Stripe.'),
+                                    backgroundColor: Colors.red.shade700,
+                                    behavior: SnackBarBehavior.floating,
+                                  ),
+                                );
+                              }
+                            },
+                      icon: const Icon(Icons.payment_rounded, size: 15),
+                      label: const Text(
+                        'Dokończ płatność',
+                        style: TextStyle(fontSize: 11.5),
+                      ),
+                    )
+                  else if (canAdvance)
                     OutlinedButton.icon(
                       onPressed: isAdvancing
                           ? null

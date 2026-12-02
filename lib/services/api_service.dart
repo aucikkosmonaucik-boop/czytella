@@ -54,6 +54,11 @@ class ApiService {
 
   static String get baseUrl => _baseUrl;
 
+  static String get _clientPlatform =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+          ? 'android'
+          : 'web';
+
   static Future<void> initialize() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -770,6 +775,7 @@ class ApiService {
         'deliveryAddress': deliveryAddress,
         'paczkomatCode': paczkomatCode,
         'items': items.map((e) => e.toJson()).toList(),
+        'platform': _clientPlatform,
       });
       final decoded = json.decode(utf8.decode(res.bodyBytes));
       if (res.statusCode == 200 || res.statusCode == 201) {
@@ -914,6 +920,35 @@ class ApiService {
     );
   }
 
+  /// Resume Stripe Checkout payment for an awaiting_payment order
+  static Future<Map<String, dynamic>> resumeOrderPayment(String orderId) async {
+    try {
+      final uri = _getUri('/api/orders/$orderId/resume-payment');
+      final res = await _postJson(uri, {'platform': _clientPlatform});
+      final decoded = json.decode(utf8.decode(res.bodyBytes));
+      if (res.statusCode == 200 && decoded['checkoutUrl'] != null) {
+        return {
+          'success': true,
+          'checkoutUrl': decoded['checkoutUrl'] as String,
+          'order': decoded['order'] != null
+              ? MarketplaceOrder.fromJson(
+                  Map<String, dynamic>.from(decoded['order'] as Map))
+              : null,
+        };
+      }
+      return {
+        'success': false,
+        'error': decoded['error'] ?? 'Nie udało się wznowić płatności.',
+      };
+    } catch (e) {
+      debugPrint('ApiService.resumeOrderPayment error: $e');
+      return {
+        'success': false,
+        'error': 'Błąd połączenia z serwerem: $e',
+      };
+    }
+  }
+
   /// Create or resume Stripe Connect Express onboarding link for a seller
   static Future<Map<String, dynamic>> createStripeConnectOnboarding({
     required String userId,
@@ -921,7 +956,11 @@ class ApiService {
   }) async {
     try {
       final uri = _getUri('/api/payments/connect/onboard');
-      final res = await _postJson(uri, {'userId': userId, 'email': email});
+      final res = await _postJson(uri, {
+        'userId': userId,
+        'email': email,
+        'platform': _clientPlatform,
+      });
       final decoded = json.decode(utf8.decode(res.bodyBytes));
       if (res.statusCode == 200 && decoded['url'] != null) {
         return {

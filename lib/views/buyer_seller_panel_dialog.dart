@@ -635,6 +635,41 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
             spacing: 8,
             runSpacing: 8,
             children: [
+              if (order.isAwaitingPayment)
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF1E5128),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 8),
+                  ),
+                  icon: const Icon(Icons.payment_rounded, size: 16),
+                  label: const Text('Dokończ płatność',
+                      style: TextStyle(fontSize: 12)),
+                  onPressed: isBusy
+                      ? null
+                      : () async {
+                          setState(() => _busyOrderId = order.id);
+                          final res =
+                              await provider.resumeOrderPayment(order.id);
+                          if (!mounted) return;
+                          setState(() => _busyOrderId = null);
+                          final url = res['checkoutUrl'] as String?;
+                          if (res['success'] == true &&
+                              url != null &&
+                              url.isNotEmpty) {
+                            await UrlLauncherService.openUrl(url);
+                          } else {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(res['error']?.toString() ??
+                                    'Nie udało się otworzyć płatności Stripe.'),
+                                backgroundColor: Colors.red.shade700,
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                          }
+                        },
+                ),
               if (canConfirm)
                 FilledButton.icon(
                   style: FilledButton.styleFrom(

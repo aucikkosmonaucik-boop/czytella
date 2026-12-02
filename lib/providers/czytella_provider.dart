@@ -1639,10 +1639,12 @@ class CzytellaProvider with ChangeNotifier {
     if (res['success'] == true) {
       final purchasedIds = itemsToBuy.map((e) => e.listingId).toSet();
       _cartItems.removeWhere((e) => purchasedIds.contains(e.listingId));
-      _listings.removeWhere((l) => purchasedIds.contains(l.id));
       final order = res['order'] as MarketplaceOrder?;
       if (order != null) {
         _orders.insert(0, order);
+        if (!order.isAwaitingPayment) {
+          _listings.removeWhere((l) => purchasedIds.contains(l.id));
+        }
       }
       await _saveCart();
       await _saveState();
@@ -1669,6 +1671,13 @@ class CzytellaProvider with ChangeNotifier {
       }
     }
     return res;
+  }
+
+  Future<Map<String, dynamic>> resumeOrderPayment(String orderId) {
+    return _runOrderAction(
+      () => ApiService.resumeOrderPayment(orderId),
+      refreshNotifications: false,
+    );
   }
 
   Future<Map<String, dynamic>> advanceOrderDelivery(String orderId) {

@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../providers/czytella_provider.dart';
 import '../models/listing.dart';
@@ -26,12 +28,24 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  static const MethodChannel _deepLinkChannel =
+      MethodChannel('com.czytella/deep_link');
   int _currentIndex = 0;
   bool _deepLinkHandled = false;
 
   @override
   void initState() {
     super.initState();
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      _deepLinkChannel.setMethodCallHandler((call) async {
+        if (call.method == 'onNewLink' && call.arguments is String) {
+          final uri = Uri.tryParse(call.arguments as String);
+          if (uri != null) {
+            await _handleIncomingUri(uri);
+          }
+        }
+      });
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _handleInitialDeepLink();
     });
@@ -40,7 +54,93 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _handleInitialDeepLink() async {
     if (_deepLinkHandled) return;
     try {
-      final uri = Uri.base;
+      Uri uri = Uri.base;
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        try {
+          final initialLink =
+              await _deepLinkChannel.invokeMethod<String>('getInitialLink');
+          if (initialLink != null && initialLink.isNotEmpty) {
+            final parsed = Uri.tryParse(initialLink);
+            if (parsed != null) uri = parsed;
+          }
+        } catch (_) {}
+      }
+      await _handleIncomingUri(uri);
+    } catch (e) {
+      debugPrint('Deep link error: $e');
+    }
+  }
+
+  Future<void> _handleIncomingUri(Uri uri) async {
+    try {
+      final payment = uri.queryParameters['payment'];
+      final orderId = uri.queryParameters['orderId'];
+      final connect = uri.queryParameters['connect'];
+
+      if (payment != null || connect != null) {
+        _deepLinkHandled = true;
+        final provider = context.read<CzytellaProvider>();
+        if (!provider.isInitialized) {
+          await Future.delayed(const Duration(milliseconds: 500));
+        }
+        await Future.wait([
+          provider.loadOrders(),
+          provider.loadSellerOrders(),
+          provider.loadNotifications(),
+          provider.loadListings(),
+        ]);
+        if (!mounted) return;
+
+        if (payment == 'success') {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                orderId != null && orderId.isNotEmpty
+                    ? 'Płatność Stripe zakończona! Zamówienie $orderId zostało zaktualizowane.'
+                    : 'Płatność Stripe zakończona pomyślnie!',
+              ),
+              backgroundColor: const Color(0xFF1E5128),
+              behavior: SnackBarBehavior.floating,
+              duration: const Duration(seconds: 5),
+            ),
+          );
+          BuyerSellerPanelDialog.show(context, initialRole: 0);
+        } else if (payment == 'cancelled') {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Płatność Stripe została anulowana. Możesz ją dokończyć w Panelu Kupującego.',
+              ),
+              backgroundColor: Colors.orange,
+              behavior: SnackBarBehavior.floating,
+              duration: Duration(seconds: 5),
+            ),
+          );
+          BuyerSellerPanelDialog.show(context, initialRole: 0);
+        } else if (connect == 'success') {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Konfiguracja wypłat Stripe Connect zakończona!'),
+              backgroundColor: Color(0xFF1E5128),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+          BuyerSellerPanelDialog.show(context, initialRole: 1, initialSubTab: 2);
+        } else if (connect == 'refresh') {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Link konfiguracji Stripe wygasł — wygeneruj go ponownie w Panelu Sprzedawcy.',
+              ),
+              backgroundColor: Colors.orange,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+          BuyerSellerPanelDialog.show(context, initialRole: 1, initialSubTab: 2);
+        }
+        return;
+      }
+
       String? listingId = uri.queryParameters['listing'] ?? uri.queryParameters['id'];
 
       if (listingId == null || listingId.isEmpty) {

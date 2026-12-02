@@ -74,6 +74,16 @@ app.post('/api/payments/webhook', express.raw({ type: 'application/json' }), asy
 
         const order = await findOrderById(orderId);
         if (order) {
+          // Mark purchased listings as sold only after Stripe confirms payment
+          for (const it of (order.items || [])) {
+            if (!it.listingId) continue;
+            if (pool) {
+              await pool.query('UPDATE listings SET is_sold = true WHERE id = $1', [it.listingId]);
+            } else {
+              const idx = inMemoryListings.findIndex(l => l.id === it.listingId);
+              if (idx !== -1) inMemoryListings[idx].isSold = true;
+            }
+          }
           const titlesSummary = (order.items || []).map(i => `„${i.title}”`).join(', ');
           await createSystemNotification({
             targetEmail: order.buyerEmail,
@@ -2753,6 +2763,11 @@ app.post('/api/orders', async (req, res) => {
           quantity: 1,
         });
       }
+      const isAndroid = String(req.body?.platform || '').toLowerCase() === 'android';
+      const returnUrls = buildStripeReturnUrls(req, isAndroid, {
+        success: { payment: 'success', orderId },
+        cancel: { payment: 'cancelled', orderId },
+      });
       const session = await stripe.checkout.sessions.create({
         mode: 'payment',
         payment_method_types: ['card', 'blik', 'p24'],
@@ -2762,8 +2777,8 @@ app.post('/api/orders', async (req, res) => {
           transfer_group: orderId,
         },
         metadata: { orderId },
-        success_url: `${appBaseUrl}/?payment=success&orderId=${encodeURIComponent(orderId)}`,
-        cancel_url: `${appBaseUrl}/?payment=cancelled&orderId=${encodeURIComponent(orderId)}`,
+        success_url: returnUrls.successUrl,
+        cancel_url: returnUrls.cancelUrl,
       });
       checkoutUrl = session.url;
       orderObj.stripeSessionId = session.id;
@@ -2803,14 +2818,18 @@ app.post('/api/orders', async (req, res) => {
         ]
       );
 
-      for (const it of verifiedItems) {
-        await pool.query('UPDATE listings SET is_sold = true WHERE id = $1', [it.listingId]);
+      if (!useStripeCheckout) {
+        for (const it of verifiedItems) {
+          await pool.query('UPDATE listings SET is_sold = true WHERE id = $1', [it.listingId]);
+        }
       }
     } else {
       inMemoryOrders.unshift(orderObj);
-      for (const it of verifiedItems) {
-        const idx = inMemoryListings.findIndex(l => l.id === it.listingId);
-        if (idx !== -1) inMemoryListings[idx].isSold = true;
+      if (!useStripeCheckout) {
+        for (const it of verifiedItems) {
+          const idx = inMemoryListings.findIndex(l => l.id === it.listingId);
+          if (idx !== -1) inMemoryListings[idx].isSold = true;
+        }
       }
     }
 
@@ -2894,6 +2913,147 @@ async function resolveSellerEmailsForOrder(order) {
   }
   return Array.from(emails);
 }
+
+function buildStripeReturnUrls(req, isAndroid, { success, cancel }) {
+  const successQs = new URLSearchParams(success).toString();
+  const cancelQs = new URLSearchParams(cancel).toString();
+  if (isAndroid) {
+    const protoHeader = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+    const host = String(req.headers['x-forwarded-host'] || req.get('host') || 'czytella-production.up.railway.app').split(',')[0].trim();
+    const proto = host.includes('localhost') || host.startsWith('127.0.0.1') ? protoHeader : 'https';
+    const serverBase = String(process.env.BACKEND_PUBLIC_URL || `${proto}://${host}`).replace(/\/$/, '');
+    return {
+      successUrl: `${serverBase}/api/payments/return?${successQs}`,
+      cancelUrl: `${serverBase}/api/payments/return?${cancelQs}`,
+    };
+  }
+  return {
+    successUrl: `${appBaseUrl}/?${successQs}`,
+    cancelUrl: `${appBaseUrl}/?${cancelQs}`,
+  };
+}
+
+// GET /api/payments/return — HTTPS bridge from Stripe back to the Android APK deep link
+app.get('/api/payments/return', (req, res) => {
+  const allowed = {};
+  for (const key of ['payment', 'orderId', 'connect']) {
+    if (req.query[key] !== undefined && String(req.query[key]).trim() !== '') {
+      allowed[key] = String(req.query[key]).trim();
+    }
+  }
+  const qs = new URLSearchParams(allowed).toString();
+  const deepLink = `czytella://payment-return${qs ? `?${qs}` : ''}`;
+  const webFallback = `${appBaseUrl}/${qs ? `?${qs}` : ''}`;
+  const safeDeepLink = JSON.stringify(deepLink);
+  const safeDeepLinkAttr = deepLink.replace(/"/g, '&quot;');
+  const safeWebAttr = webFallback.replace(/"/g, '&quot;');
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  return res.send(`<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Powrót do Czytelli</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #121612; color: #e8ece8; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 20px; text-align: center; }
+    .card { max-width: 380px; background: #1b231c; border: 1px solid #2e3d30; border-radius: 16px; padding: 24px; }
+    .btn { display: inline-block; margin-top: 16px; padding: 12px 20px; border-radius: 10px; background: #1e5128; color: #fff; text-decoration: none; font-weight: 700; }
+    .sub { display: inline-block; margin-top: 12px; font-size: 13px; color: #b8c2b8; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>Powrót do aplikacji Czytella</h2>
+    <p>Za chwilę nastąpi powrót do aplikacji...</p>
+    <a class="btn" href="${safeDeepLinkAttr}">Otwórz Czytella</a><br/>
+    <a class="sub" href="${safeWebAttr}">Otwórz w przeglądarce</a>
+  </div>
+  <script>
+    window.location.href = ${safeDeepLink};
+  </script>
+</body>
+</html>`);
+});
+
+// POST /api/orders/:id/resume-payment
+app.post('/api/orders/:id/resume-payment', async (req, res) => {
+  if (!stripe) {
+    return res.status(503).json({
+      error: 'Płatności online (Stripe) nie są skonfigurowane na serwerze.',
+    });
+  }
+  const orderId = String(req.params.id || '').trim();
+  try {
+    const order = await findOrderById(orderId);
+    if (!order) {
+      return res.status(404).json({ error: 'Zamówienie nie istnieje.' });
+    }
+    if (!isOrderAwaitingPayment(order)) {
+      return res.status(400).json({ error: 'To zamówienie zostało już opłacone lub rozliczone.' });
+    }
+
+    const isAndroid = String(req.body?.platform || '').toLowerCase() === 'android';
+    const returnUrls = buildStripeReturnUrls(req, isAndroid, {
+      success: { payment: 'success', orderId },
+      cancel: { payment: 'cancelled', orderId },
+    });
+
+    const lineItems = (order.items || []).map(it => ({
+      price_data: {
+        currency: 'pln',
+        product_data: {
+          name: it.title || 'Książka',
+          description: it.author ? `Autor: ${it.author}` : undefined,
+        },
+        unit_amount: Math.round(Number(it.price || 0) * 100),
+      },
+      quantity: 1,
+    }));
+    if (Number(order.deliveryCost || 0) > 0) {
+      lineItems.push({
+        price_data: {
+          currency: 'pln',
+          product_data: { name: `Dostawa: ${order.deliveryProviderName}` },
+          unit_amount: Math.round(Number(order.deliveryCost) * 100),
+        },
+        quantity: 1,
+      });
+    }
+
+    const session = await stripe.checkout.sessions.create({
+      mode: 'payment',
+      payment_method_types: ['card', 'blik', 'p24'],
+      customer_email: order.buyerEmail || undefined,
+      line_items: lineItems,
+      payment_intent_data: {
+        transfer_group: orderId,
+      },
+      metadata: { orderId },
+      success_url: returnUrls.successUrl,
+      cancel_url: returnUrls.cancelUrl,
+    });
+
+    if (pool) {
+      await pool.query(
+        'UPDATE orders SET stripe_session_id = $1, updated_at = NOW() WHERE id = $2',
+        [session.id, orderId]
+      );
+    } else {
+      order.stripeSessionId = session.id;
+      order.updatedAt = new Date().toISOString();
+    }
+
+    const updatedOrder = await findOrderById(orderId);
+    return res.json({
+      success: true,
+      checkoutUrl: session.url,
+      order: updatedOrder,
+    });
+  } catch (err) {
+    console.error('Error resuming payment:', err.message);
+    return res.status(500).json({ error: 'Nie udało się wznowić płatności Stripe.' });
+  }
+});
 
 // POST /api/orders/:id/advance-delivery
 app.post('/api/orders/:id/advance-delivery', async (req, res) => {
@@ -3379,10 +3539,16 @@ app.post('/api/payments/connect/onboard', async (req, res) => {
       }
     }
 
+    const isAndroid = String(req.body?.platform || '').toLowerCase() === 'android';
+    const returnUrls = buildStripeReturnUrls(req, isAndroid, {
+      success: { connect: 'success' },
+      cancel: { connect: 'refresh' },
+    });
+
     const accountLink = await stripe.accountLinks.create({
       account: accountId,
-      refresh_url: `${appBaseUrl}/?connect=refresh`,
-      return_url: `${appBaseUrl}/?connect=success`,
+      refresh_url: returnUrls.cancelUrl,
+      return_url: returnUrls.successUrl,
       type: 'account_onboarding',
     });
 
