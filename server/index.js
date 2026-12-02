@@ -2450,9 +2450,6 @@ app.post('/api/notifications/read-all', async (req, res) => {
 const DELIVERY_PROVIDERS = {
   inpost_paczkomat: { name: 'InPost Paczkomat 24/7', cost: 11.99, prefix: 'INP' },
   inpost_kurier: { name: 'InPost Kurier', cost: 15.99, prefix: 'INK' },
-  orlen_paczka: { name: 'Orlen Paczka', cost: 9.99, prefix: 'ORL' },
-  dpd: { name: 'DPD Kurier / Pickup', cost: 14.99, prefix: 'DPD' },
-  poczta_polska: { name: 'Poczta Polska (Pocztex)', cost: 12.50, prefix: 'POC' },
   odbior_osobisty: { name: 'Odbiór osobisty', cost: 0.00, prefix: 'ODB' },
 };
 

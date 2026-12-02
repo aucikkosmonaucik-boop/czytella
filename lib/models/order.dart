@@ -3,9 +3,6 @@ import 'listing.dart';
 enum DeliveryProviderId {
   inpostPaczkomat,
   inpostKurier,
-  orlenPaczka,
-  dpd,
-  pocztaPolska,
   odbiorOsobisty,
 }
 
@@ -44,30 +41,6 @@ class DeliveryProviderOption {
       name: 'InPost Kurier',
       subtitle: 'Dostawa pod drzwi przez kuriera InPost • 1–2 dni',
       cost: 15.99,
-      requiresAddress: true,
-    ),
-    DeliveryProviderOption(
-      id: DeliveryProviderId.orlenPaczka,
-      apiKey: 'orlen_paczka',
-      name: 'Orlen Paczka',
-      subtitle: 'Odbiór w automacie lub punkcie Orlen • 2 dni robocze',
-      cost: 9.99,
-      requiresAddress: true,
-    ),
-    DeliveryProviderOption(
-      id: DeliveryProviderId.dpd,
-      apiKey: 'dpd',
-      name: 'DPD Kurier / Pickup',
-      subtitle: 'Kurier DPD lub punkt odbioru DPD Pickup • 1–2 dni',
-      cost: 14.99,
-      requiresAddress: true,
-    ),
-    DeliveryProviderOption(
-      id: DeliveryProviderId.pocztaPolska,
-      apiKey: 'poczta_polska',
-      name: 'Poczta Polska (Pocztex)',
-      subtitle: 'Przesyłka rejestrowana Pocztex • 2–3 dni robocze',
-      cost: 12.50,
       requiresAddress: true,
     ),
     DeliveryProviderOption(
