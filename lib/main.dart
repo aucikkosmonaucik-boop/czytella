@@ -23,6 +23,13 @@ class CzytellaApp extends StatelessWidget {
     'sans-serif',
   ];
 
+  static const TextStyle _buttonTextStyle = TextStyle(
+    fontSize: 14,
+    fontWeight: FontWeight.w600,
+    letterSpacing: 0.1,
+    fontFamilyFallback: _fontFallback,
+  );
+
   static TextTheme _buildTextTheme(Brightness brightness) {
     final isDark = brightness == Brightness.dark;
     final primaryInk =
@@ -167,32 +174,17 @@ class CzytellaApp extends StatelessWidget {
               textTheme: lightTextTheme,
               filledButtonTheme: FilledButtonThemeData(
                 style: FilledButton.styleFrom(
-                  textStyle: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.1,
-                    fontFamilyFallback: _fontFallback,
-                  ),
+                  textStyle: _buttonTextStyle,
                 ),
               ),
               outlinedButtonTheme: OutlinedButtonThemeData(
                 style: OutlinedButton.styleFrom(
-                  textStyle: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.1,
-                    fontFamilyFallback: _fontFallback,
-                  ),
+                  textStyle: _buttonTextStyle,
                 ),
               ),
               textButtonTheme: TextButtonThemeData(
                 style: TextButton.styleFrom(
-                  textStyle: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.1,
-                    fontFamilyFallback: _fontFallback,
-                  ),
+                  textStyle: _buttonTextStyle,
                 ),
               ),
               cardTheme: CardThemeData(
@@ -287,12 +279,19 @@ class CzytellaApp extends StatelessWidget {
                 style: FilledButton.styleFrom(
                   backgroundColor: const Color(0xFF2E7D32),
                   foregroundColor: Colors.white,
+                  textStyle: _buttonTextStyle,
                 ),
               ),
               outlinedButtonTheme: OutlinedButtonThemeData(
                 style: OutlinedButton.styleFrom(
                   foregroundColor: const Color(0xFF86E875),
                   side: const BorderSide(color: Color(0xFF4E9F3D)),
+                  textStyle: _buttonTextStyle,
+                ),
+              ),
+              textButtonTheme: TextButtonThemeData(
+                style: TextButton.styleFrom(
+                  textStyle: _buttonTextStyle,
                 ),
               ),
               cardTheme: CardThemeData(
@@ -314,9 +313,11 @@ class CzytellaApp extends StatelessWidget {
                 indicatorColor: const Color(0xFF264028),
                 labelTextStyle: WidgetStateProperty.all(
                   const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.white),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white,
+                    fontFamilyFallback: _fontFallback,
+                  ),
                 ),
               ),
               inputDecorationTheme: InputDecorationTheme(
