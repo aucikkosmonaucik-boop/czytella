@@ -6,6 +6,7 @@ import '../models/listing.dart';
 import '../models/user_profile.dart';
 import '../models/chat_message.dart';
 import '../models/order.dart';
+import '../models/seller_review.dart';
 
 class AuthApiResult {
   final bool success;
@@ -1027,6 +1028,78 @@ class ApiService {
     } catch (e) {
       debugPrint('ApiService.fetchStripeConnectStatus error: $e');
       return {'configured': false, 'connected': false, 'onboardingCompleted': false};
+    }
+  }
+
+  /// Fetch public reviews and average rating for a seller
+  static Future<Map<String, dynamic>> fetchSellerReviews(String sellerId) async {
+    try {
+      final uri = _getUri('/api/sellers/${Uri.encodeComponent(sellerId)}/reviews');
+      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      final decoded = json.decode(utf8.decode(res.bodyBytes));
+      if (res.statusCode == 200 && decoded is Map) {
+        final rawList = (decoded['reviews'] as List<dynamic>? ?? []);
+        final reviews = rawList
+            .map((e) => SellerReview.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList();
+        return {
+          'success': true,
+          'reviews': reviews,
+          'averageRating': (decoded['averageRating'] as num?)?.toDouble() ?? 5.0,
+          'reviewCount': (decoded['reviewCount'] as num?)?.toInt() ?? reviews.length,
+        };
+      }
+      return {
+        'success': false,
+        'reviews': <SellerReview>[],
+        'error': (decoded is Map ? decoded['error'] : null) ?? 'Nie udało się pobrać opinii.',
+      };
+    } catch (e) {
+      debugPrint('ApiService.fetchSellerReviews error: $e');
+      return {'success': false, 'reviews': <SellerReview>[], 'error': 'Błąd połączenia: $e'};
+    }
+  }
+
+  /// Submit or update a seller rating and comment (registered users only)
+  static Future<Map<String, dynamic>> submitSellerReview({
+    required String sellerId,
+    required String reviewerId,
+    required String reviewerEmail,
+    required String reviewerName,
+    required int rating,
+    required String comment,
+    String? listingId,
+  }) async {
+    try {
+      final uri = _getUri('/api/sellers/${Uri.encodeComponent(sellerId)}/reviews');
+      final res = await _postJson(uri, {
+        'reviewerId': reviewerId,
+        'reviewerEmail': reviewerEmail,
+        'reviewerName': reviewerName,
+        'rating': rating,
+        'comment': comment,
+        if (listingId != null && listingId.isNotEmpty) 'listingId': listingId,
+      }).timeout(const Duration(seconds: 10));
+      final decoded = json.decode(utf8.decode(res.bodyBytes));
+      if ((res.statusCode == 200 || res.statusCode == 201) &&
+          decoded is Map &&
+          decoded['success'] == true) {
+        return {
+          'success': true,
+          'review': decoded['review'] is Map
+              ? SellerReview.fromJson(Map<String, dynamic>.from(decoded['review'] as Map))
+              : null,
+          'averageRating': (decoded['averageRating'] as num?)?.toDouble() ?? 5.0,
+          'reviewCount': (decoded['reviewCount'] as num?)?.toInt() ?? 0,
+        };
+      }
+      return {
+        'success': false,
+        'error': (decoded is Map ? decoded['error'] : null) ?? 'Nie udało się zapisać opinii.',
+      };
+    } catch (e) {
+      debugPrint('ApiService.submitSellerReview error: $e');
+      return {'success': false, 'error': 'Błąd połączenia: $e'};
     }
   }
 }

@@ -1738,4 +1738,53 @@ class CzytellaProvider with ChangeNotifier {
       ),
     );
   }
+
+  Future<Map<String, dynamic>> fetchSellerReviews(String sellerId) {
+    return ApiService.fetchSellerReviews(sellerId);
+  }
+
+  Future<Map<String, dynamic>> submitSellerReview({
+    required String sellerId,
+    required int rating,
+    required String comment,
+    String? listingId,
+  }) async {
+    if (!isAuthenticated || _currentUser == null) {
+      return {
+        'success': false,
+        'error': 'Tylko zarejestrowani użytkownicy mogą wystawiać oceny i komentarze.',
+      };
+    }
+    if (_currentUser!.id == sellerId) {
+      return {
+        'success': false,
+        'error': 'Nie możesz ocenić własnego konta.',
+      };
+    }
+    final res = await ApiService.submitSellerReview(
+      sellerId: sellerId,
+      reviewerId: _currentUser!.id,
+      reviewerEmail: _currentUser!.email,
+      reviewerName: _currentUser!.name,
+      rating: rating,
+      comment: comment,
+      listingId: listingId,
+    );
+    if (res['success'] == true) {
+      final newAvg = (res['averageRating'] as num?)?.toDouble();
+      if (newAvg != null) {
+        var changed = false;
+        for (var i = 0; i < _listings.length; i++) {
+          if (_listings[i].sellerId == sellerId) {
+            _listings[i] = _listings[i].copyWith(sellerRating: newAvg);
+            changed = true;
+          }
+        }
+        if (changed) {
+          notifyListeners();
+        }
+      }
+    }
+    return res;
+  }
 }

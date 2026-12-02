@@ -8,6 +8,7 @@ import '../models/listing.dart';
 import '../models/book.dart';
 import '../models/user_book.dart';
 import '../models/chat_message.dart';
+import '../models/seller_review.dart';
 import '../providers/czytella_provider.dart';
 import '../services/content_filter_service.dart';
 import '../services/distance_service.dart';
@@ -33,6 +34,9 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
   late Listing _currentListing;
   String? _fetchedDescription;
   bool _isLoadingDescription = false;
+  List<SellerReview> _sellerReviews = [];
+  int _sellerReviewCount = 0;
+  bool _isLoadingReviews = false;
 
   @override
   void initState() {
@@ -42,6 +46,28 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         context.read<CzytellaProvider>().recordListingView(widget.listing.id);
+        _loadSellerReviews();
+      }
+    });
+  }
+
+  Future<void> _loadSellerReviews() async {
+    if (_currentListing.sellerId.isEmpty) return;
+    setState(() => _isLoadingReviews = true);
+    final res = await context
+        .read<CzytellaProvider>()
+        .fetchSellerReviews(_currentListing.sellerId);
+    if (!mounted) return;
+    setState(() {
+      _isLoadingReviews = false;
+      if (res['success'] == true) {
+        _sellerReviews = (res['reviews'] as List<SellerReview>?) ?? [];
+        _sellerReviewCount = (res['reviewCount'] as num?)?.toInt() ?? _sellerReviews.length;
+        if (_sellerReviewCount > 0 && res['averageRating'] != null) {
+          _currentListing = _currentListing.copyWith(
+            sellerRating: (res['averageRating'] as num).toDouble(),
+          );
+        }
       }
     });
   }
@@ -1083,6 +1109,8 @@ $shareUrl'''
 
                   // Seller Profile Card (or My Account indicator)
                   _buildSellerCard(context, provider),
+                  const SizedBox(height: 12),
+                  _buildSellerReviewsSection(context, provider),
                   const SizedBox(height: 20),
 
                   // Exchange Preferences
@@ -1562,11 +1590,326 @@ $shareUrl'''
                         color: isDark ? Colors.grey.shade400 : Colors.grey.shade700,
                       ),
                     ),
+                    if (_sellerReviewCount > 0) ...[
+                      const SizedBox(width: 6),
+                      Text(
+                        '• $_sellerReviewCount ${_sellerReviewCount == 1 ? 'opinia' : 'opinii'}',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: isDark ? Colors.grey.shade400 : Colors.grey.shade700,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ],
             ),
           ),
+          if (!isMine)
+            TextButton.icon(
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                foregroundColor: isDark ? const Color(0xFF86E875) : const Color(0xFF1E5128),
+              ),
+              icon: Icon(
+                provider.isAuthenticated ? Icons.rate_review_outlined : Icons.lock_outline,
+                size: 16,
+              ),
+              label: Text(
+                provider.isAuthenticated
+                    ? (_sellerReviews.any((r) => r.reviewerId == provider.currentUser?.id)
+                        ? 'Edytuj opinię'
+                        : 'Oceń')
+                    : 'Oceń',
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+              ),
+              onPressed: () => _handleRateSellerTap(context, provider),
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _handleRateSellerTap(BuildContext context, CzytellaProvider provider) {
+    if (!provider.isAuthenticated) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Tylko zarejestrowani użytkownicy mogą wystawiać oceny i komentarze.'),
+        ),
+      );
+      AuthDialog.show(context);
+      return;
+    }
+    _openReviewDialog(context, provider);
+  }
+
+  Future<void> _openReviewDialog(BuildContext context, CzytellaProvider provider) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final existing = _sellerReviews
+        .where((r) => r.reviewerId == provider.currentUser?.id)
+        .toList();
+    int selectedRating = existing.isNotEmpty ? existing.first.rating : 5;
+    final commentCtrl = TextEditingController(
+      text: existing.isNotEmpty ? existing.first.comment : '',
+    );
+    String? errorMsg;
+    bool isSubmitting = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          return AlertDialog(
+            title: Text(
+              existing.isNotEmpty
+                  ? 'Edytuj opinię o ${_currentListing.sellerName}'
+                  : 'Oceń sprzedawcę: ${_currentListing.sellerName}',
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Twoja ocena:',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: List.generate(5, (i) {
+                      final star = i + 1;
+                      return IconButton(
+                        icon: Icon(
+                          star <= selectedRating
+                              ? Icons.star_rounded
+                              : Icons.star_outline_rounded,
+                          color: Colors.amber,
+                          size: 32,
+                        ),
+                        onPressed: isSubmitting
+                            ? null
+                            : () => setDialogState(() => selectedRating = star),
+                      );
+                    }),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: commentCtrl,
+                    maxLines: 3,
+                    maxLength: 500,
+                    enabled: !isSubmitting,
+                    decoration: InputDecoration(
+                      labelText: 'Komentarz *',
+                      hintText: 'Opisz przebieg transakcji lub kontakt ze sprzedawcą...',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
+                  if (errorMsg != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      errorMsg!,
+                      style: TextStyle(color: Colors.red.shade700, fontSize: 12),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: isSubmitting ? null : () => Navigator.of(ctx).pop(),
+                child: const Text('Anuluj'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF1E5128),
+                ),
+                onPressed: isSubmitting
+                    ? null
+                    : () async {
+                        final comment = commentCtrl.text.trim();
+                        if (comment.length < 2) {
+                          setDialogState(() {
+                            errorMsg = 'Napisz krótki komentarz (min. 2 znaki).';
+                          });
+                          return;
+                        }
+                        final modError = ContentFilterService.validateField(comment);
+                        if (modError != null) {
+                          setDialogState(() => errorMsg = modError);
+                          return;
+                        }
+                        setDialogState(() {
+                          isSubmitting = true;
+                          errorMsg = null;
+                        });
+                        final res = await provider.submitSellerReview(
+                          sellerId: _currentListing.sellerId,
+                          rating: selectedRating,
+                          comment: comment,
+                          listingId: _currentListing.id,
+                        );
+                        if (!ctx.mounted) return;
+                        if (res['success'] == true) {
+                          Navigator.of(ctx).pop();
+                          await _loadSellerReviews();
+                          messenger.showSnackBar(
+                            const SnackBar(
+                              content: Text('Dziękujemy! Twoja opinia została zapisana.'),
+                            ),
+                          );
+                        } else {
+                          setDialogState(() {
+                            isSubmitting = false;
+                            errorMsg = res['error']?.toString() ?? 'Nie udało się zapisać opinii.';
+                          });
+                        }
+                      },
+                child: isSubmitting
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text('Zapisz opinię'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    commentCtrl.dispose();
+  }
+
+  Widget _buildSellerReviewsSection(BuildContext context, CzytellaProvider provider) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isMine = _isMyListing(provider);
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1B231C) : Colors.grey.shade50,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isDark ? const Color(0xFF28352A) : Colors.grey.shade200,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.reviews_outlined, size: 17, color: Colors.amber),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Opinie o sprzedawcy ($_sellerReviewCount)',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13.5,
+                    color: isDark ? Colors.white : Colors.black87,
+                  ),
+                ),
+              ),
+              if (!isMine && !provider.isAuthenticated)
+                TextButton(
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed: () => AuthDialog.show(context),
+                  child: const Text(
+                    'Zaloguj się, aby ocenić',
+                    style: TextStyle(fontSize: 11.5),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (_isLoadingReviews)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Center(
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            )
+          else if (_sellerReviews.isEmpty)
+            Text(
+              provider.isAuthenticated && !isMine
+                  ? 'Brak opinii. Kliknij „Oceń”, aby wystawić pierwszą opinię temu sprzedawcy.'
+                  : 'Ten sprzedawca nie ma jeszcze opinii. Tylko zarejestrowani użytkownicy mogą dodawać oceny i komentarze.',
+              style: TextStyle(
+                fontSize: 12,
+                color: isDark ? Colors.grey.shade400 : Colors.grey.shade600,
+              ),
+            )
+          else
+            ..._sellerReviews.take(5).map((rev) {
+              return Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: isDark ? Colors.white.withOpacity(0.04) : Colors.white,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: isDark ? Colors.grey.shade800 : Colors.grey.shade200,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              rev.reviewerName,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                          ),
+                          ...List.generate(
+                            5,
+                            (idx) => Icon(
+                              idx < rev.rating
+                                  ? Icons.star_rounded
+                                  : Icons.star_outline_rounded,
+                              size: 14,
+                              color: Colors.amber,
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (rev.comment.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          rev.comment,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: isDark ? Colors.grey.shade300 : Colors.black87,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              );
+            }),
         ],
       ),
     );

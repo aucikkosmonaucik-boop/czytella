@@ -28,6 +28,10 @@ const {
   COMMISSION_RECIPIENT_URL,
   calculateOrderCommission,
 } = require('./commission');
+const {
+  validateSellerReviewInput,
+  computeSellerRatingStats,
+} = require('./reviews');
 
 const app = express();
 const port = process.env.PORT || 8080;
@@ -178,6 +182,7 @@ let inMemoryMessages = [];
 let inMemoryNotifications = [];
 let inMemoryNotificationReads = {};
 let inMemoryOrders = [];
+let inMemorySellerReviews = [];
 
 const SUPER_ADMIN_EMAILS = new Set([
   'aucikkosmonaucik@gmail.com',
@@ -317,6 +322,20 @@ async function initTables() {
       tracking_number VARCHAR(64) NOT NULL,
       created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS seller_reviews (
+      id VARCHAR(64) PRIMARY KEY,
+      seller_id VARCHAR(64) NOT NULL,
+      reviewer_id VARCHAR(64) NOT NULL,
+      reviewer_name VARCHAR(120) NOT NULL,
+      reviewer_email VARCHAR(180) NOT NULL,
+      rating INT NOT NULL CHECK (rating >= 1 AND rating <= 5),
+      comment TEXT NOT NULL DEFAULT '',
+      listing_id VARCHAR(64),
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE (seller_id, reviewer_id)
     );
   `;
   try {
@@ -3660,6 +3679,261 @@ app.post('/api/orders/:id/manage-return', async (req, res) => {
   } catch (err) {
     console.error('Error managing return:', err.message);
     return res.status(500).json({ error: 'Nie udało się zaktualizować zgłoszenia.' });
+  }
+});
+
+// GET /api/sellers/:sellerId/reviews — publiczny podgląd opinii i średniej oceny sprzedawcy
+app.get('/api/sellers/:sellerId/reviews', async (req, res) => {
+  const sellerId = String(req.params.sellerId || '').trim();
+  if (!sellerId) {
+    return res.status(400).json({ error: 'Brak identyfikatora sprzedawcy.' });
+  }
+
+  try {
+    if (pool) {
+      const { rows } = await pool.query(
+        `SELECT id, seller_id, reviewer_id, reviewer_name, rating, comment, listing_id, created_at, updated_at
+         FROM seller_reviews
+         WHERE seller_id = $1
+         ORDER BY updated_at DESC, created_at DESC`,
+        [sellerId]
+      );
+      const reviews = rows.map(r => ({
+        id: r.id,
+        sellerId: r.seller_id,
+        reviewerId: r.reviewer_id,
+        reviewerName: r.reviewer_name,
+        rating: Number(r.rating),
+        comment: r.comment || '',
+        listingId: r.listing_id || null,
+        createdAt: r.created_at,
+        updatedAt: r.updated_at,
+      }));
+      const stats = computeSellerRatingStats(reviews, 5.0);
+      return res.json({
+        reviews,
+        averageRating: stats.averageRating,
+        reviewCount: stats.reviewCount,
+      });
+    }
+
+    const reviews = inMemorySellerReviews
+      .filter(r => r.sellerId === sellerId)
+      .sort((a, b) => new Date(b.updatedAt || b.createdAt) - new Date(a.updatedAt || a.createdAt))
+      .map(r => ({
+        id: r.id,
+        sellerId: r.sellerId,
+        reviewerId: r.reviewerId,
+        reviewerName: r.reviewerName,
+        rating: Number(r.rating),
+        comment: r.comment || '',
+        listingId: r.listingId || null,
+        createdAt: r.createdAt,
+        updatedAt: r.updatedAt,
+      }));
+    const stats = computeSellerRatingStats(reviews, 5.0);
+    return res.json({
+      reviews,
+      averageRating: stats.averageRating,
+      reviewCount: stats.reviewCount,
+    });
+  } catch (err) {
+    console.error('Error fetching seller reviews:', err.message);
+    return res.status(500).json({ error: 'Nie udało się pobrać opinii o sprzedawcy.' });
+  }
+});
+
+// POST /api/sellers/:sellerId/reviews — dodanie lub aktualizacja oceny i komentarza (tylko zarejestrowani użytkownicy)
+app.post('/api/sellers/:sellerId/reviews', async (req, res) => {
+  const sellerId = String(req.params.sellerId || '').trim();
+  const reviewerId = String(req.body?.reviewerId || '').trim();
+  const reviewerEmail = String(req.body?.reviewerEmail || '').trim().toLowerCase();
+  const reviewerNameInput = String(req.body?.reviewerName || '').trim();
+  const listingId = req.body?.listingId ? String(req.body.listingId).trim() : null;
+
+  const validation = validateSellerReviewInput({
+    sellerId,
+    reviewerId,
+    rating: req.body?.rating,
+    comment: req.body?.comment,
+  });
+  if (!validation.ok) {
+    return res.status(reviewerId ? 400 : 401).json({ error: validation.error });
+  }
+
+  try {
+    let verifiedReviewer = null;
+    if (pool) {
+      const uRes = await pool.query(
+        `SELECT id, email, name, is_blocked
+         FROM users
+         WHERE id = $1 OR ($2 <> '' AND LOWER(email) = $2)
+         LIMIT 1`,
+        [reviewerId, reviewerEmail]
+      );
+      if (uRes.rows.length > 0) {
+        const u = uRes.rows[0];
+        if (u.is_blocked) {
+          return res.status(403).json({ error: 'Twoje konto jest zablokowane i nie może dodawać opinii.' });
+        }
+        verifiedReviewer = {
+          id: u.id,
+          email: u.email,
+          name: u.name || reviewerNameInput || 'Czytelnik',
+        };
+      }
+    } else {
+      const found = Object.values(inMemoryUsers).find(
+        u => u.id === reviewerId || (reviewerEmail && String(u.email || '').toLowerCase() === reviewerEmail)
+      );
+      if (found) {
+        if (found.isBlocked) {
+          return res.status(403).json({ error: 'Twoje konto jest zablokowane i nie może dodawać opinii.' });
+        }
+        verifiedReviewer = {
+          id: found.id,
+          email: found.email,
+          name: found.name || reviewerNameInput || 'Czytelnik',
+        };
+      }
+    }
+
+    if (!verifiedReviewer) {
+      return res.status(401).json({
+        error: 'Tylko zarejestrowani użytkownicy mogą wystawiać oceny i komentarze.',
+      });
+    }
+
+    if (verifiedReviewer.id === sellerId) {
+      return res.status(400).json({ error: 'Nie możesz ocenić własnego konta.' });
+    }
+
+    const nowIso = new Date().toISOString();
+    const reviewId = `rev_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    let savedReview;
+    let stats;
+
+    if (pool) {
+      const upsertRes = await pool.query(
+        `INSERT INTO seller_reviews (
+           id, seller_id, reviewer_id, reviewer_name, reviewer_email, rating, comment, listing_id, created_at, updated_at
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW())
+         ON CONFLICT (seller_id, reviewer_id) DO UPDATE SET
+           reviewer_name = EXCLUDED.reviewer_name,
+           reviewer_email = EXCLUDED.reviewer_email,
+           rating = EXCLUDED.rating,
+           comment = EXCLUDED.comment,
+           listing_id = COALESCE(EXCLUDED.listing_id, seller_reviews.listing_id),
+           updated_at = NOW()
+         RETURNING id, seller_id, reviewer_id, reviewer_name, rating, comment, listing_id, created_at, updated_at`,
+        [
+          reviewId,
+          sellerId,
+          verifiedReviewer.id,
+          verifiedReviewer.name,
+          verifiedReviewer.email,
+          validation.rating,
+          validation.comment,
+          listingId,
+        ]
+      );
+      const r = upsertRes.rows[0];
+      savedReview = {
+        id: r.id,
+        sellerId: r.seller_id,
+        reviewerId: r.reviewer_id,
+        reviewerName: r.reviewer_name,
+        rating: Number(r.rating),
+        comment: r.comment,
+        listingId: r.listing_id || null,
+        createdAt: r.created_at,
+        updatedAt: r.updated_at,
+      };
+
+      const allRes = await pool.query(
+        'SELECT rating FROM seller_reviews WHERE seller_id = $1',
+        [sellerId]
+      );
+      stats = computeSellerRatingStats(allRes.rows, 5.0);
+
+      await pool.query(
+        `UPDATE users
+         SET rating = $1,
+             raw_json = jsonb_set(COALESCE(raw_json, '{}'::jsonb), '{rating}', to_jsonb($1::numeric)),
+             updated_at = NOW()
+         WHERE id = $2`,
+        [stats.averageRating, sellerId]
+      );
+      await pool.query(
+        `UPDATE listings
+         SET seller_rating = $1,
+             raw_json = jsonb_set(COALESCE(raw_json, '{}'::jsonb), '{sellerRating}', to_jsonb($1::numeric))
+         WHERE seller_id = $2`,
+        [stats.averageRating, sellerId]
+      );
+    } else {
+      const existingIdx = inMemorySellerReviews.findIndex(
+        r => r.sellerId === sellerId && r.reviewerId === verifiedReviewer.id
+      );
+      if (existingIdx !== -1) {
+        inMemorySellerReviews[existingIdx] = {
+          ...inMemorySellerReviews[existingIdx],
+          reviewerName: verifiedReviewer.name,
+          reviewerEmail: verifiedReviewer.email,
+          rating: validation.rating,
+          comment: validation.comment,
+          listingId: listingId || inMemorySellerReviews[existingIdx].listingId,
+          updatedAt: nowIso,
+        };
+        savedReview = inMemorySellerReviews[existingIdx];
+      } else {
+        savedReview = {
+          id: reviewId,
+          sellerId,
+          reviewerId: verifiedReviewer.id,
+          reviewerName: verifiedReviewer.name,
+          reviewerEmail: verifiedReviewer.email,
+          rating: validation.rating,
+          comment: validation.comment,
+          listingId,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+        inMemorySellerReviews.unshift(savedReview);
+      }
+
+      const sellerReviews = inMemorySellerReviews.filter(r => r.sellerId === sellerId);
+      stats = computeSellerRatingStats(sellerReviews, 5.0);
+
+      for (const emailKey of Object.keys(inMemoryUsers)) {
+        if (inMemoryUsers[emailKey].id === sellerId) {
+          inMemoryUsers[emailKey].rating = stats.averageRating;
+        }
+      }
+      inMemoryListings = inMemoryListings.map(l =>
+        l.sellerId === sellerId ? { ...l, sellerRating: stats.averageRating } : l
+      );
+    }
+
+    return res.status(201).json({
+      success: true,
+      review: {
+        id: savedReview.id,
+        sellerId: savedReview.sellerId,
+        reviewerId: savedReview.reviewerId,
+        reviewerName: savedReview.reviewerName,
+        rating: savedReview.rating,
+        comment: savedReview.comment,
+        listingId: savedReview.listingId || null,
+        createdAt: savedReview.createdAt,
+        updatedAt: savedReview.updatedAt,
+      },
+      averageRating: stats.averageRating,
+      reviewCount: stats.reviewCount,
+    });
+  } catch (err) {
+    console.error('Error saving seller review:', err.message);
+    return res.status(500).json({ error: 'Nie udało się zapisać opinii o sprzedawcy.' });
   }
 });
 
