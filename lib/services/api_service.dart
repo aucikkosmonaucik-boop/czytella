@@ -871,6 +871,24 @@ class ApiService {
     );
   }
 
+  /// Official InPost ShipX PDF label download URL
+  static String getOrderLabelPdfUrl(String orderId, {String format = 'A6'}) {
+    return '$baseUrl/api/orders/$orderId/label?format=$format';
+  }
+
+  /// Search InPost Paczkomat points via backend ShipX proxy
+  static Future<List<Map<String, dynamic>>> searchInpostPoints(String query) async {
+    final uri = Uri.parse('$baseUrl/api/inpost/points')
+        .replace(queryParameters: {'query': query.trim()});
+    final res = await http.get(uri).timeout(_requestTimeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(_extractError(res, 'Nie udało się wyszukać Paczkomatów.'));
+    }
+    final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+    final list = decoded['points'] as List<dynamic>? ?? [];
+    return list.whereType<Map<String, dynamic>>().toList();
+  }
+
   /// Buyer confirms receipt of the order and settles transaction
   static Future<Map<String, dynamic>> confirmOrderReceipt(String orderId) {
     return _postOrderAction(

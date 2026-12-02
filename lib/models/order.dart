@@ -179,6 +179,7 @@ class MarketplaceOrder {
   final double sellerPayout;
   final bool labelGenerated;
   final DateTime? labelGeneratedAt;
+  final String? inpostShipmentId;
   final DateTime? buyerConfirmedAt;
   final String? issueStatus; // open, resolved
   final String? issueReason;
@@ -218,6 +219,7 @@ class MarketplaceOrder {
     required this.trackingNumber,
     this.labelGenerated = false,
     this.labelGeneratedAt,
+    this.inpostShipmentId,
     this.buyerConfirmedAt,
     this.issueStatus,
     this.issueReason,
@@ -384,6 +386,7 @@ class MarketplaceOrder {
       labelGeneratedAt: json['labelGeneratedAt'] != null
           ? DateTime.tryParse(json['labelGeneratedAt'].toString())
           : null,
+      inpostShipmentId: json['inpostShipmentId']?.toString(),
       buyerConfirmedAt: json['buyerConfirmedAt'] != null
           ? DateTime.tryParse(json['buyerConfirmedAt'].toString())
           : null,
@@ -438,6 +441,7 @@ class MarketplaceOrder {
       'trackingNumber': trackingNumber,
       'labelGenerated': labelGenerated,
       'labelGeneratedAt': labelGeneratedAt?.toIso8601String(),
+      'inpostShipmentId': inpostShipmentId,
       'buyerConfirmedAt': buyerConfirmedAt?.toIso8601String(),
       'issueStatus': issueStatus,
       'issueReason': issueReason,

@@ -1838,6 +1838,18 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
           ),
         ),
         actions: [
+          if (order.deliveryProvider.startsWith('inpost_') &&
+              order.inpostShipmentId != null &&
+              order.inpostShipmentId!.isNotEmpty)
+            OutlinedButton.icon(
+              icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
+              label: const Text('Pobierz PDF (InPost)'),
+              onPressed: () {
+                UrlLauncherService.openUrl(
+                  ApiService.getOrderLabelPdfUrl(order.id),
+                );
+              },
+            ),
           TextButton.icon(
             icon: const Icon(Icons.copy),
             label: const Text('Kopiuj numer'),

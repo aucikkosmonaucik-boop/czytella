@@ -3,8 +3,18 @@ const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
 const { Pool } = require('pg');
+require('dotenv').config({ path: path.join(__dirname, '.env') });
 require('dotenv').config();
 const { moderatePayload, checkImageWithExternalApiIfConfigured } = require('./moderation');
+const {
+  isInpostConfigured,
+  isInpostProvider,
+  getGeowidgetToken,
+  createShipmentForOrder,
+  fetchShipmentLabelPdf,
+  fetchShipmentStatus,
+  searchPoints,
+} = require('./inpost');
 const {
   hashPassword,
   verifyPassword,
@@ -347,6 +357,7 @@ async function initTables() {
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS stripe_payment_intent_id VARCHAR(180);
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS stripe_transfer_id VARCHAR(180);
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS stripe_refund_id VARCHAR(180);
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS inpost_shipment_id VARCHAR(64);
         UPDATE users SET is_admin = true, is_verified = true WHERE LOWER(email) IN ('aucikkosmonaucik@gmail.com', 'admin@czytella.pl');
       `);
 
@@ -2511,6 +2522,7 @@ function mapOrderRow(r) {
     stripePaymentIntentId: r.stripe_payment_intent_id || null,
     stripeTransferId: r.stripe_transfer_id || null,
     stripeRefundId: r.stripe_refund_id || null,
+    inpostShipmentId: r.inpost_shipment_id || null,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
@@ -3170,26 +3182,156 @@ app.post('/api/orders/:id/generate-label', async (req, res) => {
     if (isOrderAwaitingPayment(order)) {
       return res.status(400).json({ error: 'Nie można wygenerować etykiety dla nieopłaconego zamówienia.' });
     }
+
+    let inpostShipmentId = order.inpostShipmentId || null;
+    let trackingNumber = order.trackingNumber;
+
+    if (isInpostProvider(order.deliveryProvider) && isInpostConfigured() && !inpostShipmentId) {
+      try {
+        const shipment = await createShipmentForOrder(order);
+        if (shipment.shipmentId) {
+          inpostShipmentId = shipment.shipmentId;
+        }
+        if (shipment.trackingNumber) {
+          trackingNumber = shipment.trackingNumber;
+        }
+      } catch (shipErr) {
+        console.error('InPost ShipX create shipment error:', shipErr.message);
+        return res.status(shipErr.status && shipErr.status < 500 ? 400 : 502).json({
+          error: `InPost ShipX: ${shipErr.message}`,
+        });
+      }
+    }
+
     const nowIso = new Date().toISOString();
     if (pool) {
       await pool.query(
         `UPDATE orders SET
            label_generated = true,
            label_generated_at = COALESCE(label_generated_at, NOW()),
+           inpost_shipment_id = COALESCE($1, inpost_shipment_id),
+           tracking_number = COALESCE(NULLIF($2, ''), tracking_number),
            updated_at = NOW()
-         WHERE id = $1`,
-        [orderId]
+         WHERE id = $3`,
+        [inpostShipmentId, trackingNumber, orderId]
       );
     } else {
       order.labelGenerated = true;
       order.labelGeneratedAt = order.labelGeneratedAt || nowIso;
+      if (inpostShipmentId) order.inpostShipmentId = inpostShipmentId;
+      if (trackingNumber) order.trackingNumber = trackingNumber;
       order.updatedAt = nowIso;
     }
     const updatedOrder = await findOrderById(orderId);
-    return res.json({ success: true, order: updatedOrder });
+    return res.json({
+      success: true,
+      order: updatedOrder,
+      inpostConfigured: isInpostConfigured(),
+      hasPdfLabel: Boolean(updatedOrder && updatedOrder.inpostShipmentId && isInpostConfigured()),
+    });
   } catch (err) {
     console.error('Error generating label:', err.message);
     return res.status(500).json({ error: 'Nie udało się wygenerować etykiety.' });
+  }
+});
+
+// GET /api/orders/:id/label?format=A6|A4 (downloads official PDF label from InPost ShipX)
+app.get('/api/orders/:id/label', async (req, res) => {
+  const orderId = String(req.params.id || '').trim();
+  try {
+    const order = await findOrderById(orderId);
+    if (!order) {
+      return res.status(404).json({ error: 'Zamówienie nie istnieje.' });
+    }
+    if (!isInpostConfigured()) {
+      return res.status(503).json({ error: 'InPost ShipX nie jest skonfigurowany na serwerze.' });
+    }
+    if (!order.inpostShipmentId) {
+      return res.status(400).json({ error: 'Najpierw wygeneruj etykietę InPost dla tego zamówienia.' });
+    }
+    const format = String(req.query.format || 'A6').toUpperCase() === 'A4' ? 'A4' : 'A6';
+    const { buffer, contentType } = await fetchShipmentLabelPdf(order.inpostShipmentId, format);
+    const safeTracking = String(order.trackingNumber || order.id).replace(/[^a-zA-Z0-9_-]/g, '');
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Content-Disposition', `inline; filename="etykieta-inpost-${safeTracking}.pdf"`);
+    return res.send(buffer);
+  } catch (err) {
+    console.error('InPost label PDF error:', err.message);
+    return res.status(502).json({ error: `Nie udało się pobrać etykiety PDF z InPost: ${err.message}` });
+  }
+});
+
+// GET /api/orders/:id/inpost-status (syncs tracking number & delivery status from InPost ShipX)
+app.get('/api/orders/:id/inpost-status', async (req, res) => {
+  const orderId = String(req.params.id || '').trim();
+  try {
+    const order = await findOrderById(orderId);
+    if (!order) {
+      return res.status(404).json({ error: 'Zamówienie nie istnieje.' });
+    }
+    if (!isInpostConfigured() || !order.inpostShipmentId) {
+      return res.json({ success: true, synced: false, order });
+    }
+
+    const statusInfo = await fetchShipmentStatus(order.inpostShipmentId);
+    let nextStatus = order.status;
+    if (statusInfo.mappedOrderStatus) {
+      const curIdx = ORDER_STATUS_FLOW.indexOf(order.status);
+      const mappedIdx = ORDER_STATUS_FLOW.indexOf(statusInfo.mappedOrderStatus);
+      if (mappedIdx > curIdx) {
+        nextStatus = statusInfo.mappedOrderStatus;
+      }
+    }
+
+    const nextTracking = statusInfo.trackingNumber || order.trackingNumber;
+    if (nextStatus !== order.status || nextTracking !== order.trackingNumber) {
+      if (pool) {
+        await pool.query(
+          `UPDATE orders SET status = $1, tracking_number = $2, updated_at = NOW() WHERE id = $3`,
+          [nextStatus, nextTracking, orderId]
+        );
+      } else {
+        order.status = nextStatus;
+        order.trackingNumber = nextTracking;
+        order.updatedAt = new Date().toISOString();
+      }
+    }
+
+    const updatedOrder = await findOrderById(orderId);
+    return res.json({
+      success: true,
+      synced: true,
+      inpostStatus: statusInfo.inpostStatus,
+      order: updatedOrder,
+    });
+  } catch (err) {
+    console.error('InPost status sync error:', err.message);
+    return res.status(502).json({ error: `InPost ShipX: ${err.message}` });
+  }
+});
+
+// GET /api/inpost/config
+app.get('/api/inpost/config', (req, res) => {
+  return res.json({
+    configured: isInpostConfigured(),
+    geowidgetToken: getGeowidgetToken(),
+  });
+});
+
+// GET /api/inpost/points?query=...
+app.get('/api/inpost/points', async (req, res) => {
+  if (!isInpostConfigured()) {
+    return res.status(503).json({ error: 'InPost ShipX nie jest skonfigurowany.' });
+  }
+  try {
+    const query = String(req.query.query || '').trim();
+    const page = Number(req.query.page || 1);
+    const perPage = Number(req.query.perPage || 12);
+    const points = await searchPoints({ query, page, perPage });
+    return res.json({ points });
+  } catch (err) {
+    console.error('InPost points search error:', err.message);
+    return res.status(502).json({ error: `Nie udało się wyszukać Paczkomatów: ${err.message}` });
   }
 });
 

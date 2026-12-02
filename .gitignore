@@ -51,3 +51,11 @@ app.*.map.json
 # Node.js
 node_modules/
 server/node_modules/
+
+# Environment variables (secrets)
+.env
+.env.*
+!.env.example
+server/.env
+server/.env.*
+!server/.env.example
