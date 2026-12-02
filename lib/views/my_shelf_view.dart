@@ -13,6 +13,7 @@ import 'isbn_scanner_view.dart';
 import 'auth_dialog.dart';
 import 'user_profile_dialog.dart';
 import '../widgets/book_cover_widget.dart';
+import '../widgets/cover_image_input.dart';
 
 class MyShelfView extends StatefulWidget {
   final int initialTabIndex;
@@ -633,13 +634,10 @@ class _MyShelfViewState extends State<MyShelfView>
                 const SizedBox(height: 8),
 
                 // Cover URL
-                TextField(
+                CoverImageInput(
                   controller: coverCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Link do okładki (URL, opcjonalnie)',
-                    border: OutlineInputBorder(),
-                    prefixIcon: Icon(Icons.image_outlined),
-                  ),
+                  labelText: 'Link do okładki (URL, opcjonalnie)',
+                  prefixIcon: Icons.image_outlined,
                 ),
                 const SizedBox(height: 18),
 

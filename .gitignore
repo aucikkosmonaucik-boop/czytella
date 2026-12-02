@@ -59,3 +59,5 @@ server/node_modules/
 server/.env
 server/.env.*
 !server/.env.example
+server/firebase-service-account.json
+server/*firebase-adminsdk*.json

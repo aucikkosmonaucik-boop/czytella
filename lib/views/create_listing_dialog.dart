@@ -5,6 +5,7 @@ import '../models/listing.dart';
 import '../models/order.dart';
 import '../providers/czytella_provider.dart';
 import '../services/content_filter_service.dart';
+import '../widgets/cover_image_input.dart';
 import 'auth_dialog.dart';
 
 class CreateListingDialog extends StatefulWidget {
@@ -513,16 +514,11 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
               ),
               const SizedBox(height: 12),
 
-              // Photo / Cover URL
-              TextFormField(
+              // Photo / Cover URL or upload from disk/camera
+              CoverImageInput(
                 controller: _coverUrlController,
-                keyboardType: TextInputType.url,
-                decoration: const InputDecoration(
-                  labelText: 'Zdjęcie książki / link do okładki (URL, opcjonalnie)',
-                  hintText: 'https://... (puste = automatyczna okładka po ISBN)',
-                  prefixIcon: Icon(Icons.add_a_photo_outlined),
-                  border: OutlineInputBorder(),
-                ),
+                labelText: 'Zdjęcie książki / link do okładki (URL, opcjonalnie)',
+                hintText: 'https://... (puste = automatyczna okładka po ISBN)',
                 validator: ContentFilterService.validateImageUrlField,
               ),
               const SizedBox(height: 12),

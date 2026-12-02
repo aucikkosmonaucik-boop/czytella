@@ -12,6 +12,7 @@ import '../services/content_filter_service.dart';
 import '../services/distance_service.dart';
 import '../widgets/apk_download_dialog.dart';
 import '../widgets/book_cover_widget.dart';
+import '../widgets/cover_image_input.dart';
 import 'auth_dialog.dart';
 
 enum ScannerTargetMode {
@@ -713,13 +714,10 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
                                               ),
                                             ),
                                             const SizedBox(height: 10),
-                                            TextField(
+                                            CoverImageInput(
                                               controller: coverCtrl,
-                                              decoration: const InputDecoration(
-                                                labelText:
-                                                    'Link do okładki (URL, opcjonalnie)',
-                                                border: OutlineInputBorder(),
-                                              ),
+                                              labelText:
+                                                  'Link do okładki (URL, opcjonalnie)',
                                             ),
                                             const SizedBox(height: 10),
                                             TextField(

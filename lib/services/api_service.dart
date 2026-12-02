@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/listing.dart';
 import '../models/user_profile.dart';
@@ -1100,6 +1101,76 @@ class ApiService {
     } catch (e) {
       debugPrint('ApiService.submitSellerReview error: $e');
       return {'success': false, 'error': 'Błąd połączenia: $e'};
+    }
+  }
+
+  static String _inferImageMimeType(String filename, String? mimeType) {
+    final candidate = (mimeType ?? '').trim().toLowerCase();
+    if (candidate == 'image/jpeg' ||
+        candidate == 'image/jpg' ||
+        candidate == 'image/png' ||
+        candidate == 'image/webp') {
+      return candidate;
+    }
+    final lower = filename.trim().toLowerCase();
+    if (lower.endsWith('.png')) return 'image/png';
+    if (lower.endsWith('.webp')) return 'image/webp';
+    return 'image/jpeg';
+  }
+
+  /// Upload a book cover image to the backend (which stores it in Firebase Storage)
+  static Future<Map<String, dynamic>> uploadCoverImage({
+    required Uint8List bytes,
+    required String filename,
+    required String userId,
+    String? mimeType,
+  }) async {
+    try {
+      final uri = _getUri('/api/uploads/cover');
+      final request = http.MultipartRequest('POST', uri);
+      request.fields['userId'] = userId;
+      request.headers['x-user-id'] = userId;
+
+      final effectiveMime = _inferImageMimeType(filename, mimeType);
+      final safeName = filename.trim().isNotEmpty ? filename.trim() : 'cover.jpg';
+      request.files.add(
+        http.MultipartFile.fromBytes(
+          'file',
+          bytes,
+          filename: safeName,
+          contentType: MediaType.parse(effectiveMime),
+        ),
+      );
+
+      final client = testHttpClient;
+      final streamed = client != null
+          ? await client.send(request).timeout(const Duration(seconds: 25))
+          : await request.send().timeout(const Duration(seconds: 25));
+      final res = await http.Response.fromStream(streamed);
+      final decoded = json.decode(utf8.decode(res.bodyBytes));
+
+      if ((res.statusCode == 200 || res.statusCode == 201) &&
+          decoded is Map &&
+          decoded['url'] is String &&
+          (decoded['url'] as String).isNotEmpty) {
+        return {
+          'success': true,
+          'url': decoded['url'] as String,
+          'path': decoded['path'],
+        };
+      }
+
+      return {
+        'success': false,
+        'error': (decoded is Map ? decoded['error'] : null) ??
+            'Nie udało się przesłać zdjęcia (kod ${res.statusCode}).',
+      };
+    } catch (e) {
+      debugPrint('ApiService.uploadCoverImage error: $e');
+      return {
+        'success': false,
+        'error': 'Błąd połączenia podczas przesyłania zdjęcia: $e',
+      };
     }
   }
 }

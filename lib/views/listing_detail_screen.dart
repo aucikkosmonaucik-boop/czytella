@@ -13,6 +13,7 @@ import '../providers/czytella_provider.dart';
 import '../services/content_filter_service.dart';
 import '../services/distance_service.dart';
 import '../widgets/book_cover_widget.dart';
+import '../widgets/cover_image_input.dart';
 import '../widgets/cart_toast.dart';
 import '../widgets/safe_exchange_badge.dart';
 import 'chat_detail_screen.dart';
@@ -658,13 +659,10 @@ $shareUrl'''
                 const SizedBox(height: 10),
 
                 // Cover URL
-                TextField(
+                CoverImageInput(
                   controller: coverCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Link do okładki (URL, opcjonalnie)',
-                    border: OutlineInputBorder(),
-                    prefixIcon: Icon(Icons.image_outlined),
-                  ),
+                  labelText: 'Link do okładki (URL, opcjonalnie)',
+                  prefixIcon: Icons.image_outlined,
                 ),
                 const SizedBox(height: 10),
 
