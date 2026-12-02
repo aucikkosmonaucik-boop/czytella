@@ -2768,17 +2768,11 @@ app.post('/api/orders', async (req, res) => {
         success: { payment: 'success', orderId },
         cancel: { payment: 'cancelled', orderId },
       });
-      const session = await stripe.checkout.sessions.create({
-        mode: 'payment',
-        payment_method_types: ['card', 'blik', 'p24'],
-        customer_email: cleanBuyerEmail,
-        line_items: lineItems,
-        payment_intent_data: {
-          transfer_group: orderId,
-        },
-        metadata: { orderId },
-        success_url: returnUrls.successUrl,
-        cancel_url: returnUrls.cancelUrl,
+      const session = await createStripeCheckoutSession({
+        lineItems,
+        customerEmail: cleanBuyerEmail,
+        orderId,
+        returnUrls,
       });
       checkoutUrl = session.url;
       orderObj.stripeSessionId = session.id;
@@ -2882,7 +2876,7 @@ app.post('/api/orders', async (req, res) => {
     });
   } catch (err) {
     console.error('Error creating order:', err.message);
-    return res.status(500).json({ error: 'Nie udało się złożyć zamówienia.' });
+    return res.status(500).json({ error: `Nie udało się złożyć zamówienia: ${err.message}` });
   }
 });
 
@@ -2975,6 +2969,32 @@ app.get('/api/payments/return', (req, res) => {
 </html>`);
 });
 
+async function createStripeCheckoutSession({ lineItems, customerEmail, orderId, returnUrls }) {
+  const baseParams = {
+    mode: 'payment',
+    customer_email: customerEmail || undefined,
+    line_items: lineItems,
+    payment_intent_data: {
+      transfer_group: orderId,
+    },
+    metadata: { orderId },
+    success_url: returnUrls.successUrl,
+    cancel_url: returnUrls.cancelUrl,
+  };
+  try {
+    return await stripe.checkout.sessions.create({
+      ...baseParams,
+      payment_method_types: ['card', 'blik', 'p24'],
+    });
+  } catch (err) {
+    const msg = String(err?.message || '').toLowerCase();
+    if (err?.param === 'payment_method_types' || msg.includes('payment method') || msg.includes('payment_method_types')) {
+      return await stripe.checkout.sessions.create(baseParams);
+    }
+    throw err;
+  }
+}
+
 // POST /api/orders/:id/resume-payment
 app.post('/api/orders/:id/resume-payment', async (req, res) => {
   if (!stripe) {
@@ -3020,17 +3040,11 @@ app.post('/api/orders/:id/resume-payment', async (req, res) => {
       });
     }
 
-    const session = await stripe.checkout.sessions.create({
-      mode: 'payment',
-      payment_method_types: ['card', 'blik', 'p24'],
-      customer_email: order.buyerEmail || undefined,
-      line_items: lineItems,
-      payment_intent_data: {
-        transfer_group: orderId,
-      },
-      metadata: { orderId },
-      success_url: returnUrls.successUrl,
-      cancel_url: returnUrls.cancelUrl,
+    const session = await createStripeCheckoutSession({
+      lineItems,
+      customerEmail: order.buyerEmail || undefined,
+      orderId,
+      returnUrls,
     });
 
     if (pool) {
