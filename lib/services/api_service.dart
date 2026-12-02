@@ -878,15 +878,25 @@ class ApiService {
 
   /// Search InPost Paczkomat points via backend ShipX proxy
   static Future<List<Map<String, dynamic>>> searchInpostPoints(String query) async {
-    final uri = Uri.parse('$baseUrl/api/inpost/points')
+    final uri = Uri.parse('$_baseUrl/api/inpost/points')
         .replace(queryParameters: {'query': query.trim()});
-    final res = await http.get(uri).timeout(_requestTimeout);
+    final client = testHttpClient;
+    final res = await (client != null
+            ? client.get(uri)
+            : http.get(uri))
+        .timeout(const Duration(seconds: 8));
+    final decoded = json.decode(utf8.decode(res.bodyBytes));
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw Exception(_extractError(res, 'Nie udało się wyszukać Paczkomatów.'));
+      final errMsg = (decoded is Map && decoded['error'] != null)
+          ? decoded['error'].toString()
+          : 'Nie udało się wyszukać Paczkomatów.';
+      throw Exception(errMsg);
     }
-    final decoded = jsonDecode(res.body) as Map<String, dynamic>;
-    final list = decoded['points'] as List<dynamic>? ?? [];
-    return list.whereType<Map<String, dynamic>>().toList();
+    if (decoded is Map<String, dynamic>) {
+      final list = decoded['points'] as List<dynamic>? ?? [];
+      return list.whereType<Map<String, dynamic>>().toList();
+    }
+    return [];
   }
 
   /// Buyer confirms receipt of the order and settles transaction
