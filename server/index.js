@@ -24,6 +24,10 @@ const {
   sendVerificationEmail,
   sanitizeUserProfile,
 } = require('./auth');
+const {
+  COMMISSION_RECIPIENT_URL,
+  calculateOrderCommission,
+} = require('./commission');
 
 const app = express();
 const port = process.env.PORT || 8080;
@@ -2685,11 +2689,13 @@ app.post('/api/orders', async (req, res) => {
       return res.status(400).json({ error: 'Brak prawidłowych książek w zamówieniu.' });
     }
 
-    const itemsTotal = verifiedItems.reduce((sum, it) => sum + Number(it.price || 0), 0);
+    const commission = calculateOrderCommission(verifiedItems);
+    const itemsWithCommission = commission.items;
+    const itemsTotal = commission.itemsTotal;
     const deliveryCost = Number(providerCfg.cost || 0);
     const totalAmount = Number((itemsTotal + deliveryCost).toFixed(2));
-    const platformFee = 0.0;
-    const sellerPayout = Number((itemsTotal - platformFee).toFixed(2));
+    const platformFee = commission.platformFee;
+    const sellerPayout = commission.sellerPayout;
     const useStripeCheckout = Boolean(stripe) && cleanPaymentMethod !== 'cod';
     if (cleanPaymentMethod !== 'cod' && !stripe) {
       return res.status(503).json({
@@ -2722,8 +2728,8 @@ app.post('/api/orders', async (req, res) => {
       deliveryCost,
       deliveryAddress: cleanAddress,
       paczkomatCode: cleanPaczkomat,
-      items: verifiedItems,
-      itemsTotal: Number(itemsTotal.toFixed(2)),
+      items: itemsWithCommission,
+      itemsTotal,
       totalAmount,
       status: initialStatus,
       trackingNumber,
@@ -2781,6 +2787,8 @@ app.post('/api/orders', async (req, res) => {
         lineItems,
         customerEmail: cleanBuyerEmail,
         orderId,
+        platformFee,
+        sellerPayout,
         returnUrls,
       });
       checkoutUrl = session.url;
@@ -2812,7 +2820,7 @@ app.post('/api/orders', async (req, res) => {
           deliveryCost,
           cleanAddress,
           cleanPaczkomat,
-          JSON.stringify(verifiedItems),
+          JSON.stringify(itemsWithCommission),
           orderObj.itemsTotal,
           totalAmount,
           initialStatus,
@@ -2978,15 +2986,22 @@ app.get('/api/payments/return', (req, res) => {
 </html>`);
 });
 
-async function createStripeCheckoutSession({ lineItems, customerEmail, orderId, returnUrls }) {
+async function createStripeCheckoutSession({ lineItems, customerEmail, orderId, platformFee = 0, sellerPayout = 0, returnUrls }) {
+  const stripeMetadata = {
+    orderId,
+    platformFee: String(Number(platformFee || 0).toFixed(2)),
+    sellerPayout: String(Number(sellerPayout || 0).toFixed(2)),
+    commissionRecipient: COMMISSION_RECIPIENT_URL,
+  };
   const baseParams = {
     mode: 'payment',
     customer_email: customerEmail || undefined,
     line_items: lineItems,
     payment_intent_data: {
       transfer_group: orderId,
+      metadata: stripeMetadata,
     },
-    metadata: { orderId },
+    metadata: stripeMetadata,
     success_url: returnUrls.successUrl,
     cancel_url: returnUrls.cancelUrl,
   };
@@ -3053,6 +3068,8 @@ app.post('/api/orders/:id/resume-payment', async (req, res) => {
       lineItems,
       customerEmail: order.buyerEmail || undefined,
       orderId,
+      platformFee: order.platformFee || 0,
+      sellerPayout: order.sellerPayout != null ? order.sellerPayout : (order.itemsTotal || 0),
       returnUrls,
     });
 
@@ -3357,14 +3374,21 @@ app.post('/api/orders/:id/confirm-receipt', async (req, res) => {
         );
         const sellerRow = sRes.rows[0];
         if (sellerRow && sellerRow.stripe_account_id && sellerRow.stripe_onboarding_completed) {
-          const payoutCents = Math.round(Number(order.sellerPayout || order.itemsTotal || 0) * 100);
+          const payoutCents = Math.round(
+            Number(order.sellerPayout != null ? order.sellerPayout : (order.itemsTotal || 0)) * 100
+          );
           if (payoutCents > 0) {
             const transfer = await stripe.transfers.create({
               amount: payoutCents,
               currency: 'pln',
               destination: sellerRow.stripe_account_id,
               transfer_group: order.id,
-              metadata: { orderId: order.id, sellerId: firstSellerId },
+              metadata: {
+                orderId: order.id,
+                sellerId: firstSellerId,
+                platformFee: String(Number(order.platformFee || 0).toFixed(2)),
+                commissionRecipient: COMMISSION_RECIPIENT_URL,
+              },
             });
             stripeTransferId = transfer.id;
           }
@@ -3396,11 +3420,14 @@ app.post('/api/orders/:id/confirm-receipt', async (req, res) => {
     const updatedOrder = await findOrderById(orderId);
     const titlesSummary = (order.items || []).map(i => `„${i.title}”`).join(', ');
     const sellerEmails = await resolveSellerEmailsForOrder(order);
+    const feeInfo = Number(updatedOrder.platformFee || 0) > 0
+      ? ` (po potrąceniu 5% prowizji ${COMMISSION_RECIPIENT_URL}: ${Number(updatedOrder.platformFee).toFixed(2)} zł)`
+      : '';
     for (const sEmail of sellerEmails) {
       await createSystemNotification({
         targetEmail: sEmail,
         title: '💸 Rozliczenie transakcji – odbiór potwierdzony!',
-        message: `Kupujący ${order.buyerName} potwierdził odbiór (${titlesSummary}). Środki w kwocie ${Number(updatedOrder.sellerPayout).toFixed(2)} zł zostały rozliczone do wypłaty.`,
+        message: `Kupujący ${order.buyerName} potwierdził odbiór (${titlesSummary}). Środki w kwocie ${Number(updatedOrder.sellerPayout).toFixed(2)} zł zostały rozliczone do wypłaty${feeInfo}.`,
         type: 'success',
       });
     }

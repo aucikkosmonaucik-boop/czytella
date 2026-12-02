@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/book.dart';
 import '../models/listing.dart';
+import '../models/order.dart';
 import '../providers/czytella_provider.dart';
 import '../services/content_filter_service.dart';
 import 'auth_dialog.dart';
@@ -350,11 +351,30 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
                       if (val == null || val.trim().isEmpty) {
                         return 'Podaj cenę sprzedaży';
                       }
-                      if (double.tryParse(val) == null) {
+                      if (double.tryParse(val.replaceAll(',', '.')) == null) {
                         return 'Nieprawidłowa kwota';
                       }
                     }
                     return null;
+                  },
+                ),
+                const SizedBox(height: 6),
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _priceController,
+                  builder: (context, value, _) {
+                    final parsed = double.tryParse(value.text.trim().replaceAll(',', '.'));
+                    if (parsed != null && parsed > 0) {
+                      final fee = MarketplaceOrder.calculatePlatformFee(parsed);
+                      final payout = MarketplaceOrder.calculateSellerPayout(parsed);
+                      return Text(
+                        'Prowizja czytella.pl (5%): ${fee.toStringAsFixed(2)} zł • Otrzymasz po sprzedaży: ${payout.toStringAsFixed(2)} zł',
+                        style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                      );
+                    }
+                    return Text(
+                      'Od każdej sprzedanej książki pobierana jest prowizja 5% na rzecz czytella.pl.',
+                      style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                    );
                   },
                 ),
                 const SizedBox(height: 12),

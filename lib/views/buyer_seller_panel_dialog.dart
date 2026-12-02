@@ -1395,7 +1395,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                         ),
                         const Spacer(),
                         Text(
-                          'Prowizja: ${o.platformFee.toStringAsFixed(2)} zł',
+                          'Prowizja czytella.pl (5%): ${o.platformFee.toStringAsFixed(2)} zł',
                           style: TextStyle(
                               fontSize: 11, color: Colors.grey.shade600),
                         ),
@@ -1974,7 +1974,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                   !configured
                       ? 'Dodaj STRIPE_SECRET_KEY na serwerze, aby aktywować automatyczne przelewy na konto sprzedawcy.'
                       : (completed
-                          ? 'Twoje konto bankowe jest zweryfikowane. Środki trafiają bezpośrednio po potwierdzeniu odbioru.'
+                          ? 'Twoje konto bankowe jest zweryfikowane. Środki (pomniejszone o 5% prowizji czytella.pl) trafiają bezpośrednio po potwierdzeniu odbioru.'
                           : (connected
                               ? 'Dokończ weryfikację danych w Stripe, aby otrzymywać wypłaty.'
                               : 'Połącz konto bankowe w Stripe Express, aby otrzymywać środki ze sprzedaży.')),

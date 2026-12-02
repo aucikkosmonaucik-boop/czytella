@@ -129,6 +129,20 @@ class CartItem {
 }
 
 class MarketplaceOrder {
+  static const double platformCommissionRate = 0.05;
+  static const String commissionRecipientUrl = 'https://czytella.pl';
+
+  static double calculatePlatformFee(double itemsTotal) {
+    if (itemsTotal <= 0) return 0.0;
+    return (itemsTotal * 100 * platformCommissionRate).round() / 100.0;
+  }
+
+  static double calculateSellerPayout(double itemsTotal) {
+    if (itemsTotal <= 0) return 0.0;
+    final fee = calculatePlatformFee(itemsTotal);
+    return double.parse((itemsTotal - fee).toStringAsFixed(2));
+  }
+
   final String id;
   final String buyerId;
   final String buyerEmail;

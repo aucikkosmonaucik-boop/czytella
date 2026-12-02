@@ -56,7 +56,7 @@ class SupportSection extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'Czytella działa bez reklam i prowizji. Jeśli platforma Ci się przydaje, możesz postawić symboliczną kawę na serwer i domenę (BLIK / karta / Apple Pay).',
+            'Czytella działa bez reklam. Jeśli platforma Ci się przydaje, możesz dodatkowo postawić symboliczną kawę na serwer i domenę (BLIK / karta / Apple Pay).',
             style: TextStyle(
               fontSize: 12,
               color: subtitleColor,

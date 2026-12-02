@@ -61,5 +61,16 @@ void main() {
       expect(roundTrip.paczkomatCode, 'WAW01M');
       expect(roundTrip.returnResolutionNote, 'Zaakceptowano reklamację');
     });
+
+    test('calculates 5% platform commission for https://czytella.pl', () {
+      expect(MarketplaceOrder.platformCommissionRate, 0.05);
+      expect(MarketplaceOrder.commissionRecipientUrl, 'https://czytella.pl');
+      expect(MarketplaceOrder.calculatePlatformFee(35.0), 1.75);
+      expect(MarketplaceOrder.calculateSellerPayout(35.0), 33.25);
+      expect(MarketplaceOrder.calculatePlatformFee(19.99), 1.0);
+      expect(MarketplaceOrder.calculateSellerPayout(19.99), 18.99);
+      expect(MarketplaceOrder.calculatePlatformFee(0.0), 0.0);
+      expect(MarketplaceOrder.calculateSellerPayout(0.0), 0.0);
+    });
   });
 }
