@@ -1074,16 +1074,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                 icon: const Icon(Icons.add, size: 16),
                 label: const Text('Dodaj ogłoszenie i zdjęcia'),
                 onPressed: () {
-                  showModalBottomSheet(
-                    context: context,
-                    isScrollControlled: true,
-                    useSafeArea: true,
-                    shape: const RoundedRectangleBorder(
-                      borderRadius:
-                          BorderRadius.vertical(top: Radius.circular(24)),
-                    ),
-                    builder: (_) => const CreateListingDialog(),
-                  );
+                  CreateListingDialog.show(context);
                 },
               ),
             ],

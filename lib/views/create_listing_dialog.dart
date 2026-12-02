@@ -11,6 +11,20 @@ import 'auth_dialog.dart';
 class CreateListingDialog extends StatefulWidget {
   const CreateListingDialog({super.key});
 
+  static Future<void> show(BuildContext context) {
+    return showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        alignment: const Alignment(0, -0.25),
+        insetPadding: const EdgeInsets.fromLTRB(16, 16, 16, 36),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: const CreateListingDialog(),
+      ),
+    );
+  }
+
   @override
   State<CreateListingDialog> createState() => _CreateListingDialogState();
 }
@@ -128,30 +142,27 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
     }
 
     if (!provider.isAuthenticated) {
-      return Container(
+      return ConstrainedBox(
         constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(context).size.height * 0.9,
+          maxWidth: 460,
+          maxHeight: MediaQuery.of(context).size.height * 0.84,
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-        child: SafeArea(
-          top: false,
-          bottom: true,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
           child: SingleChildScrollView(
             physics: const BouncingScrollPhysics(),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade300,
-                    borderRadius: BorderRadius.circular(2),
+                Align(
+                  alignment: Alignment.topRight,
+                  child: IconButton(
+                    icon: const Icon(Icons.close),
+                    tooltip: 'Zamknij',
+                    onPressed: () => Navigator.pop(context),
                   ),
                 ),
-              ),
-              const SizedBox(height: 24),
+                const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -215,61 +226,60 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
     );
     }
 
-    return Container(
+    return ConstrainedBox(
       constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.9,
+        maxWidth: 600,
+        maxHeight: MediaQuery.of(context).size.height * 0.84,
       ),
-      child: SafeArea(
-        top: false,
-        bottom: true,
-        child: Padding(
-          padding: EdgeInsets.only(
-            top: 20,
-            left: 20,
-            right: 20,
-            bottom: viewInsets.bottom > 0
-                ? viewInsets.bottom + 16
-                : viewPadding.bottom + 16,
-          ),
-          child: Form(
-            key: _formKey,
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
+      child: Padding(
+        padding: EdgeInsets.only(
+          top: 16,
+          left: 20,
+          right: 20,
+          bottom: viewInsets.bottom > 0
+              ? viewInsets.bottom + 16
+              : (viewPadding.bottom > 0 ? viewPadding.bottom + 12 : 20),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: Colors.grey.shade300,
-                    borderRadius: BorderRadius.circular(2),
+                    color: Colors.green.shade50,
+                    borderRadius: BorderRadius.circular(8),
                   ),
+                  child: const Icon(Icons.campaign, color: Colors.green),
                 ),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: Colors.green.shade50,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Icon(Icons.campaign, color: Colors.green),
-                  ),
-                  const SizedBox(width: 12),
-                  Text(
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
                     'Dodaj nowe ogłoszenie',
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: 16),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close),
+                  tooltip: 'Zamknij',
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Flexible(
+              child: Form(
+                key: _formKey,
+                child: SingleChildScrollView(
+                  physics: const BouncingScrollPhysics(),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
 
               // Title
               TextFormField(
@@ -605,13 +615,15 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
                   },
                 ),
               ),
-              const SizedBox(height: 48),
+              const SizedBox(height: 8),
             ],
           ),
         ),
       ),
     ),
-  ),
-);
+          ],
+        ),
+      ),
+    );
   }
 }

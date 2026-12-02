@@ -457,18 +457,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                         if (!context.mounted) {
                                           return;
                                         }
-                                        showModalBottomSheet(
-                                          context: context,
-                                          isScrollControlled: true,
-                                          useSafeArea: true,
-                                          shape: const RoundedRectangleBorder(
-                                            borderRadius:
-                                                BorderRadius.vertical(
-                                                    top: Radius.circular(24)),
-                                          ),
-                                          builder: (ctx) =>
-                                              const CreateListingDialog(),
-                                        );
+                                        CreateListingDialog.show(context);
                                       },
                                     ),
 

@@ -13,8 +13,134 @@ void main() async {
 class CzytellaApp extends StatelessWidget {
   const CzytellaApp({super.key});
 
+  static const List<String> _fontFallback = [
+    'Plus Jakarta Sans',
+    'Inter',
+    'Segoe UI',
+    'Roboto',
+    'Helvetica Neue',
+    'Arial',
+    'sans-serif',
+  ];
+
+  static TextTheme _buildTextTheme(Brightness brightness) {
+    final isDark = brightness == Brightness.dark;
+    final primaryInk =
+        isDark ? const Color(0xFFEEF3EE) : const Color(0xFF152218);
+    final secondaryInk =
+        isDark ? const Color(0xFFC4CEC4) : const Color(0xFF334436);
+    final headingInk = isDark ? Colors.white : const Color(0xFF101C13);
+
+    TextStyle style({
+      required double size,
+      required FontWeight weight,
+      required Color color,
+      double? height,
+      double? letterSpacing,
+    }) {
+      return TextStyle(
+        fontSize: size,
+        fontWeight: weight,
+        color: color,
+        height: height,
+        letterSpacing: letterSpacing,
+        fontFamilyFallback: _fontFallback,
+      );
+    }
+
+    return TextTheme(
+      headlineLarge: style(
+        size: 28,
+        weight: FontWeight.w800,
+        color: headingInk,
+        height: 1.2,
+        letterSpacing: -0.4,
+      ),
+      headlineMedium: style(
+        size: 24,
+        weight: FontWeight.w700,
+        color: headingInk,
+        height: 1.22,
+        letterSpacing: -0.3,
+      ),
+      headlineSmall: style(
+        size: 20,
+        weight: FontWeight.w700,
+        color: headingInk,
+        height: 1.25,
+        letterSpacing: -0.2,
+      ),
+      titleLarge: style(
+        size: 20,
+        weight: FontWeight.w700,
+        color: headingInk,
+        height: 1.25,
+        letterSpacing: -0.2,
+      ),
+      titleMedium: style(
+        size: 16,
+        weight: FontWeight.w700,
+        color: headingInk,
+        height: 1.3,
+        letterSpacing: -0.1,
+      ),
+      titleSmall: style(
+        size: 14,
+        weight: FontWeight.w600,
+        color: primaryInk,
+        height: 1.3,
+        letterSpacing: 0.0,
+      ),
+      bodyLarge: style(
+        size: 15.5,
+        weight: FontWeight.w500,
+        color: primaryInk,
+        height: 1.42,
+        letterSpacing: 0.05,
+      ),
+      bodyMedium: style(
+        size: 14,
+        weight: FontWeight.w400,
+        color: primaryInk,
+        height: 1.42,
+        letterSpacing: 0.05,
+      ),
+      bodySmall: style(
+        size: 12.5,
+        weight: FontWeight.w500,
+        color: secondaryInk,
+        height: 1.38,
+        letterSpacing: 0.1,
+      ),
+      labelLarge: style(
+        size: 14,
+        weight: FontWeight.w600,
+        color: primaryInk,
+        height: 1.25,
+        letterSpacing: 0.1,
+      ),
+      labelMedium: style(
+        size: 12.5,
+        weight: FontWeight.w600,
+        color: secondaryInk,
+        height: 1.25,
+        letterSpacing: 0.15,
+      ),
+      labelSmall: style(
+        size: 11.5,
+        weight: FontWeight.w600,
+        color: secondaryInk,
+        height: 1.25,
+        letterSpacing: 0.2,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final lightTextTheme = _buildTextTheme(Brightness.light);
+    final darkTextTheme = _buildTextTheme(Brightness.dark);
+
     return ChangeNotifierProvider(
       create: (_) => CzytellaProvider(),
       child: Consumer<CzytellaProvider>(
@@ -33,7 +159,41 @@ class CzytellaApp extends StatelessWidget {
                 primary: const Color(0xFF1E5128),
                 secondary: const Color(0xFF8C5523),
                 surface: const Color(0xFFFAFAF7),
+                onSurface: const Color(0xFF152218),
+                onSurfaceVariant: const Color(0xFF334436),
                 background: const Color(0xFFF4F4F0),
+                onBackground: const Color(0xFF152218),
+              ),
+              textTheme: lightTextTheme,
+              filledButtonTheme: FilledButtonThemeData(
+                style: FilledButton.styleFrom(
+                  textStyle: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.1,
+                    fontFamilyFallback: _fontFallback,
+                  ),
+                ),
+              ),
+              outlinedButtonTheme: OutlinedButtonThemeData(
+                style: OutlinedButton.styleFrom(
+                  textStyle: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.1,
+                    fontFamilyFallback: _fontFallback,
+                  ),
+                ),
+              ),
+              textButtonTheme: TextButtonThemeData(
+                style: TextButton.styleFrom(
+                  textStyle: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.1,
+                    fontFamilyFallback: _fontFallback,
+                  ),
+                ),
               ),
               cardTheme: CardThemeData(
                 color: Colors.white,
@@ -47,16 +207,40 @@ class CzytellaApp extends StatelessWidget {
                 elevation: 0,
                 scrolledUnderElevation: 1,
                 backgroundColor: Color(0xFFFAFAF7),
+                foregroundColor: Color(0xFF101C13),
               ),
               navigationBarTheme: NavigationBarThemeData(
                 indicatorColor: const Color(0xFFD6E8D5),
                 labelTextStyle: WidgetStateProperty.all(
-                  const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF152218),
+                    fontFamilyFallback: _fontFallback,
+                  ),
                 ),
               ),
               inputDecorationTheme: InputDecorationTheme(
                 filled: true,
                 fillColor: Colors.white,
+                labelStyle: const TextStyle(
+                  color: Color(0xFF2D3E30),
+                  fontWeight: FontWeight.w500,
+                  fontSize: 14,
+                  fontFamilyFallback: _fontFallback,
+                ),
+                floatingLabelStyle: const TextStyle(
+                  color: Color(0xFF1E5128),
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                  fontFamilyFallback: _fontFallback,
+                ),
+                hintStyle: const TextStyle(
+                  color: Color(0xFF5A6B5D),
+                  fontWeight: FontWeight.w400,
+                  fontSize: 14,
+                  fontFamilyFallback: _fontFallback,
+                ),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
                   borderSide: BorderSide(color: Colors.grey.shade300),
@@ -84,22 +268,12 @@ class CzytellaApp extends StatelessWidget {
                 secondary: const Color(0xFFD49B6A),
                 onSecondary: Colors.white,
                 surface: const Color(0xFF1B231C),
-                onSurface: const Color(0xFFE8ECE8),
-                onSurfaceVariant: const Color(0xFFBCC4BC),
+                onSurface: const Color(0xFFEEF3EE),
+                onSurfaceVariant: const Color(0xFFC4CEC4),
                 background: const Color(0xFF121612),
-                onBackground: const Color(0xFFE8ECE8),
+                onBackground: const Color(0xFFEEF3EE),
               ),
-              textTheme: const TextTheme(
-                bodyLarge: TextStyle(color: Color(0xFFE8ECE8)),
-                bodyMedium: TextStyle(color: Color(0xFFDDE3DD)),
-                bodySmall: TextStyle(color: Color(0xFFB8C2B8)),
-                titleLarge: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                titleMedium: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                titleSmall: TextStyle(color: Color(0xFFE8ECE8), fontWeight: FontWeight.bold),
-                labelLarge: TextStyle(color: Color(0xFFE8ECE8)),
-                labelMedium: TextStyle(color: Color(0xFFDDE3DD)),
-                labelSmall: TextStyle(color: Color(0xFFB8C2B8)),
-              ),
+              textTheme: darkTextTheme,
               chipTheme: ChipThemeData(
                 backgroundColor: const Color(0xFF1F2B20),
                 selectedColor: const Color(0xFF2E6B32),
