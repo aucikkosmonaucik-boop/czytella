@@ -3542,7 +3542,7 @@ app.post('/api/payments/connect/onboard', async (req, res) => {
       if (pool) {
         await pool.query(
           `UPDATE users SET
-             stripe_account_id = $1,
+             stripe_account_id = $1::text,
              raw_json = jsonb_set(COALESCE(raw_json, '{}'::jsonb), '{stripeAccountId}', to_jsonb($1::text)),
              updated_at = NOW()
            WHERE id = $2 OR LOWER(email) = $3`,
