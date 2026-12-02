@@ -648,6 +648,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                   onPressed: isBusy
                       ? null
                       : () async {
+                          final messenger = ScaffoldMessenger.of(context);
                           setState(() => _busyOrderId = order.id);
                           final res =
                               await provider.resumeOrderPayment(order.id);
@@ -659,7 +660,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                               url.isNotEmpty) {
                             await UrlLauncherService.openUrl(url);
                           } else {
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            messenger.showSnackBar(
                               SnackBar(
                                 content: Text(res['error']?.toString() ??
                                     'Nie udało się otworzyć płatności Stripe.'),

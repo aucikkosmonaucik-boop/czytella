@@ -85,9 +85,8 @@ class _HomeScreenState extends State<HomeScreen> {
         }
         await Future.wait([
           provider.loadOrders(),
-          provider.loadSellerOrders(),
           provider.loadNotifications(),
-          provider.loadListings(),
+          provider.refreshListings(),
         ]);
         if (!mounted) return;
 
