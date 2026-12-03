@@ -170,6 +170,8 @@ class DesktopFooter extends StatelessWidget {
                   height: 1.5,
                 ),
               ),
+              const SizedBox(height: 18),
+              _buildPaymentBadges(isDark: isDark, textSecondary: textSecondary),
             ],
           ),
         ),
@@ -364,6 +366,8 @@ class DesktopFooter extends StatelessWidget {
             color: textSecondary,
           ),
         ),
+        const SizedBox(height: 14),
+        _buildPaymentBadges(isDark: isDark, textSecondary: textSecondary),
         const SizedBox(height: 16),
         Container(
           padding: const EdgeInsets.all(12),
@@ -413,6 +417,249 @@ class DesktopFooter extends StatelessWidget {
     );
   }
 
+  Widget _buildPaymentBadges({
+    required bool isDark,
+    required Color textSecondary,
+  }) {
+    final badgeBg =
+        isDark ? Colors.white.withOpacity(0.07) : const Color(0xFFF4F7F4);
+    final badgeBorder =
+        isDark ? Colors.white.withOpacity(0.14) : Colors.grey.shade300;
+    final labelColor = isDark ? Colors.white : const Color(0xFF1F2937);
+
+    Widget badge({required String tooltip, required Widget child}) {
+      return Tooltip(
+        message: tooltip,
+        child: Container(
+          height: 28,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            color: badgeBg,
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(color: badgeBorder),
+          ),
+          child: Center(
+            widthFactor: 1.0,
+            child: child,
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.lock_outline_rounded,
+              size: 12,
+              color: textSecondary.withOpacity(0.8),
+            ),
+            const SizedBox(width: 5),
+            Text(
+              'Obsługiwane płatności',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: textSecondary.withOpacity(0.85),
+                letterSpacing: 0.2,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 7,
+          runSpacing: 7,
+          children: [
+            // BLIK
+            badge(
+              tooltip: 'BLIK',
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 6,
+                    height: 6,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFE30613),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    'blik',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w900,
+                      color: labelColor,
+                      letterSpacing: -0.4,
+                      height: 1,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            // Visa
+            badge(
+              tooltip: 'Visa',
+              child: Text(
+                'VISA',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w900,
+                  fontStyle: FontStyle.italic,
+                  color: isDark
+                      ? const Color(0xFF93C5FD)
+                      : const Color(0xFF1A1F71),
+                  letterSpacing: 0.6,
+                  height: 1,
+                ),
+              ),
+            ),
+            // Mastercard
+            badge(
+              tooltip: 'Mastercard',
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(
+                    width: 20,
+                    height: 12,
+                    child: CustomPaint(
+                      painter: _MastercardCirclesPainter(),
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    'Mastercard',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: labelColor.withOpacity(0.9),
+                      letterSpacing: -0.2,
+                      height: 1,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            // Discover
+            badge(
+              tooltip: 'Discover',
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'DISC',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      color: labelColor.withOpacity(0.9),
+                      letterSpacing: 0.4,
+                      height: 1,
+                    ),
+                  ),
+                  Container(
+                    width: 8,
+                    height: 8,
+                    margin: const EdgeInsets.symmetric(horizontal: 0.5),
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFFF6000),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  Text(
+                    'VER',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      color: labelColor.withOpacity(0.9),
+                      letterSpacing: 0.4,
+                      height: 1,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            // Revolut
+            badge(
+              tooltip: 'Płatność Revolut',
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 14,
+                    height: 14,
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? Colors.white.withOpacity(0.16)
+                          : const Color(0xFF191C1F),
+                      borderRadius: BorderRadius.circular(3.5),
+                    ),
+                    alignment: Alignment.center,
+                    child: const Text(
+                      'R',
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w900,
+                        color: Colors.white,
+                        height: 1,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    'Revolut',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: labelColor,
+                      letterSpacing: -0.2,
+                      height: 1,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            // Klarna
+            badge(
+              tooltip: 'Klarna',
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFFFB3C7),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    'Klarna.',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w900,
+                      color: isDark
+                          ? const Color(0xFFFFC2D1)
+                          : const Color(0xFF0A0B09),
+                      letterSpacing: -0.3,
+                      height: 1,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
   Widget _buildFooterLink(String label, VoidCallback onTap, Color color) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
@@ -428,4 +675,32 @@ class DesktopFooter extends StatelessWidget {
       ),
     );
   }
+}
+
+class _MastercardCirclesPainter extends CustomPainter {
+  const _MastercardCirclesPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final radius = size.height / 2;
+    final leftCenter = Offset(radius, radius);
+    final rightCenter = Offset(size.width - radius, radius);
+
+    final redPaint = Paint()..color = const Color(0xFFEB001B);
+    final orangePaint = Paint()..color = const Color(0xFFF79E1B);
+    final overlapPaint = Paint()..color = const Color(0xFFFF5F00);
+
+    canvas.drawCircle(leftCenter, radius, redPaint);
+    canvas.drawCircle(rightCenter, radius, orangePaint);
+
+    canvas.save();
+    canvas.clipPath(
+      Path()..addOval(Rect.fromCircle(center: leftCenter, radius: radius)),
+    );
+    canvas.drawCircle(rightCenter, radius, overlapPaint);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

@@ -12,7 +12,7 @@ class CartToast {
     required String bookTitle,
     String actionLabel = 'Koszyk',
     required VoidCallback onAction,
-    Duration duration = const Duration(milliseconds: 2200),
+    Duration duration = const Duration(seconds: 6),
   }) {
     dismiss(immediate: true);
 
