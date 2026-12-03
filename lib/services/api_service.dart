@@ -878,6 +878,60 @@ class ApiService {
     return '$baseUrl/api/orders/$orderId/label?format=$format';
   }
 
+  /// Fetch InPost configuration (ShipX availability + GeoWidget token)
+  static Future<Map<String, dynamic>> getInpostConfig() async {
+    try {
+      final uri = Uri.parse('$_baseUrl/api/inpost/config');
+      final client = testHttpClient;
+      final res = await (client != null
+              ? client.get(uri)
+              : http.get(uri))
+          .timeout(const Duration(seconds: 6));
+      final decoded = json.decode(utf8.decode(res.bodyBytes));
+      if (res.statusCode >= 200 && res.statusCode < 300 && decoded is Map) {
+        return {
+          'configured': decoded['configured'] == true,
+          'geowidgetToken': decoded['geowidgetToken']?.toString() ?? '',
+        };
+      }
+    } catch (e) {
+      debugPrint('ApiService.getInpostConfig error: $e');
+    }
+    return {'configured': false, 'geowidgetToken': ''};
+  }
+
+  /// Sync order delivery status and tracking number from InPost ShipX
+  static Future<Map<String, dynamic>> syncInpostOrderStatus(String orderId) async {
+    try {
+      final uri = _getUri('/api/orders/$orderId/inpost-status');
+      final client = testHttpClient;
+      final res = await (client != null
+              ? client.get(uri)
+              : http.get(uri))
+          .timeout(const Duration(seconds: 8));
+      final decoded = json.decode(utf8.decode(res.bodyBytes));
+      if (res.statusCode >= 200 && res.statusCode < 300 && decoded is Map) {
+        return {
+          'success': true,
+          'synced': decoded['synced'] == true,
+          'inpostStatus': decoded['inpostStatus']?.toString() ?? '',
+          'order': decoded['order'] != null
+              ? MarketplaceOrder.fromJson(
+                  Map<String, dynamic>.from(decoded['order'] as Map))
+              : null,
+        };
+      }
+      return {
+        'success': false,
+        'error': (decoded is Map ? decoded['error'] : null) ??
+            'Nie udało się zsynchronizować statusu InPost.',
+      };
+    } catch (e) {
+      debugPrint('ApiService.syncInpostOrderStatus error: $e');
+      return {'success': false, 'error': 'Błąd połączenia: $e'};
+    }
+  }
+
   /// Search InPost Paczkomat points via backend ShipX proxy
   static Future<List<Map<String, dynamic>>> searchInpostPoints(String query) async {
     final uri = Uri.parse('$_baseUrl/api/inpost/points')

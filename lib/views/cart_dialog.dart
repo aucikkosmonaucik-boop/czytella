@@ -1,9 +1,11 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/order.dart';
 import '../providers/czytella_provider.dart';
 import '../services/api_service.dart';
 import '../services/url_launcher_service.dart';
+import '../widgets/inpost_geowidget.dart';
 import 'auth_dialog.dart';
 import 'notifications_dialog.dart';
 import 'transaction_data_info_dialog.dart';
@@ -935,6 +937,15 @@ class _CartDialogState extends State<CartDialog>
     );
   }
 
+  void _selectPaczkomatPoint(String code, String addressLine) {
+    setState(() {
+      _paczkomatCtrl.text = code;
+      if (_addressCtrl.text.trim().isEmpty && addressLine.isNotEmpty) {
+        _addressCtrl.text = addressLine;
+      }
+    });
+  }
+
   Future<void> _openPaczkomatPickerDialog() async {
     final initialQuery = _paczkomatCtrl.text.trim().isNotEmpty
         ? _paczkomatCtrl.text.trim()
@@ -944,6 +955,9 @@ class _CartDialogState extends State<CartDialog>
     final searchCtrl = TextEditingController(text: initialQuery);
     List<Map<String, dynamic>> points = [];
     bool loading = false;
+    bool configLoading = true;
+    String geowidgetToken = '';
+    bool showMap = true;
     String? errorMsg;
     bool initialized = false;
 
@@ -975,106 +989,172 @@ class _CartDialogState extends State<CartDialog>
             }
           }
 
-          if (!initialized) {
-            initialized = true;
-            Future.microtask(runSearch);
+          Future<void> loadConfig() async {
+            final cfg = await ApiService.getInpostConfig();
+            final token = cfg['geowidgetToken']?.toString() ?? '';
+            if (ctx.mounted) {
+              setDialogState(() {
+                geowidgetToken = token;
+                configLoading = false;
+                if (token.isEmpty) {
+                  showMap = false;
+                }
+              });
+            }
+            if (token.isEmpty) {
+              await runSearch();
+            }
           }
 
+          if (!initialized) {
+            initialized = true;
+            Future.microtask(loadConfig);
+          }
+
+          final screenSize = MediaQuery.sizeOf(ctx);
+          final dialogWidth = math.min(screenSize.width - 48, 620.0);
+          final dialogHeight = math.min(screenSize.height * 0.72, 540.0);
+
           return AlertDialog(
+            insetPadding:
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
             title: const Row(
               children: [
                 Icon(Icons.inventory_2_outlined, color: Color(0xFF1E5128)),
                 SizedBox(width: 8),
-                Text('Wybierz Paczkomat InPost'),
+                Expanded(child: Text('Wybierz Paczkomat InPost')),
               ],
             ),
             content: SizedBox(
-              width: 440,
-              height: 380,
+              width: dialogWidth,
+              height: dialogHeight,
               child: Column(
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: searchCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Miasto, kod pocztowy lub kod (np. WAW01M)',
-                            border: OutlineInputBorder(),
-                            isDense: true,
-                          ),
-                          onSubmitted: (_) => runSearch(),
+                  if (!configLoading && geowidgetToken.isNotEmpty) ...[
+                    SegmentedButton<bool>(
+                      segments: const [
+                        ButtonSegment<bool>(
+                          value: true,
+                          icon: Icon(Icons.map_outlined, size: 16),
+                          label: Text('Mapa (GeoWidget)'),
+                        ),
+                        ButtonSegment<bool>(
+                          value: false,
+                          icon: Icon(Icons.list_rounded, size: 16),
+                          label: Text('Lista'),
+                        ),
+                      ],
+                      selected: {showMap},
+                      onSelectionChanged: (selection) {
+                        final nextMap = selection.first;
+                        setDialogState(() => showMap = nextMap);
+                        if (!nextMap && points.isEmpty && !loading) {
+                          runSearch();
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  if (configLoading)
+                    const Expanded(
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else if (showMap && geowidgetToken.isNotEmpty)
+                    Expanded(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: InpostGeoWidgetView(
+                          token: geowidgetToken,
+                          onPointSelected: (point) {
+                            _selectPaczkomatPoint(
+                              point.name,
+                              point.addressLine,
+                            );
+                            Navigator.of(ctx).pop();
+                          },
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      FilledButton(
-                        onPressed: loading ? null : runSearch,
-                        child: const Text('Szukaj'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Expanded(
-                    child: loading
-                        ? const Center(child: CircularProgressIndicator())
-                        : errorMsg != null
-                            ? Center(
-                                child: Text(
-                                  errorMsg!,
-                                  style: TextStyle(color: Colors.red.shade700),
-                                  textAlign: TextAlign.center,
-                                ),
-                              )
-                            : points.isEmpty
-                                ? const Center(
-                                    child: Text('Brak Paczkomatów dla podanego zapytania.'),
-                                  )
-                                : ListView.separated(
-                                    itemCount: points.length,
-                                    separatorBuilder: (_, __) =>
-                                        const Divider(height: 1),
-                                    itemBuilder: (_, idx) {
-                                      final pt = points[idx];
-                                      final code = pt['name']?.toString() ?? '';
-                                      final addr =
-                                          pt['addressLine']?.toString() ?? '';
-                                      final desc =
-                                          pt['locationDescription']?.toString() ??
-                                              '';
-                                      return ListTile(
-                                        dense: true,
-                                        leading: const Icon(
-                                          Icons.location_on_outlined,
-                                          color: Color(0xFF1E5128),
-                                        ),
-                                        title: Text(
-                                          code,
-                                          style: const TextStyle(
-                                              fontWeight: FontWeight.bold),
-                                        ),
-                                        subtitle: Text(
-                                          [addr, desc]
-                                              .where((s) => s.isNotEmpty)
-                                              .join(' • '),
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                        onTap: () {
-                                          setState(() {
-                                            _paczkomatCtrl.text = code;
-                                            if (_addressCtrl.text
-                                                    .trim()
-                                                    .isEmpty &&
-                                                addr.isNotEmpty) {
-                                              _addressCtrl.text = addr;
-                                            }
-                                          });
-                                          Navigator.of(ctx).pop();
-                                        },
-                                      );
-                                    },
+                    )
+                  else ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: searchCtrl,
+                            decoration: const InputDecoration(
+                              labelText:
+                                  'Miasto, kod pocztowy lub kod (np. WAW01M)',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                            onSubmitted: (_) => runSearch(),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton(
+                          onPressed: loading ? null : runSearch,
+                          child: const Text('Szukaj'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Expanded(
+                      child: loading
+                          ? const Center(child: CircularProgressIndicator())
+                          : errorMsg != null
+                              ? Center(
+                                  child: Text(
+                                    errorMsg!,
+                                    style:
+                                        TextStyle(color: Colors.red.shade700),
+                                    textAlign: TextAlign.center,
                                   ),
-                  ),
+                                )
+                              : points.isEmpty
+                                  ? const Center(
+                                      child: Text(
+                                          'Brak Paczkomatów dla podanego zapytania.'),
+                                    )
+                                  : ListView.separated(
+                                      itemCount: points.length,
+                                      separatorBuilder: (_, __) =>
+                                          const Divider(height: 1),
+                                      itemBuilder: (_, idx) {
+                                        final pt = points[idx];
+                                        final code =
+                                            pt['name']?.toString() ?? '';
+                                        final addr =
+                                            pt['addressLine']?.toString() ?? '';
+                                        final desc = pt['locationDescription']
+                                                ?.toString() ??
+                                            '';
+                                        return ListTile(
+                                          dense: true,
+                                          leading: const Icon(
+                                            Icons.location_on_outlined,
+                                            color: Color(0xFF1E5128),
+                                          ),
+                                          title: Text(
+                                            code,
+                                            style: const TextStyle(
+                                                fontWeight: FontWeight.bold),
+                                          ),
+                                          subtitle: Text(
+                                            [addr, desc]
+                                                .where((s) => s.isNotEmpty)
+                                                .join(' • '),
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          onTap: () {
+                                            _selectPaczkomatPoint(code, addr);
+                                            Navigator.of(ctx).pop();
+                                          },
+                                        );
+                                      },
+                                    ),
+                    ),
+                  ],
                 ],
               ),
             ),

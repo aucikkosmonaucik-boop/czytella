@@ -702,6 +702,24 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                             'Zaktualizowano status przesyłki.',
                           ),
                 ),
+              if (order.deliveryProvider.startsWith('inpost_') &&
+                  order.inpostShipmentId != null &&
+                  order.inpostShipmentId!.isNotEmpty &&
+                  !order.isAwaitingPayment &&
+                  order.status != 'completed' &&
+                  order.status != 'cancelled')
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.sync_rounded, size: 16),
+                  label: const Text('Odśwież InPost',
+                      style: TextStyle(fontSize: 12)),
+                  onPressed: isBusy
+                      ? null
+                      : () => _runBusyOrderAction(
+                            order.id,
+                            () => provider.syncInpostOrderStatus(order.id),
+                            'Zsynchronizowano status przesyłki z InPost.',
+                          ),
+                ),
               if (order.issueStatus != 'open')
                 OutlinedButton.icon(
                   icon: const Icon(Icons.report_problem_outlined, size: 16),
@@ -1024,6 +1042,24 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                           }
                         },
                 ),
+                if (order.deliveryProvider.startsWith('inpost_') &&
+                    order.inpostShipmentId != null &&
+                    order.inpostShipmentId!.isNotEmpty &&
+                    !order.isAwaitingPayment &&
+                    order.status != 'completed' &&
+                    order.status != 'cancelled')
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.sync_rounded, size: 16),
+                    label: const Text('Odśwież InPost',
+                        style: TextStyle(fontSize: 12)),
+                    onPressed: isBusy
+                        ? null
+                        : () => _runBusyOrderAction(
+                              order.id,
+                              () => provider.syncInpostOrderStatus(order.id),
+                              'Zsynchronizowano status przesyłki z InPost.',
+                            ),
+                  ),
                 if (order.status == 'paid')
                   FilledButton.icon(
                     style: FilledButton.styleFrom(

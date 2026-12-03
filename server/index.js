@@ -3433,6 +3433,57 @@ app.get('/api/inpost/config', (req, res) => {
   });
 });
 
+// GET /api/inpost/geowidget (standalone GeoWidget v5 page for mobile WebView)
+app.get('/api/inpost/geowidget', (req, res) => {
+  const token = getGeowidgetToken();
+  if (!token) {
+    return res
+      .status(503)
+      .send('<html><body><p>Brak skonfigurowanego tokenu InPost GeoWidget.</p></body></html>');
+  }
+  const safeToken = token.replace(/["'<>\\]/g, '');
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  return res.send(`<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Wybierz Paczkomat InPost</title>
+  <link rel="stylesheet" href="https://geowidget.inpost.pl/inpost-geowidget.css" />
+  <script src="https://geowidget.inpost.pl/inpost-geowidget.js" defer></script>
+  <style>
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; font-family: sans-serif; }
+    inpost-geowidget { display: block; width: 100%; height: 100%; }
+  </style>
+</head>
+<body>
+  <inpost-geowidget
+    token="${safeToken}"
+    language="pl"
+    config="parcelCollect"
+    onpoint="onPointSelected">
+  </inpost-geowidget>
+  <script>
+    function onPointSelected(point) {
+      if (!point) return;
+      var payload = {
+        name: point.name || '',
+        addressLine: (point.address && (point.address.line1 || point.address.line2))
+          ? [point.address.line1, point.address.line2].filter(Boolean).join(', ')
+          : '',
+        locationDescription: point.location_description || ''
+      };
+      if (window.CzytellaInpostChannel && window.CzytellaInpostChannel.postMessage) {
+        window.CzytellaInpostChannel.postMessage(JSON.stringify(payload));
+      } else if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: 'czytella-inpost-point', point: payload }, '*');
+      }
+    }
+  </script>
+</body>
+</html>`);
+});
+
 // GET /api/inpost/points?query=...
 app.get('/api/inpost/points', async (req, res) => {
   if (!isInpostConfigured()) {

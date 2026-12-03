@@ -1691,6 +1691,13 @@ class CzytellaProvider with ChangeNotifier {
     );
   }
 
+  Future<Map<String, dynamic>> syncInpostOrderStatus(String orderId) {
+    return _runOrderAction(
+      () => ApiService.syncInpostOrderStatus(orderId),
+      refreshNotifications: false,
+    );
+  }
+
   Future<Map<String, dynamic>> confirmOrderReceipt(String orderId) {
     return _runOrderAction(() => ApiService.confirmOrderReceipt(orderId));
   }
