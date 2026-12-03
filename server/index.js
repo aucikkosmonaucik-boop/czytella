@@ -3125,7 +3125,7 @@ async function createStripeCheckoutSession({
     metadata: stripeMetadata,
   };
   if (embedded) {
-    baseParams.ui_mode = 'embedded';
+    baseParams.ui_mode = 'embedded_page';
     baseParams.return_url = returnUrls.successUrl;
   } else {
     baseParams.success_url = returnUrls.successUrl;
