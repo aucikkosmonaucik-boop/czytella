@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/url_launcher_service.dart';
 import 'apk_download_dialog.dart';
+import '../views/legal_info_dialog.dart';
 import '../views/transaction_data_info_dialog.dart';
 
 class DesktopFooter extends StatelessWidget {
@@ -64,45 +65,77 @@ class DesktopFooter extends StatelessWidget {
                     : theme.dividerColor,
               ),
               const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Text(
-                      '© 2026 Czytella 📚 • Sąsiedzka platforma czytelników • Open-source na licencji MIT',
-                      style: TextStyle(
-                        fontSize: 12,
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  spacing: 16,
+                  runSpacing: 10,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                  Text(
+                    '© 2026 Czytella 📚 • Sąsiedzka platforma czytelników • Open-source na licencji MIT',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: textMuted,
+                    ),
+                  ),
+                  Wrap(
+                    spacing: 14,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      _buildBottomLegalLink(
+                        context,
+                        label: 'Polityka prywatności',
+                        document: LegalDocumentType.privacyPolicy,
                         color: textMuted,
                       ),
-                    ),
-                  ),
-                  InkWell(
-                    onTap: () => UrlLauncherService.openGithubRepo(),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.code,
-                          size: 16,
-                          color: isDark
-                              ? Colors.white.withOpacity(0.7)
-                              : Colors.grey.shade700,
+                      Text('•', style: TextStyle(fontSize: 12, color: textMuted)),
+                      _buildBottomLegalLink(
+                        context,
+                        label: 'Regulamin',
+                        document: LegalDocumentType.terms,
+                        color: textMuted,
+                      ),
+                      Text('•', style: TextStyle(fontSize: 12, color: textMuted)),
+                      _buildBottomLegalLink(
+                        context,
+                        label: 'Cookies',
+                        document: LegalDocumentType.cookies,
+                        color: textMuted,
+                      ),
+                      const SizedBox(width: 6),
+                      InkWell(
+                        onTap: () => UrlLauncherService.openGithubRepo(),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.code,
+                              size: 16,
+                              color: isDark
+                                  ? Colors.white.withOpacity(0.7)
+                                  : Colors.grey.shade700,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'GitHub',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: isDark
+                                    ? Colors.white.withOpacity(0.85)
+                                    : textPrimary,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 6),
-                        Text(
-                          'GitHub',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: isDark
-                                ? Colors.white.withOpacity(0.85)
-                                : textPrimary,
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ],
+                ),
               ),
             ],
           ),
@@ -657,6 +690,30 @@ class DesktopFooter extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+
+  Widget _buildBottomLegalLink(
+    BuildContext context, {
+    required String label,
+    required LegalDocumentType document,
+    required Color color,
+  }) {
+    return InkWell(
+      onTap: () => LegalInfoDialog.show(context, document: document),
+      borderRadius: BorderRadius.circular(4),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            color: color,
+            decoration: TextDecoration.underline,
+            decorationColor: color.withOpacity(0.5),
+          ),
+        ),
+      ),
     );
   }
 
