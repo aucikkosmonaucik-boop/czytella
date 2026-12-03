@@ -6,6 +6,7 @@ import '../providers/czytella_provider.dart';
 import '../services/api_service.dart';
 import '../services/url_launcher_service.dart';
 import '../widgets/inpost_geowidget.dart';
+import '../widgets/stripe_payment_dialog.dart';
 import 'auth_dialog.dart';
 import 'notifications_dialog.dart';
 import 'transaction_data_info_dialog.dart';
@@ -43,8 +44,9 @@ class _CartDialogState extends State<CartDialog>
 
   static const List<Map<String, String>> _paymentMethods = [
     {'id': 'blik', 'label': 'BLIK'},
-    {'id': 'card', 'label': 'Karta płatnicza'},
-    {'id': 'bank_transfer', 'label': 'Szybki przelew (Przelew24 / bank)'},
+    {'id': 'card', 'label': 'Karta płatnicza (Visa / Mastercard / Discover)'},
+    {'id': 'revolut_pay', 'label': 'Płatność Revolut'},
+    {'id': 'klarna', 'label': 'Klarna'},
     {'id': 'cod', 'label': 'Płatność przy odbiorze'},
   ];
 
@@ -131,20 +133,52 @@ class _CartDialogState extends State<CartDialog>
     if (res['success'] == true) {
       final order = res['order'] as MarketplaceOrder?;
       final checkoutUrl = res['checkoutUrl'] as String?;
+      final isEmbedded = res['embedded'] == true;
+      final clientSecret = res['clientSecret'] as String?;
+      final publishableKey = res['publishableKey'] as String?;
       _tabController.animateTo(1);
-      if (checkoutUrl != null && checkoutUrl.isNotEmpty) {
+
+      bool paidEmbedded = false;
+      if (isEmbedded &&
+          clientSecret != null &&
+          clientSecret.isNotEmpty &&
+          publishableKey != null &&
+          publishableKey.isNotEmpty &&
+          order != null) {
+        paidEmbedded = await StripePaymentDialog.show(
+          context,
+          publishableKey: publishableKey,
+          clientSecret: clientSecret,
+          orderId: order.id,
+        );
+        if (paidEmbedded && mounted) {
+          await provider.verifyStripeOrder(order.id);
+        }
+      } else if (checkoutUrl != null && checkoutUrl.isNotEmpty) {
         await UrlLauncherService.openUrl(checkoutUrl);
       }
+
       if (!mounted) return;
+      final String snackMsg;
+      if (paidEmbedded) {
+        snackMsg =
+            'Płatność Stripe zakończona pomyślnie! Zamówienie zostało opłacone.';
+      } else if (isEmbedded) {
+        snackMsg =
+            'Zamówienie utworzone. Możesz dokończyć płatność w zakładce „Moje zakupy”.';
+      } else if (checkoutUrl != null) {
+        snackMsg =
+            'Przekierowano do płatności Stripe (BLIK / karta / Revolut / Klarna). Po opłaceniu status zmieni się automatycznie!';
+      } else if (order != null) {
+        snackMsg =
+            'Kupiono! Przesyłka ${order.deliveryProviderName} (${order.trackingNumber}). Wysłaliśmy powiadomienie o dostawie!';
+      } else {
+        snackMsg = 'Zamówienie złożone! Wysłaliśmy powiadomienie o dostawie.';
+      }
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            checkoutUrl != null
-                ? 'Przekierowano do płatności Stripe (BLIK / karta / Przelewy24). Po opłaceniu status zmieni się automatycznie!'
-                : (order != null
-                    ? 'Kupiono! Przesyłka ${order.deliveryProviderName} (${order.trackingNumber}). Wysłaliśmy powiadomienie o dostawie!'
-                    : 'Zamówienie złożone! Wysłaliśmy powiadomienie o dostawie.'),
-          ),
+          content: Text(snackMsg),
           backgroundColor: const Color(0xFF1E5128),
           behavior: SnackBarBehavior.floating,
           duration: const Duration(seconds: 5),
@@ -884,10 +918,38 @@ class _CartDialogState extends State<CartDialog>
                               setState(() => _advancingOrderId = order.id);
                               final res =
                                   await provider.resumeOrderPayment(order.id);
-                              if (!mounted) return;
+                              if (!mounted || !context.mounted) return;
                               setState(() => _advancingOrderId = null);
+                              final isEmbedded = res['embedded'] == true;
+                              final clientSecret =
+                                  res['clientSecret'] as String?;
+                              final publishableKey =
+                                  res['publishableKey'] as String?;
                               final url = res['checkoutUrl'] as String?;
                               if (res['success'] == true &&
+                                  isEmbedded &&
+                                  clientSecret != null &&
+                                  clientSecret.isNotEmpty &&
+                                  publishableKey != null &&
+                                  publishableKey.isNotEmpty) {
+                                final paid = await StripePaymentDialog.show(
+                                  context,
+                                  publishableKey: publishableKey,
+                                  clientSecret: clientSecret,
+                                  orderId: order.id,
+                                );
+                                if (paid && mounted) {
+                                  await provider.verifyStripeOrder(order.id);
+                                  messenger.showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                          'Płatność Stripe zakończona pomyślnie!'),
+                                      backgroundColor: Color(0xFF1E5128),
+                                      behavior: SnackBarBehavior.floating,
+                                    ),
+                                  );
+                                }
+                              } else if (res['success'] == true &&
                                   url != null &&
                                   url.isNotEmpty) {
                                 await UrlLauncherService.openUrl(url);

@@ -8,6 +8,7 @@ import '../providers/czytella_provider.dart';
 import '../services/api_service.dart';
 import '../services/content_filter_service.dart';
 import '../services/url_launcher_service.dart';
+import '../widgets/stripe_payment_dialog.dart';
 import '../widgets/book_cover_widget.dart';
 import 'auth_dialog.dart';
 import 'create_listing_dialog.dart';
@@ -652,10 +653,37 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                           setState(() => _busyOrderId = order.id);
                           final res =
                               await provider.resumeOrderPayment(order.id);
-                          if (!mounted) return;
+                          if (!mounted || !context.mounted) return;
                           setState(() => _busyOrderId = null);
+                          final isEmbedded = res['embedded'] == true;
+                          final clientSecret = res['clientSecret'] as String?;
+                          final publishableKey =
+                              res['publishableKey'] as String?;
                           final url = res['checkoutUrl'] as String?;
                           if (res['success'] == true &&
+                              isEmbedded &&
+                              clientSecret != null &&
+                              clientSecret.isNotEmpty &&
+                              publishableKey != null &&
+                              publishableKey.isNotEmpty) {
+                            final paid = await StripePaymentDialog.show(
+                              context,
+                              publishableKey: publishableKey,
+                              clientSecret: clientSecret,
+                              orderId: order.id,
+                            );
+                            if (paid && mounted) {
+                              await provider.verifyStripeOrder(order.id);
+                              messenger.showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                      'Płatność Stripe zakończona pomyślnie!'),
+                                  backgroundColor: Color(0xFF1E5128),
+                                  behavior: SnackBarBehavior.floating,
+                                ),
+                              );
+                            }
+                          } else if (res['success'] == true &&
                               url != null &&
                               url.isNotEmpty) {
                             await UrlLauncherService.openUrl(url);

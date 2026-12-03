@@ -778,12 +778,16 @@ class ApiService {
         'paczkomatCode': paczkomatCode,
         'items': items.map((e) => e.toJson()).toList(),
         'platform': _clientPlatform,
+        'embedded': true,
       });
       final decoded = json.decode(utf8.decode(res.bodyBytes));
       if (res.statusCode == 200 || res.statusCode == 201) {
         return {
           'success': true,
           'checkoutUrl': decoded['checkoutUrl'],
+          'clientSecret': decoded['clientSecret'],
+          'publishableKey': decoded['publishableKey'],
+          'embedded': decoded['embedded'] == true,
           'stripeEnabled': decoded['stripeEnabled'] == true,
           'order': decoded['order'] != null
               ? MarketplaceOrder.fromJson(
@@ -1008,12 +1012,19 @@ class ApiService {
   static Future<Map<String, dynamic>> resumeOrderPayment(String orderId) async {
     try {
       final uri = _getUri('/api/orders/$orderId/resume-payment');
-      final res = await _postJson(uri, {'platform': _clientPlatform});
+      final res = await _postJson(uri, {
+        'platform': _clientPlatform,
+        'embedded': true,
+      });
       final decoded = json.decode(utf8.decode(res.bodyBytes));
-      if (res.statusCode == 200 && decoded['checkoutUrl'] != null) {
+      if (res.statusCode == 200 &&
+          (decoded['checkoutUrl'] != null || decoded['clientSecret'] != null)) {
         return {
           'success': true,
-          'checkoutUrl': decoded['checkoutUrl'] as String,
+          'checkoutUrl': decoded['checkoutUrl'] as String?,
+          'clientSecret': decoded['clientSecret'] as String?,
+          'publishableKey': decoded['publishableKey'] as String?,
+          'embedded': decoded['embedded'] == true,
           'order': decoded['order'] != null
               ? MarketplaceOrder.fromJson(
                   Map<String, dynamic>.from(decoded['order'] as Map))
@@ -1030,6 +1041,32 @@ class ApiService {
         'success': false,
         'error': 'Błąd połączenia z serwerem: $e',
       };
+    }
+  }
+
+  /// Verify Stripe Checkout session immediately after Embedded Checkout finishes
+  static Future<Map<String, dynamic>> verifyStripeOrder(String orderId) async {
+    try {
+      final uri = _getUri('/api/orders/$orderId/verify-stripe');
+      final res = await _postJson(uri, {});
+      final decoded = json.decode(utf8.decode(res.bodyBytes));
+      if (res.statusCode == 200) {
+        return {
+          'success': true,
+          'paid': decoded['paid'] == true,
+          'order': decoded['order'] != null
+              ? MarketplaceOrder.fromJson(
+                  Map<String, dynamic>.from(decoded['order'] as Map))
+              : null,
+        };
+      }
+      return {
+        'success': false,
+        'error': decoded['error'] ?? 'Nie udało się zweryfikować płatności.',
+      };
+    } catch (e) {
+      debugPrint('ApiService.verifyStripeOrder error: $e');
+      return {'success': false, 'error': 'Błąd połączenia: $e'};
     }
   }
 

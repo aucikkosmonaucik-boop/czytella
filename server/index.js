@@ -44,6 +44,7 @@ const app = express();
 const port = process.env.PORT || 8080;
 
 const stripeSecretKey = String(process.env.STRIPE_SECRET_KEY || '').trim();
+const stripePublishableKey = String(process.env.STRIPE_PUBLISHABLE_KEY || '').trim();
 const stripeWebhookSecret = String(process.env.STRIPE_WEBHOOK_SECRET || '').trim();
 const stripe = stripeSecretKey ? require('stripe')(stripeSecretKey) : null;
 const appBaseUrl = String(process.env.APP_BASE_URL || 'https://czytella.vercel.app').replace(/\/$/, '');
@@ -2857,6 +2858,8 @@ app.post('/api/orders', async (req, res) => {
     };
 
     let checkoutUrl = null;
+    let clientSecret = null;
+    let embeddedMode = false;
     if (useStripeCheckout) {
       const lineItems = verifiedItems.map(it => ({
         price_data: {
@@ -2880,6 +2883,7 @@ app.post('/api/orders', async (req, res) => {
         });
       }
       const isAndroid = String(req.body?.platform || '').toLowerCase() === 'android';
+      const wantsEmbedded = req.body?.embedded === true && Boolean(stripePublishableKey);
       const returnUrls = buildStripeReturnUrls(req, isAndroid, {
         success: { payment: 'success', orderId },
         cancel: { payment: 'cancelled', orderId },
@@ -2891,8 +2895,12 @@ app.post('/api/orders', async (req, res) => {
         platformFee,
         sellerPayout,
         returnUrls,
+        paymentMethod: cleanPaymentMethod,
+        embedded: wantsEmbedded,
       });
-      checkoutUrl = session.url;
+      checkoutUrl = session.url || null;
+      clientSecret = session.client_secret || null;
+      embeddedMode = Boolean(wantsEmbedded && clientSecret);
       orderObj.stripeSessionId = session.id;
     }
 
@@ -2990,6 +2998,9 @@ app.post('/api/orders', async (req, res) => {
       success: true,
       order: orderObj,
       checkoutUrl,
+      clientSecret,
+      publishableKey: embeddedMode ? stripePublishableKey : null,
+      embedded: embeddedMode,
       stripeEnabled: useStripeCheckout,
     });
   } catch (err) {
@@ -3087,7 +3098,16 @@ app.get('/api/payments/return', (req, res) => {
 </html>`);
 });
 
-async function createStripeCheckoutSession({ lineItems, customerEmail, orderId, platformFee = 0, sellerPayout = 0, returnUrls }) {
+async function createStripeCheckoutSession({
+  lineItems,
+  customerEmail,
+  orderId,
+  platformFee = 0,
+  sellerPayout = 0,
+  returnUrls,
+  paymentMethod = 'blik',
+  embedded = false,
+}) {
   const stripeMetadata = {
     orderId,
     platformFee: String(Number(platformFee || 0).toFixed(2)),
@@ -3103,13 +3123,25 @@ async function createStripeCheckoutSession({ lineItems, customerEmail, orderId, 
       metadata: stripeMetadata,
     },
     metadata: stripeMetadata,
-    success_url: returnUrls.successUrl,
-    cancel_url: returnUrls.cancelUrl,
   };
+  if (embedded) {
+    baseParams.ui_mode = 'embedded';
+    baseParams.return_url = returnUrls.successUrl;
+  } else {
+    baseParams.success_url = returnUrls.successUrl;
+    baseParams.cancel_url = returnUrls.cancelUrl;
+  }
+
+  const supportedMethods = ['blik', 'card', 'revolut_pay', 'klarna'];
+  const preferred = String(paymentMethod || '').toLowerCase();
+  const orderedMethods = supportedMethods.includes(preferred)
+    ? [preferred, ...supportedMethods.filter(m => m !== preferred)]
+    : supportedMethods;
+
   try {
     return await stripe.checkout.sessions.create({
       ...baseParams,
-      payment_method_types: ['card', 'blik', 'p24'],
+      payment_method_types: orderedMethods,
     });
   } catch (err) {
     const msg = String(err?.message || '').toLowerCase();
@@ -3119,6 +3151,113 @@ async function createStripeCheckoutSession({ lineItems, customerEmail, orderId, 
     throw err;
   }
 }
+
+// GET /api/payments/embedded-checkout — Embedded Stripe Checkout page for Android WebView
+app.get('/api/payments/embedded-checkout', (req, res) => {
+  const clientSecret = String(req.query.clientSecret || '').trim();
+  const orderId = String(req.query.orderId || '').trim();
+  if (!stripePublishableKey || !clientSecret) {
+    return res.status(400).send('<html><body><p>Brak danych płatności Stripe Embedded Checkout.</p></body></html>');
+  }
+  const safePk = JSON.stringify(stripePublishableKey);
+  const safeSecret = JSON.stringify(clientSecret);
+  const safeOrderId = JSON.stringify(orderId);
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  return res.send(`<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Płatność Czytella</title>
+  <script src="https://js.stripe.com/v3/"></script>
+  <style>
+    html, body { margin: 0; padding: 8px; background: #fff; font-family: system-ui, sans-serif; }
+    #checkout { width: 100%; min-height: 420px; }
+  </style>
+</head>
+<body>
+  <div id="checkout"></div>
+  <script>
+    (async function () {
+      try {
+        var stripe = Stripe(${safePk});
+        var checkout = await stripe.initEmbeddedCheckout({
+          fetchClientSecret: function () { return Promise.resolve(${safeSecret}); },
+          onComplete: function () {
+            var payload = JSON.stringify({ type: 'complete', orderId: ${safeOrderId} });
+            if (window.CzytellaStripeChannel && window.CzytellaStripeChannel.postMessage) {
+              window.CzytellaStripeChannel.postMessage(payload);
+            }
+          }
+        });
+        checkout.mount('#checkout');
+      } catch (e) {
+        document.getElementById('checkout').innerHTML =
+          '<p style="color:#b91c1c;padding:16px;">Nie udało się uruchomić płatności Stripe: ' + (e && e.message ? e.message : e) + '</p>';
+      }
+    })();
+  </script>
+</body>
+</html>`);
+});
+
+// POST /api/orders/:id/verify-stripe — checks Stripe session status immediately after Embedded Checkout completes
+app.post('/api/orders/:id/verify-stripe', async (req, res) => {
+  if (!stripe) {
+    return res.status(503).json({ error: 'Stripe nie jest skonfigurowany na serwerze.' });
+  }
+  const orderId = String(req.params.id || '').trim();
+  try {
+    const order = await findOrderById(orderId);
+    if (!order) {
+      return res.status(404).json({ error: 'Zamówienie nie istnieje.' });
+    }
+    if (!order.stripeSessionId) {
+      return res.json({ success: true, paid: order.paymentStatus === 'paid', order });
+    }
+    const session = await stripe.checkout.sessions.retrieve(order.stripeSessionId);
+    const isPaid = session && session.payment_status === 'paid';
+    if (isPaid && isOrderAwaitingPayment(order)) {
+      const paymentIntentId = typeof session.payment_intent === 'string'
+        ? session.payment_intent
+        : session.payment_intent?.id || null;
+      if (pool) {
+        await pool.query(
+          `UPDATE orders SET
+             status = CASE WHEN status = 'awaiting_payment' THEN 'paid' ELSE status END,
+             payment_status = 'paid',
+             stripe_payment_intent_id = COALESCE($1, stripe_payment_intent_id),
+             updated_at = NOW()
+           WHERE id = $2`,
+          [paymentIntentId, orderId]
+        );
+        for (const it of (order.items || [])) {
+          if (it.listingId) {
+            await pool.query('UPDATE listings SET is_sold = true WHERE id = $1', [it.listingId]);
+          }
+        }
+      } else {
+        if (order.status === 'awaiting_payment') order.status = 'paid';
+        order.paymentStatus = 'paid';
+        if (paymentIntentId) order.stripePaymentIntentId = paymentIntentId;
+        order.updatedAt = new Date().toISOString();
+        for (const it of (order.items || [])) {
+          const idx = inMemoryListings.findIndex(l => l.id === it.listingId);
+          if (idx !== -1) inMemoryListings[idx].isSold = true;
+        }
+      }
+    }
+    const updatedOrder = await findOrderById(orderId);
+    return res.json({
+      success: true,
+      paid: Boolean(isPaid || (updatedOrder && updatedOrder.paymentStatus === 'paid')),
+      order: updatedOrder,
+    });
+  } catch (err) {
+    console.error('Error verifying Stripe session:', err.message);
+    return res.status(500).json({ error: 'Nie udało się zweryfikować płatności Stripe.' });
+  }
+});
 
 // POST /api/orders/:id/resume-payment
 app.post('/api/orders/:id/resume-payment', async (req, res) => {
@@ -3138,6 +3277,7 @@ app.post('/api/orders/:id/resume-payment', async (req, res) => {
     }
 
     const isAndroid = String(req.body?.platform || '').toLowerCase() === 'android';
+    const wantsEmbedded = req.body?.embedded === true && Boolean(stripePublishableKey);
     const returnUrls = buildStripeReturnUrls(req, isAndroid, {
       success: { payment: 'success', orderId },
       cancel: { payment: 'cancelled', orderId },
@@ -3172,6 +3312,8 @@ app.post('/api/orders/:id/resume-payment', async (req, res) => {
       platformFee: order.platformFee || 0,
       sellerPayout: order.sellerPayout != null ? order.sellerPayout : (order.itemsTotal || 0),
       returnUrls,
+      paymentMethod: order.paymentMethod || 'blik',
+      embedded: wantsEmbedded,
     });
 
     if (pool) {
@@ -3185,9 +3327,13 @@ app.post('/api/orders/:id/resume-payment', async (req, res) => {
     }
 
     const updatedOrder = await findOrderById(orderId);
+    const embeddedMode = Boolean(wantsEmbedded && session.client_secret);
     return res.json({
       success: true,
-      checkoutUrl: session.url,
+      checkoutUrl: session.url || null,
+      clientSecret: session.client_secret || null,
+      publishableKey: embeddedMode ? stripePublishableKey : null,
+      embedded: embeddedMode,
       order: updatedOrder,
     });
   } catch (err) {

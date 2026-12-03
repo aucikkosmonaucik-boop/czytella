@@ -1680,6 +1680,14 @@ class CzytellaProvider with ChangeNotifier {
     );
   }
 
+  Future<Map<String, dynamic>> verifyStripeOrder(String orderId) async {
+    final res = await _runOrderAction(() => ApiService.verifyStripeOrder(orderId));
+    if (res['success'] == true && res['paid'] == true) {
+      await refreshListings();
+    }
+    return res;
+  }
+
   Future<Map<String, dynamic>> advanceOrderDelivery(String orderId) {
     return _runOrderAction(() => ApiService.advanceOrderDelivery(orderId));
   }

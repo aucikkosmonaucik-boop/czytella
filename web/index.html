@@ -74,6 +74,42 @@
   <link rel="stylesheet" href="https://geowidget.inpost.pl/inpost-geowidget.css" />
   <script src="https://geowidget.inpost.pl/inpost-geowidget.js" defer></script>
 
+  <!-- Stripe.js v3 for Embedded Checkout -->
+  <script src="https://js.stripe.com/v3/" defer></script>
+  <script>
+    window.__czytellaStripeInstances = window.__czytellaStripeInstances || {};
+    window.__czytellaMountStripeCheckout = async function (containerId, publishableKey, clientSecret, onComplete) {
+      try {
+        if (typeof Stripe !== 'function') {
+          throw new Error('Stripe.js nie został załadowany.');
+        }
+        var existing = window.__czytellaStripeInstances[containerId];
+        if (existing && typeof existing.destroy === 'function') {
+          existing.destroy();
+        }
+        var stripe = Stripe(publishableKey);
+        var checkout = await stripe.initEmbeddedCheckout({
+          fetchClientSecret: function () { return Promise.resolve(clientSecret); },
+          onComplete: function () {
+            if (typeof onComplete === 'function') onComplete();
+          }
+        });
+        window.__czytellaStripeInstances[containerId] = checkout;
+        checkout.mount('#' + containerId);
+        return '';
+      } catch (err) {
+        return (err && err.message) ? String(err.message) : 'Błąd inicjalizacji Stripe';
+      }
+    };
+    window.__czytellaDestroyStripeCheckout = function (containerId) {
+      var existing = window.__czytellaStripeInstances && window.__czytellaStripeInstances[containerId];
+      if (existing && typeof existing.destroy === 'function') {
+        existing.destroy();
+        delete window.__czytellaStripeInstances[containerId];
+      }
+    };
+  </script>
+
   <!-- Struktura danych Schema.org (JSON-LD) dla botów Google -->
   <script type="application/ld+json">
   {
