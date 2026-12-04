@@ -463,20 +463,26 @@ $shareUrl'''
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (mCtx) {
         final isDark = Theme.of(mCtx).brightness == Brightness.dark;
+        final mediaQuery = MediaQuery.of(mCtx);
         return StatefulBuilder(
-          builder: (ctx, setSheetState) => Padding(
-            padding: EdgeInsets.only(
-              left: 20,
-              right: 20,
-              top: 16,
-              bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
+          builder: (ctx, setSheetState) => ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: mediaQuery.size.height * 0.92,
+              maxWidth: 640,
             ),
-            child: SingleChildScrollView(
+            child: Padding(
+              padding: EdgeInsets.only(
+                left: 20,
+                right: 20,
+                top: 12,
+                bottom: mediaQuery.viewInsets.bottom + mediaQuery.padding.bottom + 16,
+              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -491,7 +497,7 @@ $shareUrl'''
                       ),
                     ),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 10),
                   Row(
                     children: [
                       Icon(Icons.edit_note,
@@ -507,7 +513,13 @@ $shareUrl'''
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 12),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
 
                   // Title & Author
                   TextField(
@@ -675,9 +687,14 @@ $shareUrl'''
                     border: OutlineInputBorder(),
                   ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 8),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
 
-                // Buttons
+                // Buttons (pinned at bottom so never cut off)
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
@@ -762,9 +779,9 @@ $shareUrl'''
             ),
           ),
         ),
-      );
-    },
-  );
+        );
+      },
+    );
 }
 
   @override
