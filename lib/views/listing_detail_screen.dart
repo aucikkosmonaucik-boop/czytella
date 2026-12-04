@@ -460,66 +460,57 @@ $shareUrl'''
     BookCondition selectedCondition = _currentListing.book.condition;
     String selectedCity = _currentListing.city;
 
-    await showModalBottomSheet(
+    await showDialog(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
       builder: (mCtx) {
         final isDark = Theme.of(mCtx).brightness == Brightness.dark;
         final mediaQuery = MediaQuery.of(mCtx);
         return StatefulBuilder(
-          builder: (ctx, setSheetState) => ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: mediaQuery.size.height * 0.92,
-              maxWidth: 640,
+          builder: (ctx, setSheetState) => Dialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(24),
             ),
-            child: Padding(
-              padding: EdgeInsets.only(
-                left: 20,
-                right: 20,
-                top: 12,
-                bottom: mediaQuery.viewInsets.bottom + mediaQuery.padding.bottom + 16,
+            insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: mediaQuery.size.height * 0.88,
+                maxWidth: 560,
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: isDark ? const Color(0xFF3E4F41) : Colors.grey.shade300,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.edit_note,
+                            size: 24,
+                            color: isDark
+                                ? const Color(0xFF86E875)
+                                : const Color(0xFF1E5128)),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text(
+                            'Edytuj ogłoszenie',
+                            style: TextStyle(
+                                fontSize: 18, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.pop(mCtx),
+                          icon: const Icon(Icons.close),
+                          tooltip: 'Zamknij',
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Icon(Icons.edit_note,
-                          size: 24,
-                          color: isDark
-                              ? const Color(0xFF86E875)
-                              : const Color(0xFF1E5128)),
-                      const SizedBox(width: 8),
-                      const Text(
-                        'Edytuj ogłoszenie',
-                        style:
-                            TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Flexible(
-                    child: SingleChildScrollView(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
+                    const SizedBox(height: 12),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
 
                   // Title & Author
                   TextField(
@@ -778,6 +769,7 @@ $shareUrl'''
               ],
             ),
           ),
+        ),
         ),
         );
       },
