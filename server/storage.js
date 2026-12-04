@@ -1,4 +1,5 @@
-const admin = require('firebase-admin');
+const { initializeApp, getApps, cert } = require('firebase-admin/app');
+const { getStorage } = require('firebase-admin/storage');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -111,18 +112,18 @@ function getStorageBucket() {
     throw new Error('Firebase Storage is not configured on the server.');
   }
 
-  let app = admin.apps.find((a) => a && a.name === STORAGE_APP_NAME);
+  let app = getApps().find((a) => a && a.name === STORAGE_APP_NAME);
   if (!app) {
-    app = admin.initializeApp(
+    app = initializeApp(
       {
-        credential: admin.credential.cert(serviceAccount),
+        credential: cert(serviceAccount),
         storageBucket: bucketName,
       },
       STORAGE_APP_NAME
     );
   }
 
-  return { bucket: app.storage().bucket(bucketName), bucketName };
+  return { bucket: getStorage(app).bucket(bucketName), bucketName };
 }
 
 async function uploadCoverImage({ buffer, mimetype, userId }) {
