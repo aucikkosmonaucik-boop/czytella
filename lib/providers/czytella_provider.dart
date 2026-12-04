@@ -146,6 +146,8 @@ class CzytellaProvider with ChangeNotifier {
   String? get categoryFilter => _categoryFilter;
   String get sortBy => _sortBy;
 
+  static const String otherGenreLabel = 'Inne / Brak gatunku';
+
   /// Normalizes raw book category strings into canonical genre labels so that
   /// variants like "Powieść Fantasy", "Fantastyka", and "Fantasy" group together.
   static Set<String> extractCanonicalGenres(List<String> rawCategories) {
@@ -231,16 +233,26 @@ class CzytellaProvider with ChangeNotifier {
   }
 
   /// Returns unique book genres/categories sorted alphabetically with listing counts.
+  /// Listings without any recognized genre (empty or only "General"/"Inne") are
+  /// grouped under [otherGenreLabel] at the end of the list.
   Map<String, int> get availableCategoryCounts {
     final counts = <String, int>{};
     for (final listing in _listings) {
       final canonicalGenres = extractCanonicalGenres(listing.book.categories);
-      for (final genre in canonicalGenres) {
-        counts[genre] = (counts[genre] ?? 0) + 1;
+      if (canonicalGenres.isEmpty) {
+        counts[otherGenreLabel] = (counts[otherGenreLabel] ?? 0) + 1;
+      } else {
+        for (final genre in canonicalGenres) {
+          counts[genre] = (counts[genre] ?? 0) + 1;
+        }
       }
     }
     final sortedKeys = counts.keys.toList()
-      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+      ..sort((a, b) {
+        if (a == otherGenreLabel) return 1;
+        if (b == otherGenreLabel) return -1;
+        return a.toLowerCase().compareTo(b.toLowerCase());
+      });
     return {for (final k in sortedKeys) k: counts[k]!};
   }
 
@@ -334,6 +346,9 @@ class CzytellaProvider with ChangeNotifier {
       final filterLower = _categoryFilter!.toLowerCase();
       result = result.where((item) {
         final canonical = extractCanonicalGenres(item.book.categories);
+        if (filterLower == otherGenreLabel.toLowerCase()) {
+          return canonical.isEmpty;
+        }
         if (canonical.any((g) => g.toLowerCase() == filterLower)) {
           return true;
         }

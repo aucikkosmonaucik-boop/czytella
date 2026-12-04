@@ -246,4 +246,101 @@ void main() {
       {'Fantasy / Fantastyka'},
     );
   });
+
+  test('availableCategoryCounts and categoryFilter include Inne / Brak gatunku for uncategorized books', () async {
+    final listings = [
+      Listing(
+        id: 'l_1',
+        book: const Book(
+          id: 'b_1',
+          isbn: '9780000000001',
+          title: 'Wiedźmin',
+          author: 'Andrzej Sapkowski',
+          categories: ['Fantastyka'],
+        ),
+        sellerId: 's_1',
+        sellerName: 'Jan',
+        sellerRating: 5.0,
+        completedExchangesCount: 1,
+        city: 'Warszawa',
+        latitude: 52.23,
+        longitude: 21.01,
+        type: ListingType.exchange,
+        createdAt: DateTime(2026, 1, 1),
+      ),
+      Listing(
+        id: 'l_2',
+        book: const Book(
+          id: 'b_2',
+          isbn: '9780000000002',
+          title: 'Bez kategorii',
+          author: 'Autor 2',
+          categories: [],
+        ),
+        sellerId: 's_2',
+        sellerName: 'Anna',
+        sellerRating: 5.0,
+        completedExchangesCount: 1,
+        city: 'Kraków',
+        latitude: 50.06,
+        longitude: 19.94,
+        type: ListingType.exchange,
+        createdAt: DateTime(2026, 1, 2),
+      ),
+      Listing(
+        id: 'l_3',
+        book: const Book(
+          id: 'b_3',
+          isbn: '9780000000003',
+          title: 'General book',
+          author: 'Autor 3',
+          categories: ['General'],
+        ),
+        sellerId: 's_3',
+        sellerName: 'Piotr',
+        sellerRating: 5.0,
+        completedExchangesCount: 1,
+        city: 'Gdańsk',
+        latitude: 54.35,
+        longitude: 18.65,
+        type: ListingType.exchange,
+        createdAt: DateTime(2026, 1, 3),
+      ),
+      Listing(
+        id: 'l_4',
+        book: const Book(
+          id: 'b_4',
+          isbn: '9780000000004',
+          title: 'Inna książka',
+          author: 'Autor 4',
+          categories: ['Inne'],
+        ),
+        sellerId: 's_4',
+        sellerName: 'Ewa',
+        sellerRating: 5.0,
+        completedExchangesCount: 1,
+        city: 'Wrocław',
+        latitude: 51.11,
+        longitude: 17.03,
+        type: ListingType.exchange,
+        createdAt: DateTime(2026, 1, 4),
+      ),
+    ];
+
+    SharedPreferences.setMockInitialValues({
+      'czytella_listings_v2': json.encode(listings.map((l) => l.toJson()).toList()),
+    });
+    final provider = CzytellaProvider(autoSync: false);
+    // Allow async _loadData() in constructor to complete
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    final counts = provider.availableCategoryCounts;
+    expect(counts.keys.toList(), ['Fantasy / Fantastyka', CzytellaProvider.otherGenreLabel]);
+    expect(counts['Fantasy / Fantastyka'], 1);
+    expect(counts[CzytellaProvider.otherGenreLabel], 3);
+    expect(counts.values.fold<int>(0, (a, b) => a + b), 4);
+
+    provider.setCategoryFilter(CzytellaProvider.otherGenreLabel);
+    expect(provider.filteredListings.map((l) => l.id).toSet(), {'l_2', 'l_3', 'l_4'});
+  });
 }
