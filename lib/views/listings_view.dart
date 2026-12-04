@@ -248,6 +248,7 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
                                 : ListingType.sale,
                           ),
                         ),
+                        _buildGenreFilterMenu(context, provider),
 
                         // Clear filters button
                         if (provider.radiusFilterKm != null ||
@@ -628,8 +629,13 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
                                 selected ? ListingType.sale : null);
                           },
                         ),
+                        const SizedBox(width: 8),
+
+                        // Genre filter dropdown
+                        _buildGenreFilterMenu(context, provider, isCompact: true),
                         if (hasActiveLocationFilter ||
                             provider.typeFilter != null ||
+                            provider.categoryFilter != null ||
                             provider.searchQuery.isNotEmpty) ...[
                           const SizedBox(width: 8),
                           ActionChip(
@@ -746,6 +752,192 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
           }
           CreateListingDialog.show(context);
         },
+      ),
+    );
+  }
+
+  Widget _buildGenreFilterMenu(
+    BuildContext context,
+    CzytellaProvider provider, {
+    bool isCompact = false,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final selectedGenre = provider.categoryFilter;
+    final isSelected = selectedGenre != null && selectedGenre.isNotEmpty;
+    final categoryCounts = provider.availableCategoryCounts;
+    const allGenresSentinel = '__all_genres__';
+
+    return PopupMenuButton<String>(
+      tooltip: 'Filtruj po gatunku książki',
+      offset: const Offset(0, 42),
+      color: isDark ? const Color(0xFF1B231C) : Colors.white,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(
+          color: isDark ? const Color(0xFF28352A) : Colors.grey.shade200,
+        ),
+      ),
+      onSelected: (value) {
+        if (value == allGenresSentinel) {
+          provider.setCategoryFilter(null);
+        } else {
+          provider.setCategoryFilter(value);
+        }
+      },
+      itemBuilder: (ctx) {
+        final items = <PopupMenuEntry<String>>[
+          PopupMenuItem<String>(
+            value: allGenresSentinel,
+            child: Row(
+              children: [
+                Icon(
+                  !isSelected ? Icons.check_rounded : Icons.apps_rounded,
+                  size: 18,
+                  color: !isSelected
+                      ? (isDark
+                          ? const Color(0xFF7ED96E)
+                          : const Color(0xFF1E5128))
+                      : (isDark ? Colors.grey.shade400 : Colors.grey.shade600),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Wszystkie gatunki',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight:
+                          !isSelected ? FontWeight.bold : FontWeight.w500,
+                      color: isDark ? Colors.white : Colors.grey.shade900,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const PopupMenuDivider(height: 1),
+        ];
+
+        if (categoryCounts.isEmpty) {
+          items.add(
+            PopupMenuItem<String>(
+              enabled: false,
+              child: Text(
+                'Brak przypisanych gatunków',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: isDark ? Colors.grey.shade500 : Colors.grey.shade600,
+                ),
+              ),
+            ),
+          );
+        } else {
+          for (final entry in categoryCounts.entries) {
+            final isItemSelected =
+                selectedGenre?.toLowerCase() == entry.key.toLowerCase();
+            items.add(
+              PopupMenuItem<String>(
+                value: entry.key,
+                child: Row(
+                  children: [
+                    Icon(
+                      isItemSelected
+                          ? Icons.check_rounded
+                          : Icons.menu_book_outlined,
+                      size: 17,
+                      color: isItemSelected
+                          ? (isDark
+                              ? const Color(0xFF7ED96E)
+                              : const Color(0xFF1E5128))
+                          : (isDark
+                              ? Colors.grey.shade400
+                              : Colors.grey.shade600),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        entry.key,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: isItemSelected
+                              ? FontWeight.bold
+                              : FontWeight.normal,
+                          color: isDark ? Colors.white : Colors.grey.shade900,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '(${entry.value})',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: isDark
+                            ? Colors.grey.shade400
+                            : Colors.grey.shade600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+        }
+
+        return items;
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: EdgeInsets.symmetric(
+          horizontal: isCompact ? 12 : 14,
+          vertical: isCompact ? 7 : 8,
+        ),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? (isDark ? const Color(0xFF2E6B32) : const Color(0xFF1E5128))
+              : (isDark ? const Color(0xFF161E17) : Colors.grey.shade100),
+          borderRadius: BorderRadius.circular(isCompact ? 8 : 10),
+          border: Border.all(
+            color: isSelected
+                ? (isDark ? const Color(0xFF5DBB4D) : const Color(0xFF1E5128))
+                : (isDark ? const Color(0xFF2E3D30) : Colors.grey.shade300),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.menu_rounded,
+              size: 16,
+              color: isSelected
+                  ? Colors.white
+                  : (isDark ? Colors.grey.shade300 : Colors.grey.shade700),
+            ),
+            const SizedBox(width: 6),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 160),
+              child: Text(
+                isSelected ? selectedGenre : 'Gatunek książki',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                  color: isSelected
+                      ? Colors.white
+                      : (isDark ? Colors.grey.shade200 : Colors.grey.shade800),
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(
+              Icons.keyboard_arrow_down_rounded,
+              size: 16,
+              color: isSelected
+                  ? Colors.white
+                  : (isDark ? Colors.grey.shade300 : Colors.grey.shade700),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -146,6 +146,27 @@ class CzytellaProvider with ChangeNotifier {
   String? get categoryFilter => _categoryFilter;
   String get sortBy => _sortBy;
 
+  /// Returns unique book genres/categories sorted alphabetically with listing counts.
+  Map<String, int> get availableCategoryCounts {
+    final counts = <String, int>{};
+    for (final listing in _listings) {
+      final seenInBook = <String>{};
+      for (final raw in listing.book.categories) {
+        final cat = raw.trim();
+        if (cat.isNotEmpty && seenInBook.add(cat.toLowerCase())) {
+          final existingKey = counts.keys.firstWhere(
+            (k) => k.toLowerCase() == cat.toLowerCase(),
+            orElse: () => cat,
+          );
+          counts[existingKey] = (counts[existingKey] ?? 0) + 1;
+        }
+      }
+    }
+    final sortedKeys = counts.keys.toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return {for (final k in sortedKeys) k: counts[k]!};
+  }
+
   int get totalUnreadChats =>
       _conversations.fold(0, (sum, conv) => sum + conv.unreadCount);
   List<AppNotification> get notifications => _notifications;
