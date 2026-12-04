@@ -50,6 +50,15 @@ class _AuthDialogState extends State<AuthDialog>
   bool _resendLoading = false;
   String? _authErrorMessage;
 
+  // Password reset step
+  final _resetEmailController = TextEditingController();
+  final _resetCodeController = TextEditingController();
+  final _resetPasswordController = TextEditingController();
+  bool _awaitingPasswordReset = false;
+  bool _resetCodeSent = false;
+  bool _resetLoading = false;
+  bool _resetObscure = true;
+
   @override
   void initState() {
     super.initState();
@@ -79,6 +88,9 @@ class _AuthDialogState extends State<AuthDialog>
     _registerCityController.dispose();
     _registerBioController.dispose();
     _verificationCodeController.dispose();
+    _resetEmailController.dispose();
+    _resetCodeController.dispose();
+    _resetPasswordController.dispose();
     super.dispose();
   }
 
@@ -272,6 +284,98 @@ class _AuthDialogState extends State<AuthDialog>
     }
   }
 
+  Future<void> _handleRequestPasswordReset() async {
+    final email = _resetEmailController.text.trim().toLowerCase();
+    if (email.isEmpty || !email.contains('@') || !email.contains('.')) {
+      setState(() => _authErrorMessage = 'Podaj poprawny adres e-mail.');
+      return;
+    }
+
+    setState(() {
+      _resetLoading = true;
+      _authErrorMessage = null;
+    });
+    final provider = context.read<CzytellaProvider>();
+    final success = await provider.requestPasswordReset(email: email);
+    if (!mounted) return;
+    setState(() => _resetLoading = false);
+
+    if (success) {
+      setState(() => _resetCodeSent = true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Wysłaliśmy 6-cyfrowy kod do zmiany hasła.'),
+          backgroundColor: Color(0xFF2E7D32),
+        ),
+      );
+    } else {
+      setState(() {
+        _authErrorMessage =
+            provider.lastAuthError ?? 'Nie udało się wysłać kodu.';
+      });
+    }
+  }
+
+  Future<void> _handleConfirmPasswordReset() async {
+    final email = _resetEmailController.text.trim().toLowerCase();
+    final code = _resetCodeController.text.trim();
+    final newPassword = _resetPasswordController.text;
+
+    if (code.length < 6) {
+      setState(() => _authErrorMessage = 'Wpisz 6-cyfrowy kod z wiadomości e-mail.');
+      return;
+    }
+    if (newPassword.length < 6) {
+      setState(() => _authErrorMessage = 'Nowe hasło musi mieć minimum 6 znaków.');
+      return;
+    }
+
+    setState(() {
+      _resetLoading = true;
+      _authErrorMessage = null;
+    });
+    final provider = context.read<CzytellaProvider>();
+    final success = await provider.resetPassword(
+      email: email,
+      code: code,
+      newPassword: newPassword,
+    );
+    if (!mounted) return;
+    setState(() => _resetLoading = false);
+
+    if (success) {
+      Navigator.of(context).pop(true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              const Icon(Icons.check_circle_rounded,
+                  color: Colors.white, size: 22),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Hasło zostało ustawione! Witaj, ${provider.currentUser?.name ?? "Czytelniku"}!',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          backgroundColor: const Color(0xFF2E7D32),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } else {
+      setState(() {
+        _authErrorMessage =
+            provider.lastAuthError ?? 'Nie udało się ustawić nowego hasła.';
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -331,7 +435,7 @@ class _AuthDialogState extends State<AuthDialog>
                           ),
                         ],
                       ),
-                      if (!_awaitingVerification)
+                      if (!_awaitingVerification && !_awaitingPasswordReset)
                         TabBar(
                           controller: _tabController,
                           indicatorColor: theme.colorScheme.primary,
@@ -372,7 +476,9 @@ class _AuthDialogState extends State<AuthDialog>
                     alignment: Alignment.topCenter,
                     child: _awaitingVerification
                         ? _buildVerificationView(theme)
-                        : AnimatedBuilder(
+                        : _awaitingPasswordReset
+                            ? _buildPasswordResetView(theme)
+                            : AnimatedBuilder(
                             animation: _tabController,
                             builder: (context, _) {
                               return _tabController.index == 0
@@ -471,7 +577,26 @@ class _AuthDialogState extends State<AuthDialog>
                 return null;
               },
             ),
-            const SizedBox(height: 22),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: () {
+                  setState(() {
+                    _awaitingPasswordReset = true;
+                    _resetCodeSent = false;
+                    _authErrorMessage = null;
+                    _resetCodeController.clear();
+                    _resetPasswordController.clear();
+                    if (_loginEmailController.text.trim().isNotEmpty) {
+                      _resetEmailController.text =
+                          _loginEmailController.text.trim();
+                    }
+                  });
+                },
+                child: const Text('Nie pamiętasz hasła? Ustaw nowe hasło'),
+              ),
+            ),
+            const SizedBox(height: 10),
 
             // Submit Button
             FilledButton.icon(
@@ -837,6 +962,173 @@ class _AuthDialogState extends State<AuthDialog>
                     _awaitingVerification = false;
                     _authErrorMessage = null;
                     _verificationCodeController.clear();
+                  });
+                },
+                child: const Text('Wróć do logowania'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPasswordResetView(ThemeData theme) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.primary.withValues(alpha: 0.1),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.lock_reset_rounded,
+                size: 40,
+                color: theme.colorScheme.primary,
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Ustaw nowe hasło',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+              color: theme.colorScheme.primary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _resetCodeSent
+                ? 'Wpisz 6-cyfrowy kod wysłany na ${_resetEmailController.text.trim().toLowerCase()} oraz swoje nowe hasło.'
+                : 'Podaj adres e-mail powiązany z Twoim kontem. Wyślemy 6-cyfrowy kod do ustawienia nowego hasła.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 13,
+              color: theme.brightness == Brightness.dark
+                  ? Colors.grey.shade400
+                  : Colors.grey.shade700,
+            ),
+          ),
+          const SizedBox(height: 20),
+          if (_authErrorMessage != null) ...[
+            _buildErrorBanner(_authErrorMessage!),
+            const SizedBox(height: 14),
+          ],
+          TextFormField(
+            controller: _resetEmailController,
+            enabled: !_resetCodeSent,
+            keyboardType: TextInputType.emailAddress,
+            decoration: InputDecoration(
+              labelText: 'Adres e-mail',
+              prefixIcon: const Icon(Icons.email_outlined),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+          if (_resetCodeSent) ...[
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: _resetCodeController,
+              keyboardType: TextInputType.number,
+              maxLength: 6,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 6,
+              ),
+              decoration: InputDecoration(
+                labelText: 'Kod z e-maila (6 cyfr)',
+                hintText: '123456',
+                counterText: '',
+                prefixIcon: const Icon(Icons.verified_user_outlined),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: _resetPasswordController,
+              obscureText: _resetObscure,
+              decoration: InputDecoration(
+                labelText: 'Nowe hasło (min. 6 znaków)',
+                prefixIcon: const Icon(Icons.lock_outline),
+                suffixIcon: IconButton(
+                  icon: Icon(_resetObscure
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined),
+                  onPressed: () =>
+                      setState(() => _resetObscure = !_resetObscure),
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 18),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: theme.colorScheme.primary,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            icon: _resetLoading
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                        color: Colors.white, strokeWidth: 2),
+                  )
+                : Icon(
+                    _resetCodeSent
+                        ? Icons.check_circle_outline_rounded
+                        : Icons.send_rounded,
+                    size: 20,
+                  ),
+            label: Text(
+              _resetLoading
+                  ? 'Przetwarzanie...'
+                  : _resetCodeSent
+                      ? 'Ustaw hasło i zaloguj się'
+                      : 'Wyślij kod',
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+            ),
+            onPressed: _resetLoading
+                ? null
+                : (_resetCodeSent
+                    ? _handleConfirmPasswordReset
+                    : _handleRequestPasswordReset),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              if (_resetCodeSent)
+                TextButton(
+                  onPressed: _resetLoading ? null : _handleRequestPasswordReset,
+                  child: const Text('Wyślij kod ponownie'),
+                )
+              else
+                const SizedBox.shrink(),
+              TextButton(
+                onPressed: () {
+                  setState(() {
+                    _awaitingPasswordReset = false;
+                    _resetCodeSent = false;
+                    _authErrorMessage = null;
                   });
                 },
                 child: const Text('Wróć do logowania'),

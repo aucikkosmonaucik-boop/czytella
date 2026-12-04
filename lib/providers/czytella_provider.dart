@@ -929,6 +929,49 @@ class CzytellaProvider with ChangeNotifier {
     return res.success;
   }
 
+  Future<bool> requestPasswordReset({required String email}) async {
+    final cleanEmail = email.trim().toLowerCase();
+    if (cleanEmail.isEmpty) {
+      _lastAuthError = 'Podaj adres e-mail.';
+      notifyListeners();
+      return false;
+    }
+    _lastAuthError = null;
+    final res = await ApiService.requestPasswordReset(email: cleanEmail);
+    if (!res.success) {
+      _lastAuthError = res.error ?? 'Nie udało się wysłać kodu.';
+    }
+    notifyListeners();
+    return res.success;
+  }
+
+  Future<bool> resetPassword({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async {
+    final cleanEmail = email.trim().toLowerCase();
+    final cleanCode = code.trim();
+    if (cleanEmail.isEmpty || cleanCode.isEmpty || newPassword.length < 6) {
+      _lastAuthError = 'Wpisz kod i nowe hasło (minimum 6 znaków).';
+      notifyListeners();
+      return false;
+    }
+    _lastAuthError = null;
+    final res = await ApiService.resetPassword(
+      email: cleanEmail,
+      code: cleanCode,
+      newPassword: newPassword,
+    );
+    if (res.success && res.user != null) {
+      await _completeSignIn(res.user!);
+      return true;
+    }
+    _lastAuthError = res.error ?? 'Nie udało się zmienić hasła.';
+    notifyListeners();
+    return false;
+  }
+
   bool _isListingMine(Listing l, {String? previousName, String? previousId}) {
     if (_currentUser == null) return false;
     if (l.sellerId == _currentUser!.id) return true;

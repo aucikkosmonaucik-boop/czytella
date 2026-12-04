@@ -379,6 +379,71 @@ class ApiService {
     }
   }
 
+  /// Request a 6-digit password reset code for an existing account
+  static Future<AuthApiResult> requestPasswordReset({
+    required String email,
+  }) async {
+    try {
+      final uri = _getUri('/api/auth/forgot-password');
+      final res = await _postJson(uri, {'email': email});
+      final Map<String, dynamic> data =
+          json.decode(utf8.decode(res.bodyBytes));
+      if (res.statusCode == 200 && data['success'] == true) {
+        return AuthApiResult(
+          success: true,
+          email: data['email'] as String?,
+          message: data['message'] as String?,
+        );
+      }
+      return AuthApiResult(
+        success: false,
+        error: data['error'] as String? ?? 'Nie udało się wysłać kodu.',
+        code: data['code'] as String?,
+      );
+    } catch (e) {
+      debugPrint('ApiService.requestPasswordReset error: $e');
+      return const AuthApiResult(
+        success: false,
+        error: 'Brak połączenia z serwerem. Spróbuj ponownie za chwilę.',
+      );
+    }
+  }
+
+  /// Reset account password using the 6-digit code
+  static Future<AuthApiResult> resetPassword({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async {
+    try {
+      final uri = _getUri('/api/auth/reset-password');
+      final res = await _postJson(uri, {
+        'email': email,
+        'code': code,
+        'newPassword': newPassword,
+      });
+      final Map<String, dynamic> data =
+          json.decode(utf8.decode(res.bodyBytes));
+      if (res.statusCode == 200 && data['user'] != null) {
+        return AuthApiResult(
+          success: true,
+          user: UserProfile.fromJson(Map<String, dynamic>.from(data['user'])),
+        );
+      }
+      return AuthApiResult(
+        success: false,
+        error: data['error'] as String? ?? 'Nie udało się zmienić hasła.',
+        code: data['code'] as String?,
+      );
+    } catch (e) {
+      debugPrint('ApiService.resetPassword error: $e');
+      return const AuthApiResult(
+        success: false,
+        error: 'Brak połączenia z serwerem. Spróbuj ponownie za chwilę.',
+      );
+    }
+  }
+
   /// Fetch user profile by email from PostgreSQL backend
   static Future<UserProfile?> fetchUserProfile(String email) async {
     try {

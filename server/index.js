@@ -23,6 +23,7 @@ const {
   getVerificationExpiry,
   isValidEmail,
   sendVerificationEmail,
+  sendPasswordResetEmail,
   sanitizeUserProfile,
 } = require('./auth');
 const {
@@ -1852,6 +1853,207 @@ app.post('/api/auth/login', async (req, res) => {
       email: cleanEmail,
     });
   }
+
+  return res.json({
+    success: true,
+    user: sanitizeUserProfile({
+      ...user,
+      isAdmin: isSuperAdminEmail || !!user.isAdmin,
+      isBlocked: isSuperAdminEmail ? false : !!user.isBlocked,
+      isVerified: true,
+    }),
+  });
+});
+
+// POST /api/auth/forgot-password
+app.post('/api/auth/forgot-password', async (req, res) => {
+  const cleanEmail = ((req.body && req.body.email) || '').trim().toLowerCase();
+  if (!isValidEmail(cleanEmail)) {
+    return res.status(400).json({ error: 'Podaj poprawny adres e-mail.' });
+  }
+
+  const verificationCode = generateVerificationCode();
+  const expiresAt = getVerificationExpiry();
+  const isSuperAdminEmail = checkIsSuperAdminEmail(cleanEmail);
+
+  if (pool) {
+    try {
+      const { rows } = await pool.query(
+        'SELECT name, is_blocked FROM users WHERE LOWER(email) = $1 LIMIT 1',
+        [cleanEmail]
+      );
+      if (rows.length === 0) {
+        return res.status(404).json({ error: 'Nie znaleziono konta dla tego adresu e-mail.' });
+      }
+      if (rows[0].is_blocked && !isSuperAdminEmail) {
+        return res.status(403).json({
+          error: 'Twoje konto zostało zablokowane przez administratora.',
+          code: 'ACCOUNT_BLOCKED',
+        });
+      }
+
+      await pool.query(
+        'UPDATE users SET verification_code = $1, verification_expires_at = $2, updated_at = NOW() WHERE LOWER(email) = $3',
+        [verificationCode, expiresAt, cleanEmail]
+      );
+
+      const emailResult = await sendPasswordResetEmail({
+        email: cleanEmail,
+        name: rows[0].name,
+        code: verificationCode,
+      });
+
+      return res.json({
+        success: true,
+        email: cleanEmail,
+        emailSent: emailResult.sent,
+        message: emailResult.sent
+          ? 'Wysłaliśmy 6-cyfrowy kod do zmiany hasła na Twój adres e-mail.'
+          : 'Wygenerowano kod do zmiany hasła (sprawdź logi serwera).',
+      });
+    } catch (err) {
+      console.error('Error requesting password reset:', err.message);
+      return res.status(500).json({ error: 'Błąd serwera podczas generowania kodu.' });
+    }
+  }
+
+  const user = inMemoryUsers[cleanEmail];
+  if (!user) {
+    return res.status(404).json({ error: 'Nie znaleziono konta dla tego adresu e-mail.' });
+  }
+  if (user.isBlocked && !isSuperAdminEmail) {
+    return res.status(403).json({
+      error: 'Twoje konto zostało zablokowane przez administratora.',
+      code: 'ACCOUNT_BLOCKED',
+    });
+  }
+
+  user.verificationCode = verificationCode;
+  user.verificationExpiresAt = expiresAt.toISOString();
+
+  const emailResult = await sendPasswordResetEmail({
+    email: cleanEmail,
+    name: user.name,
+    code: verificationCode,
+  });
+
+  return res.json({
+    success: true,
+    email: cleanEmail,
+    emailSent: emailResult.sent,
+    message: emailResult.sent
+      ? 'Wysłaliśmy 6-cyfrowy kod do zmiany hasła na Twój adres e-mail.'
+      : 'Wygenerowano kod do zmiany hasła (sprawdź logi serwera).',
+  });
+});
+
+// POST /api/auth/reset-password
+app.post('/api/auth/reset-password', async (req, res) => {
+  const { email, code, newPassword } = req.body || {};
+  const cleanEmail = (email || '').trim().toLowerCase();
+  const cleanCode = (code || '').trim();
+
+  if (!isValidEmail(cleanEmail) || !cleanCode) {
+    return res.status(400).json({ error: 'Podaj adres e-mail i kod weryfikacyjny.' });
+  }
+  if (!newPassword || String(newPassword).length < 6) {
+    return res.status(400).json({ error: 'Nowe hasło musi mieć minimum 6 znaków.' });
+  }
+
+  const passwordHash = hashPassword(newPassword);
+  const isSuperAdminEmail = checkIsSuperAdminEmail(cleanEmail);
+
+  if (pool) {
+    try {
+      const { rows } = await pool.query(
+        `SELECT id, email, name, city, bio, avatar_url, rating, completed_exchanges,
+                is_admin, is_blocked, verification_code, verification_expires_at,
+                created_at, raw_json
+         FROM users WHERE LOWER(email) = $1 LIMIT 1`,
+        [cleanEmail]
+      );
+      if (rows.length === 0) {
+        return res.status(404).json({ error: 'Nie znaleziono konta dla tego adresu e-mail.' });
+      }
+
+      const row = rows[0];
+      if (row.is_blocked && !isSuperAdminEmail) {
+        return res.status(403).json({
+          error: 'Twoje konto zostało zablokowane przez administratora.',
+          code: 'ACCOUNT_BLOCKED',
+        });
+      }
+      if (!row.verification_code || row.verification_code !== cleanCode) {
+        return res.status(400).json({ error: 'Nieprawidłowy kod weryfikacyjny.' });
+      }
+      if (row.verification_expires_at && new Date(row.verification_expires_at) < new Date()) {
+        return res.status(400).json({
+          error: 'Kod wygasł. Wyślij nowy kod.',
+          code: 'CODE_EXPIRED',
+        });
+      }
+
+      const baseJson = row.raw_json || {
+        id: row.id,
+        name: row.name,
+        email: row.email,
+        city: row.city,
+        bio: row.bio,
+        avatarUrl: row.avatar_url,
+        createdAt: new Date(row.created_at).toISOString(),
+        rating: Number(row.rating || 5.0),
+        completedExchanges: Number(row.completed_exchanges || 0),
+      };
+      const updatedUser = sanitizeUserProfile({
+        ...baseJson,
+        isAdmin: isSuperAdminEmail || !!row.is_admin || !!baseJson.isAdmin,
+        isBlocked: isSuperAdminEmail ? false : !!row.is_blocked,
+        isVerified: true,
+      });
+
+      await pool.query(
+        `UPDATE users
+         SET password_hash = $1,
+             is_verified = true,
+             verification_code = NULL,
+             verification_expires_at = NULL,
+             raw_json = $2,
+             updated_at = NOW()
+         WHERE LOWER(email) = $3`,
+        [passwordHash, JSON.stringify(updatedUser), cleanEmail]
+      );
+
+      return res.json({ success: true, user: updatedUser });
+    } catch (err) {
+      console.error('Error resetting password:', err.message);
+      return res.status(500).json({ error: 'Błąd serwera podczas zmiany hasła.' });
+    }
+  }
+
+  const user = inMemoryUsers[cleanEmail];
+  if (!user) {
+    return res.status(404).json({ error: 'Nie znaleziono konta dla tego adresu e-mail.' });
+  }
+  if (user.isBlocked && !isSuperAdminEmail) {
+    return res.status(403).json({
+      error: 'Twoje konto zostało zablokowane przez administratora.',
+      code: 'ACCOUNT_BLOCKED',
+    });
+  }
+  if (!user.verificationCode || user.verificationCode !== cleanCode) {
+    return res.status(400).json({ error: 'Nieprawidłowy kod weryfikacyjny.' });
+  }
+  if (user.verificationExpiresAt && new Date(user.verificationExpiresAt) < new Date()) {
+    return res.status(400).json({
+      error: 'Kod wygasł. Wyślij nowy kod.',
+      code: 'CODE_EXPIRED',
+    });
+  }
+
+  user.passwordHash = passwordHash;
+  user.isVerified = true;
+  user.verificationCode = null;
+  user.verificationExpiresAt = null;
 
   return res.json({
     success: true,
