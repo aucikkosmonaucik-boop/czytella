@@ -201,6 +201,8 @@ class _BookCoverWidgetState extends State<BookCoverWidget> {
           'lh3.googleusercontent.com',
           'covers.openlibrary.org',
           'archive.org',
+          'firebasestorage.googleapis.com',
+          'storage.googleapis.com',
         };
         if (proxiedHosts.contains(host)) {
           final base = ApiService.baseUrl.endsWith('/')

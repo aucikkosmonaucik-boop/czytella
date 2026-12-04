@@ -960,6 +960,8 @@ const ALLOWED_COVER_HOSTS = new Set([
   'lh3.googleusercontent.com',
   'covers.openlibrary.org',
   'archive.org',
+  'firebasestorage.googleapis.com',
+  'storage.googleapis.com',
 ]);
 
 // GET /api/cover-proxy?url=...
