@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../models/user_profile.dart';
 import '../providers/czytella_provider.dart';
 import '../services/content_filter_service.dart';
 import 'admin_panel_dialog.dart';
@@ -36,37 +37,159 @@ class UserProfileDialog extends StatefulWidget {
 
 class _UserProfileDialogState extends State<UserProfileDialog> {
   bool _isEditing = false;
+
+  // 1. Dane podstawowe użytkownika
   late TextEditingController _nameController;
+  late TextEditingController _lastNameController;
+  late TextEditingController _usernameController;
+  late TextEditingController _avatarUrlController;
   late TextEditingController _cityController;
   late TextEditingController _bioController;
   late TextEditingController _phoneController;
+
+  // 2. Dane kupującego
+  late List<DeliveryAddress> _savedAddresses;
+  String? _preferredDeliveryMethod;
+  String? _preferredPaymentMethod;
+
+  // 3. Dane sprzedającego
+  late String _sellerType; // 'private' | 'business'
+  late TextEditingController _sellerFullNameController;
+  late TextEditingController _sellerDisplayNameController;
+  late TextEditingController _sellerEmailController;
+  late TextEditingController _sellerPhoneController;
+  late TextEditingController _sellerLocationController;
   late TextEditingController _shippingAddressController;
   late TextEditingController _bankAccountController;
   late bool _payoutIdentityVerified;
+
+  // Sprzedawca firmowy
+  late TextEditingController _companyNameController;
+  late TextEditingController _companyNipController;
+  late TextEditingController _companyRegonController;
+  late TextEditingController _companyRegisteredAddressController;
+  late TextEditingController _companyOperatingAddressController;
+  late TextEditingController _companyRepresentativeController;
+  late TextEditingController _companyBillingDataController;
+  late TextEditingController _companyBankAccountController;
+
+  static const List<String> _deliveryMethods = [
+    'Paczkomat InPost',
+    'Kurier',
+    'Odbiór osobisty',
+    'Poczta Polska',
+  ];
+
+  static const List<String> _paymentMethods = [
+    'BLIK / Karta / Przelew (Stripe)',
+    'Płatność przy odbiorze',
+    'Wymiana bezgotówkowa',
+  ];
 
   @override
   void initState() {
     super.initState();
     final profile = context.read<CzytellaProvider>().currentUser;
     _nameController = TextEditingController(text: profile?.name ?? '');
+    _lastNameController = TextEditingController(text: profile?.lastName ?? '');
+    _usernameController = TextEditingController(text: profile?.username ?? '');
+    _avatarUrlController = TextEditingController(text: profile?.avatarUrl ?? '');
     _cityController = TextEditingController(text: profile?.city ?? '');
     _bioController = TextEditingController(text: profile?.bio ?? '');
     _phoneController = TextEditingController(text: profile?.phone ?? '');
+
+    _savedAddresses = List<DeliveryAddress>.from(profile?.savedAddresses ?? const []);
+    _preferredDeliveryMethod = profile?.preferredDeliveryMethod;
+    _preferredPaymentMethod = profile?.preferredPaymentMethod;
+
+    _sellerType = profile?.sellerType ?? 'private';
+    _sellerFullNameController =
+        TextEditingController(text: profile?.sellerFullName ?? '');
+    _sellerDisplayNameController =
+        TextEditingController(text: profile?.sellerDisplayName ?? '');
+    _sellerEmailController =
+        TextEditingController(text: profile?.sellerEmail ?? profile?.email ?? '');
+    _sellerPhoneController =
+        TextEditingController(text: profile?.sellerPhone ?? profile?.phone ?? '');
+    _sellerLocationController =
+        TextEditingController(text: profile?.sellerLocation ?? profile?.city ?? '');
     _shippingAddressController =
         TextEditingController(text: profile?.shippingAddress ?? '');
     _bankAccountController =
         TextEditingController(text: profile?.bankAccountNumber ?? '');
     _payoutIdentityVerified = profile?.payoutIdentityVerified ?? false;
+
+    _companyNameController = TextEditingController(text: profile?.companyName ?? '');
+    _companyNipController = TextEditingController(text: profile?.companyNip ?? '');
+    _companyRegonController = TextEditingController(text: profile?.companyRegon ?? '');
+    _companyRegisteredAddressController =
+        TextEditingController(text: profile?.companyRegisteredAddress ?? '');
+    _companyOperatingAddressController =
+        TextEditingController(text: profile?.companyOperatingAddress ?? '');
+    _companyRepresentativeController =
+        TextEditingController(text: profile?.companyRepresentative ?? '');
+    _companyBillingDataController =
+        TextEditingController(text: profile?.companyBillingData ?? '');
+    _companyBankAccountController =
+        TextEditingController(text: profile?.companyBankAccount ?? '');
+  }
+
+  void _syncControllersFromProfile(UserProfile? profile) {
+    _nameController.text = profile?.name ?? '';
+    _lastNameController.text = profile?.lastName ?? '';
+    _usernameController.text = profile?.username ?? '';
+    _avatarUrlController.text = profile?.avatarUrl ?? '';
+    _cityController.text = profile?.city ?? '';
+    _bioController.text = profile?.bio ?? '';
+    _phoneController.text = profile?.phone ?? '';
+    _savedAddresses = List<DeliveryAddress>.from(profile?.savedAddresses ?? const []);
+    _preferredDeliveryMethod = profile?.preferredDeliveryMethod;
+    _preferredPaymentMethod = profile?.preferredPaymentMethod;
+    _sellerType = profile?.sellerType ?? 'private';
+    _sellerFullNameController.text = profile?.sellerFullName ?? '';
+    _sellerDisplayNameController.text = profile?.sellerDisplayName ?? '';
+    _sellerEmailController.text = profile?.sellerEmail ?? profile?.email ?? '';
+    _sellerPhoneController.text = profile?.sellerPhone ?? profile?.phone ?? '';
+    _sellerLocationController.text = profile?.sellerLocation ?? profile?.city ?? '';
+    _shippingAddressController.text = profile?.shippingAddress ?? '';
+    _bankAccountController.text = profile?.bankAccountNumber ?? '';
+    _payoutIdentityVerified = profile?.payoutIdentityVerified ?? false;
+    _companyNameController.text = profile?.companyName ?? '';
+    _companyNipController.text = profile?.companyNip ?? '';
+    _companyRegonController.text = profile?.companyRegon ?? '';
+    _companyRegisteredAddressController.text =
+        profile?.companyRegisteredAddress ?? '';
+    _companyOperatingAddressController.text =
+        profile?.companyOperatingAddress ?? '';
+    _companyRepresentativeController.text = profile?.companyRepresentative ?? '';
+    _companyBillingDataController.text = profile?.companyBillingData ?? '';
+    _companyBankAccountController.text = profile?.companyBankAccount ?? '';
   }
 
   @override
   void dispose() {
     _nameController.dispose();
+    _lastNameController.dispose();
+    _usernameController.dispose();
+    _avatarUrlController.dispose();
     _cityController.dispose();
     _bioController.dispose();
     _phoneController.dispose();
+    _sellerFullNameController.dispose();
+    _sellerDisplayNameController.dispose();
+    _sellerEmailController.dispose();
+    _sellerPhoneController.dispose();
+    _sellerLocationController.dispose();
     _shippingAddressController.dispose();
     _bankAccountController.dispose();
+    _companyNameController.dispose();
+    _companyNipController.dispose();
+    _companyRegonController.dispose();
+    _companyRegisteredAddressController.dispose();
+    _companyOperatingAddressController.dispose();
+    _companyRepresentativeController.dispose();
+    _companyBillingDataController.dispose();
+    _companyBankAccountController.dispose();
     super.dispose();
   }
 
@@ -77,14 +200,22 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
     if (name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Imię / pseudonim nie może być puste.'),
+          content: Text('Imię nie może być puste.'),
           behavior: SnackBarBehavior.floating,
         ),
       );
       return;
     }
 
-    final modResult = ContentFilterService.checkFields([name, city, bio]);
+    final modResult = ContentFilterService.checkFields([
+      name,
+      _lastNameController.text.trim(),
+      _usernameController.text.trim(),
+      city,
+      bio,
+      _sellerDisplayNameController.text.trim(),
+      _companyNameController.text.trim(),
+    ]);
     if (!modResult.isAllowed) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -99,12 +230,32 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
     final provider = context.read<CzytellaProvider>();
     await provider.updateProfile(
       name: name,
+      lastName: _lastNameController.text.trim(),
+      username: _usernameController.text.trim(),
+      avatarUrl: _avatarUrlController.text.trim(),
       city: city.isNotEmpty ? city : null,
       bio: bio,
       phone: _phoneController.text.trim(),
       shippingAddress: _shippingAddressController.text.trim(),
       bankAccountNumber: _bankAccountController.text.trim(),
       payoutIdentityVerified: _payoutIdentityVerified,
+      savedAddresses: _savedAddresses,
+      preferredDeliveryMethod: _preferredDeliveryMethod,
+      preferredPaymentMethod: _preferredPaymentMethod,
+      sellerType: _sellerType,
+      sellerFullName: _sellerFullNameController.text.trim(),
+      sellerDisplayName: _sellerDisplayNameController.text.trim(),
+      sellerEmail: _sellerEmailController.text.trim(),
+      sellerPhone: _sellerPhoneController.text.trim(),
+      sellerLocation: _sellerLocationController.text.trim(),
+      companyName: _companyNameController.text.trim(),
+      companyNip: _companyNipController.text.trim(),
+      companyRegon: _companyRegonController.text.trim(),
+      companyRegisteredAddress: _companyRegisteredAddressController.text.trim(),
+      companyOperatingAddress: _companyOperatingAddressController.text.trim(),
+      companyRepresentative: _companyRepresentativeController.text.trim(),
+      companyBillingData: _companyBillingDataController.text.trim(),
+      companyBankAccount: _companyBankAccountController.text.trim(),
     );
     if (!mounted) return;
     setState(() => _isEditing = false);
@@ -115,6 +266,214 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
         behavior: SnackBarBehavior.floating,
       ),
     );
+  }
+
+  Future<void> _showAddressDialog({DeliveryAddress? existing, int? index}) async {
+    final profile = context.read<CzytellaProvider>().currentUser;
+    final labelCtrl = TextEditingController(text: existing?.label ?? 'Dom');
+    final recipientCtrl = TextEditingController(
+      text: existing?.recipientName ??
+          '${_nameController.text} ${_lastNameController.text}'.trim(),
+    );
+    final phoneCtrl =
+        TextEditingController(text: existing?.phone ?? _phoneController.text);
+    final emailCtrl =
+        TextEditingController(text: existing?.email ?? profile?.email ?? '');
+    final countryCtrl = TextEditingController(text: existing?.country ?? 'Polska');
+    final cityCtrl =
+        TextEditingController(text: existing?.city ?? _cityController.text);
+    final postalCtrl = TextEditingController(text: existing?.postalCode ?? '');
+    final streetCtrl = TextEditingController(text: existing?.streetAndNumber ?? '');
+    final aptCtrl = TextEditingController(text: existing?.apartmentNumber ?? '');
+    bool isDefault = existing?.isDefault ?? _savedAddresses.isEmpty;
+
+    final result = await showDialog<DeliveryAddress>(
+      context: context,
+      builder: (dCtx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text(existing == null ? 'Dodaj adres dostawy' : 'Edytuj adres dostawy'),
+          content: SizedBox(
+            width: 420,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: labelCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Etykieta (np. Dom, Praca)',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: recipientCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Imię i nazwisko odbiorcy *',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: phoneCtrl,
+                    keyboardType: TextInputType.phone,
+                    decoration: const InputDecoration(
+                      labelText: 'Numer telefonu',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: emailCtrl,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: const InputDecoration(
+                      labelText: 'E-mail *',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: countryCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Kraj *',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: cityCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Miasto *',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: postalCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Kod pocztowy *',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 2,
+                        child: TextField(
+                          controller: streetCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Ulica i nr budynku *',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: aptCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Nr lokalu',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    value: isDefault,
+                    onChanged: (v) => setDialogState(() => isDefault = v ?? false),
+                    title: const Text('Ustaw jako domyślny adres dostawy',
+                        style: TextStyle(fontSize: 12.5)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dCtx),
+              child: const Text('Anuluj'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (recipientCtrl.text.trim().isEmpty ||
+                    emailCtrl.text.trim().isEmpty ||
+                    countryCtrl.text.trim().isEmpty ||
+                    cityCtrl.text.trim().isEmpty ||
+                    postalCtrl.text.trim().isEmpty ||
+                    streetCtrl.text.trim().isEmpty) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    const SnackBar(
+                      content: Text('Uzupełnij wymagane pola adresu (*).'),
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+                  return;
+                }
+                Navigator.pop(
+                  dCtx,
+                  DeliveryAddress(
+                    id: existing?.id ??
+                        'addr_${DateTime.now().millisecondsSinceEpoch}',
+                    label: labelCtrl.text.trim().isNotEmpty
+                        ? labelCtrl.text.trim()
+                        : 'Adres',
+                    recipientName: recipientCtrl.text.trim(),
+                    phone: phoneCtrl.text.trim(),
+                    email: emailCtrl.text.trim(),
+                    country: countryCtrl.text.trim(),
+                    city: cityCtrl.text.trim(),
+                    postalCode: postalCtrl.text.trim(),
+                    streetAndNumber: streetCtrl.text.trim(),
+                    apartmentNumber: aptCtrl.text.trim().isNotEmpty
+                        ? aptCtrl.text.trim()
+                        : null,
+                    isDefault: isDefault,
+                  ),
+                );
+              },
+              child: const Text('Zapisz adres'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (result != null && mounted) {
+      setState(() {
+        if (result.isDefault) {
+          _savedAddresses = _savedAddresses
+              .map((a) => a.copyWith(isDefault: false))
+              .toList();
+        }
+        if (index != null) {
+          _savedAddresses[index] = result;
+        } else {
+          _savedAddresses.add(result);
+        }
+      });
+    }
   }
 
   @override
@@ -453,110 +812,422 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                                 ? Colors.grey.shade700
                                 : Colors.grey.shade300),
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Edytuj dane profilu',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
-                              color: theme.colorScheme.primary,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // ── 1. Dane podstawowe użytkownika ──────────────────
+                            Text(
+                              '1. Dane podstawowe użytkownika',
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.bold,
+                                color: theme.colorScheme.primary,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 14),
-                          TextFormField(
-                            controller: _nameController,
-                            decoration: const InputDecoration(
-                              labelText: 'Imię / Pseudonim',
-                              border: OutlineInputBorder(),
-                              isDense: true,
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextFormField(
+                                    controller: _nameController,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Imię *',
+                                      border: OutlineInputBorder(),
+                                      isDense: true,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: TextFormField(
+                                    controller: _lastNameController,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Nazwisko (opcjonalnie)',
+                                      border: OutlineInputBorder(),
+                                      isDense: true,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
-                          const SizedBox(height: 12),
-                          TextFormField(
-                            controller: _cityController,
-                            decoration: const InputDecoration(
-                              labelText: 'Miasto / Dzielnica',
-                              border: OutlineInputBorder(),
-                              isDense: true,
+                            const SizedBox(height: 10),
+                            TextFormField(
+                              initialValue: profile.email,
+                              readOnly: true,
+                              decoration: const InputDecoration(
+                                labelText: 'Adres e-mail * (logowanie i powiadomienia)',
+                                border: OutlineInputBorder(),
+                                isDense: true,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 12),
-                          TextFormField(
-                            controller: _bioController,
-                            maxLines: 2,
-                            decoration: const InputDecoration(
-                              labelText: 'Krótki opis o mnie',
-                              border: OutlineInputBorder(),
-                              isDense: true,
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextFormField(
+                                    controller: _phoneController,
+                                    keyboardType: TextInputType.phone,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Numer telefonu (weryfikacja SMS)',
+                                      border: OutlineInputBorder(),
+                                      isDense: true,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: TextFormField(
+                                    controller: _usernameController,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Login / nazwa użytkownika',
+                                      border: OutlineInputBorder(),
+                                      isDense: true,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
-                          const SizedBox(height: 16),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                'Dane sprzedającego (opcjonalnie)',
-                                style: TextStyle(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.bold,
-                                  color: theme.colorScheme.primary,
+                            const SizedBox(height: 10),
+                            TextFormField(
+                              controller: _avatarUrlController,
+                              decoration: const InputDecoration(
+                                labelText: 'Zdjęcie profilowe (URL, opcjonalnie)',
+                                border: OutlineInputBorder(),
+                                isDense: true,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            TextFormField(
+                              controller: _cityController,
+                              decoration: const InputDecoration(
+                                labelText: 'Miasto / Dzielnica (lub Zagranica)',
+                                border: OutlineInputBorder(),
+                                isDense: true,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            TextFormField(
+                              controller: _bioController,
+                              maxLines: 2,
+                              decoration: const InputDecoration(
+                                labelText: 'Krótki opis o mnie',
+                                border: OutlineInputBorder(),
+                                isDense: true,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'Hasło: •••••••• (ustawione przy rejestracji)',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: Colors.grey.shade600,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  'Rejestracja: ${profile.createdAt.day.toString().padLeft(2, '0')}.${profile.createdAt.month.toString().padLeft(2, '0')}.${profile.createdAt.year}',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: Colors.grey.shade600,
+                                  ),
+                                ),
+                              ],
+                            ),
+
+                            const Divider(height: 24),
+
+                            // ── 2. Dane kupującego ──────────────────────────────
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  '2. Dane kupującego',
+                                  style: TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.bold,
+                                    color: theme.colorScheme.primary,
+                                  ),
+                                ),
+                                TextButton.icon(
+                                  onPressed: () => _showAddressDialog(),
+                                  icon: const Icon(Icons.add_location_alt_outlined, size: 16),
+                                  label: const Text('Dodaj adres', style: TextStyle(fontSize: 12)),
+                                ),
+                              ],
+                            ),
+                            if (_savedAddresses.isEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: Text(
+                                  'Brak zapisanych adresów dostawy. Możesz zapisać kilka adresów (np. Dom, Praca).',
+                                  style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                                ),
+                              )
+                            else
+                              ...List.generate(_savedAddresses.length, (i) {
+                                final addr = _savedAddresses[i];
+                                return Card(
+                                  margin: const EdgeInsets.only(bottom: 8),
+                                  child: ListTile(
+                                    dense: true,
+                                    title: Text(
+                                      '${addr.label}${addr.isDefault ? " (Domyślny)" : ""} — ${addr.recipientName}',
+                                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
+                                    ),
+                                    subtitle: Text(
+                                      '${addr.formattedAddress}\nTel: ${addr.phone.isEmpty ? "-" : addr.phone} • ${addr.email}',
+                                      style: const TextStyle(fontSize: 11.5),
+                                    ),
+                                    isThreeLine: true,
+                                    trailing: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        IconButton(
+                                          icon: const Icon(Icons.edit_outlined, size: 17),
+                                          tooltip: 'Edytuj adres',
+                                          onPressed: () => _showAddressDialog(existing: addr, index: i),
+                                        ),
+                                        IconButton(
+                                          icon: const Icon(Icons.delete_outline, size: 17),
+                                          tooltip: 'Usuń adres',
+                                          onPressed: () => setState(() => _savedAddresses.removeAt(i)),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              }),
+                            const SizedBox(height: 6),
+                            DropdownButtonFormField<String>(
+                              value: _deliveryMethods.contains(_preferredDeliveryMethod)
+                                  ? _preferredDeliveryMethod
+                                  : null,
+                              decoration: const InputDecoration(
+                                labelText: 'Preferowana metoda dostawy',
+                                border: OutlineInputBorder(),
+                                isDense: true,
+                              ),
+                              items: _deliveryMethods
+                                  .map((m) => DropdownMenuItem(value: m, child: Text(m, style: const TextStyle(fontSize: 13))))
+                                  .toList(),
+                              onChanged: (val) => setState(() => _preferredDeliveryMethod = val),
+                            ),
+                            const SizedBox(height: 10),
+                            DropdownButtonFormField<String>(
+                              value: _paymentMethods.contains(_preferredPaymentMethod)
+                                  ? _preferredPaymentMethod
+                                  : null,
+                              decoration: const InputDecoration(
+                                labelText: 'Preferowana metoda płatności',
+                                border: OutlineInputBorder(),
+                                isDense: true,
+                              ),
+                              items: _paymentMethods
+                                  .map((m) => DropdownMenuItem(value: m, child: Text(m, style: const TextStyle(fontSize: 13))))
+                                  .toList(),
+                              onChanged: (val) => setState(() => _preferredPaymentMethod = val),
+                            ),
+
+                            const Divider(height: 24),
+
+                            // ── 3. Dane sprzedającego ───────────────────────────
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  '3. Dane sprzedającego',
+                                  style: TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.bold,
+                                    color: theme.colorScheme.primary,
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: () => TransactionDataInfoDialog.show(context),
+                                  child: const Text('Info o danych', style: TextStyle(fontSize: 11.5)),
+                                ),
+                              ],
+                            ),
+                            Wrap(
+                              spacing: 8,
+                              children: [
+                                ChoiceChip(
+                                  label: const Text('Sprzedawca prywatny', style: TextStyle(fontSize: 12)),
+                                  selected: _sellerType != 'business',
+                                  onSelected: (_) => setState(() => _sellerType = 'private'),
+                                ),
+                                ChoiceChip(
+                                  label: const Text('Sprzedawca firmowy', style: TextStyle(fontSize: 12)),
+                                  selected: _sellerType == 'business',
+                                  onSelected: (_) => setState(() => _sellerType = 'business'),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            if (_sellerType != 'business') ...[
+                              TextFormField(
+                                controller: _sellerFullNameController,
+                                decoration: const InputDecoration(
+                                  labelText: 'Imię i nazwisko (do transakcji)',
+                                  border: OutlineInputBorder(),
+                                  isDense: true,
                                 ),
                               ),
-                              TextButton(
-                                onPressed: () =>
-                                    TransactionDataInfoDialog.show(context),
-                                child: const Text('Info o danych',
-                                    style: TextStyle(fontSize: 11.5)),
+                              const SizedBox(height: 10),
+                              TextFormField(
+                                controller: _sellerDisplayNameController,
+                                decoration: const InputDecoration(
+                                  labelText: 'Nazwa wyświetlana profilu',
+                                  border: OutlineInputBorder(),
+                                  isDense: true,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: TextFormField(
+                                      controller: _sellerEmailController,
+                                      keyboardType: TextInputType.emailAddress,
+                                      decoration: const InputDecoration(
+                                        labelText: 'Adres e-mail sprzedawcy',
+                                        border: OutlineInputBorder(),
+                                        isDense: true,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: TextFormField(
+                                      controller: _sellerPhoneController,
+                                      keyboardType: TextInputType.phone,
+                                      decoration: const InputDecoration(
+                                        labelText: 'Numer telefonu (opcjonalnie)',
+                                        border: OutlineInputBorder(),
+                                        isDense: true,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              TextFormField(
+                                controller: _sellerLocationController,
+                                decoration: const InputDecoration(
+                                  labelText: 'Lokalizacja (miasto lub region)',
+                                  border: OutlineInputBorder(),
+                                  isDense: true,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              TextFormField(
+                                controller: _bankAccountController,
+                                decoration: const InputDecoration(
+                                  labelText: 'Dane do wypłaty środków (rachunek bankowy / operator)',
+                                  border: OutlineInputBorder(),
+                                  isDense: true,
+                                ),
+                              ),
+                            ] else ...[
+                              TextFormField(
+                                controller: _companyNameController,
+                                decoration: const InputDecoration(
+                                  labelText: 'Nazwa firmy *',
+                                  border: OutlineInputBorder(),
+                                  isDense: true,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: TextFormField(
+                                      controller: _companyNipController,
+                                      decoration: const InputDecoration(
+                                        labelText: 'NIP *',
+                                        border: OutlineInputBorder(),
+                                        isDense: true,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: TextFormField(
+                                      controller: _companyRegonController,
+                                      decoration: const InputDecoration(
+                                        labelText: 'REGON (opcjonalnie)',
+                                        border: OutlineInputBorder(),
+                                        isDense: true,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              TextFormField(
+                                controller: _companyRegisteredAddressController,
+                                decoration: const InputDecoration(
+                                  labelText: 'Adres siedziby *',
+                                  border: OutlineInputBorder(),
+                                  isDense: true,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              TextFormField(
+                                controller: _companyOperatingAddressController,
+                                decoration: const InputDecoration(
+                                  labelText: 'Adres prowadzenia działalności (jeśli inny)',
+                                  border: OutlineInputBorder(),
+                                  isDense: true,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              TextFormField(
+                                controller: _companyRepresentativeController,
+                                decoration: const InputDecoration(
+                                  labelText: 'Dane osoby reprezentującej firmę',
+                                  border: OutlineInputBorder(),
+                                  isDense: true,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              TextFormField(
+                                controller: _companyBillingDataController,
+                                decoration: const InputDecoration(
+                                  labelText: 'Dane do rozliczeń',
+                                  border: OutlineInputBorder(),
+                                  isDense: true,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              TextFormField(
+                                controller: _companyBankAccountController,
+                                decoration: const InputDecoration(
+                                  labelText: 'Rachunek bankowy lub dane operatora płatności',
+                                  border: OutlineInputBorder(),
+                                  isDense: true,
+                                ),
                               ),
                             ],
-                          ),
-                          const SizedBox(height: 8),
-                          TextFormField(
-                            controller: _phoneController,
-                            keyboardType: TextInputType.phone,
-                            decoration: const InputDecoration(
-                              labelText: 'Numer telefonu',
-                              border: OutlineInputBorder(),
-                              isDense: true,
+                            const SizedBox(height: 8),
+                            CheckboxListTile(
+                              contentPadding: EdgeInsets.zero,
+                              dense: true,
+                              value: _payoutIdentityVerified,
+                              onChanged: (val) => setState(
+                                  () => _payoutIdentityVerified = val ?? false),
+                              title: const Text(
+                                'Dane do weryfikacji tożsamości przez operatora płatności przekazane',
+                                style: TextStyle(fontSize: 12),
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 10),
-                          TextFormField(
-                            controller: _shippingAddressController,
-                            decoration: const InputDecoration(
-                              labelText: 'Adres zamieszkania lub nadania paczki',
-                              border: OutlineInputBorder(),
-                              isDense: true,
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          TextFormField(
-                            controller: _bankAccountController,
-                            decoration: const InputDecoration(
-                              labelText:
-                                  'Numer rachunku bankowego do otrzymywania pieniędzy',
-                              border: OutlineInputBorder(),
-                              isDense: true,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          CheckboxListTile(
-                            contentPadding: EdgeInsets.zero,
-                            dense: true,
-                            value: _payoutIdentityVerified,
-                            onChanged: (val) => setState(
-                                () => _payoutIdentityVerified = val ?? false),
-                            title: const Text(
-                              'Dane do weryfikacji tożsamości przez operatora płatności przekazane',
-                              style: TextStyle(fontSize: 12),
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            children: [
+                            const SizedBox(height: 14),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
                               TextButton(
                                 onPressed: () =>
                                     setState(() => _isEditing = false),
@@ -681,10 +1352,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                       trailing: const Icon(Icons.arrow_forward_ios_rounded,
                           size: 14),
                       onTap: () {
-                        final current = provider.currentUser;
-                        _nameController.text = current?.name ?? '';
-                        _cityController.text = current?.city ?? '';
-                        _bioController.text = current?.bio ?? '';
+                        _syncControllersFromProfile(provider.currentUser);
                         setState(() => _isEditing = true);
                       },
                     ),
