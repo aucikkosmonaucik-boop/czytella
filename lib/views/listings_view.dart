@@ -764,12 +764,13 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final selectedGenre = provider.categoryFilter;
     final isSelected = selectedGenre != null && selectedGenre.isNotEmpty;
-    final categoryCounts = provider.availableCategoryCounts;
+    final categoryCounts = provider.allGenreCounts;
     const allGenresSentinel = '__all_genres__';
 
     return PopupMenuButton<String>(
       tooltip: 'Filtruj po gatunku książki',
       offset: const Offset(0, 42),
+      constraints: const BoxConstraints(maxHeight: 420, minWidth: 240),
       color: isDark ? const Color(0xFF1B231C) : Colors.white,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(

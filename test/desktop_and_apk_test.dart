@@ -341,6 +341,14 @@ void main() {
     expect(counts[CzytellaProvider.otherGenreLabel], 3);
     expect(counts.values.fold<int>(0, (a, b) => a + b), 4);
 
+    final allCounts = provider.allGenreCounts;
+    for (final genre in CzytellaProvider.allCanonicalGenres) {
+      expect(allCounts.containsKey(genre), isTrue);
+    }
+    expect(allCounts['Fantasy / Fantastyka'], 1);
+    expect(allCounts['Sci-Fi'], 0);
+    expect(allCounts[CzytellaProvider.otherGenreLabel], 3);
+
     provider.setCategoryFilter(CzytellaProvider.otherGenreLabel);
     expect(provider.filteredListings.map((l) => l.id).toSet(), {'l_2', 'l_3', 'l_4'});
   });

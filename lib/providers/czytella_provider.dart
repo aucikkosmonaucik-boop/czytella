@@ -148,6 +148,32 @@ class CzytellaProvider with ChangeNotifier {
 
   static const String otherGenreLabel = 'Inne / Brak gatunku';
 
+  static const List<String> allCanonicalGenres = [
+    'Biografia / Reportaż',
+    'Dla dzieci i młodzieży',
+    'Ekonomia i prawo',
+    'Fantasy / Fantastyka',
+    'Historyczna',
+    'Hobby i dom',
+    'Horror / Groza',
+    'Klasyka',
+    'Komiks / Manga',
+    'Kryminał / Thriller',
+    'Kuchnia i kulinaria',
+    'Literatura piękna',
+    'Podróże i przygoda',
+    'Podręczniki i języki',
+    'Poezja / Dramat',
+    'Popularnonaukowa / Nauka',
+    'Poradniki i psychologia',
+    'Religia i filozofia',
+    'Romans / Obyczajowa',
+    'Satyra i humor',
+    'Sci-Fi',
+    'Sztuka i kultura',
+    'Zdrowie i sport',
+  ];
+
   /// Normalizes raw book category strings into canonical genre labels so that
   /// variants like "Powieść Fantasy", "Fantastyka", and "Fantasy" group together.
   static Set<String> extractCanonicalGenres(List<String> rawCategories) {
@@ -205,6 +231,90 @@ class CzytellaProvider with ChangeNotifier {
             lower.contains('young adult') ||
             lower.contains('juvenile')) {
           genres.add('Dla dzieci i młodzieży');
+        } else if (lower.contains('ekonom') ||
+            lower.contains('finans') ||
+            lower.contains('prawo') ||
+            lower.contains('prawn') ||
+            lower.contains('marketing') ||
+            lower.contains('zarządzan') ||
+            lower.contains('zarzadzan') ||
+            lower.contains('economics') ||
+            lower.contains('law')) {
+          genres.add('Ekonomia i prawo');
+        } else if (lower.contains('podręcznik') ||
+            lower.contains('podrecznik') ||
+            lower.contains('słownik') ||
+            lower.contains('slownik') ||
+            lower.contains('język') ||
+            lower.contains('jezyk') ||
+            lower.contains('lektur') ||
+            lower.contains('repetytor') ||
+            lower.contains('textbook') ||
+            lower.contains('language')) {
+          genres.add('Podręczniki i języki');
+        } else if (lower.contains('popularnonauk') ||
+            lower.contains('nauk') ||
+            lower.contains('fizyk') ||
+            lower.contains('biolog') ||
+            lower.contains('matemat') ||
+            lower.contains('astronom') ||
+            lower.contains('technik') ||
+            lower.contains('informat') ||
+            lower.contains('programow') ||
+            lower == 'science') {
+          genres.add('Popularnonaukowa / Nauka');
+        } else if (lower.contains('podróż') ||
+            lower.contains('podroz') ||
+            lower.contains('przewodnik') ||
+            lower.contains('przygod') ||
+            lower.contains('travel') ||
+            lower.contains('adventure')) {
+          genres.add('Podróże i przygoda');
+        } else if (lower.contains('kuchn') ||
+            lower.contains('kulinar') ||
+            lower.contains('przepis') ||
+            lower.contains('gotowan') ||
+            lower.contains('cooking') ||
+            lower.contains('cookbook')) {
+          genres.add('Kuchnia i kulinaria');
+        } else if (lower.contains('sztuk') ||
+            lower.contains('muzyk') ||
+            lower.contains('film') ||
+            lower.contains('teatr') ||
+            lower.contains('fotograf') ||
+            lower.contains('architektur') ||
+            lower.contains('music') ||
+            lower == 'art') {
+          genres.add('Sztuka i kultura');
+        } else if (lower.contains('relig') ||
+            lower.contains('duchow') ||
+            lower.contains('filozof') ||
+            lower.contains('teolog') ||
+            lower.contains('bibl') ||
+            lower.contains('philosophy') ||
+            lower.contains('religion')) {
+          genres.add('Religia i filozofia');
+        } else if (lower.contains('zdrow') ||
+            lower.contains('sport') ||
+            lower.contains('fitness') ||
+            lower.contains('diet') ||
+            lower.contains('medycz') ||
+            lower.contains('health')) {
+          genres.add('Zdrowie i sport');
+        } else if (lower.contains('satyr') ||
+            lower.contains('humor') ||
+            lower.contains('komedi') ||
+            lower.contains('comedy')) {
+          genres.add('Satyra i humor');
+        } else if (lower.contains('hobby') ||
+            lower.contains('ogród') ||
+            lower.contains('ogrod') ||
+            lower.contains('majsterk') ||
+            lower.contains('rękodzieł') ||
+            lower.contains('rekodziel') ||
+            lower.contains('zwierzęt') ||
+            lower.contains('zwierzet')) {
+          genres.add('Hobby i dom');
         } else if (lower.contains('poradnik') ||
             lower.contains('psycholog') ||
             lower.contains('rozwój') ||
@@ -246,6 +356,26 @@ class CzytellaProvider with ChangeNotifier {
           counts[genre] = (counts[genre] ?? 0) + 1;
         }
       }
+    }
+    final sortedKeys = counts.keys.toList()
+      ..sort((a, b) {
+        if (a == otherGenreLabel) return 1;
+        if (b == otherGenreLabel) return -1;
+        return a.toLowerCase().compareTo(b.toLowerCase());
+      });
+    return {for (final k in sortedKeys) k: counts[k]!};
+  }
+
+  /// Returns all canonical book genres (plus any custom genres present in
+  /// active listings and [otherGenreLabel]) with their current listing counts.
+  Map<String, int> get allGenreCounts {
+    final active = availableCategoryCounts;
+    final counts = <String, int>{
+      for (final genre in allCanonicalGenres) genre: active[genre] ?? 0,
+      otherGenreLabel: active[otherGenreLabel] ?? 0,
+    };
+    for (final entry in active.entries) {
+      counts.putIfAbsent(entry.key, () => entry.value);
     }
     final sortedKeys = counts.keys.toList()
       ..sort((a, b) {
