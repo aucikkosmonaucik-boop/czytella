@@ -15,7 +15,12 @@ class CityLocation {
 }
 
 class DistanceService {
-  /// Preset Polish cities with central coordinates
+  static const String foreignCityName = 'Zagranica';
+
+  static bool isForeignCity(String city) =>
+      city.trim().toLowerCase() == 'zagranica';
+
+  /// Preset Polish cities with central coordinates, plus [foreignCityName] for abroad.
   static const List<CityLocation> popularCities = [
     CityLocation(
       name: 'Warszawa',
@@ -125,6 +130,12 @@ class DistanceService {
       latitude: 52.7325,
       longitude: 15.2369,
     ),
+    CityLocation(
+      name: foreignCityName,
+      region: 'poza Polską',
+      latitude: 0.0,
+      longitude: 0.0,
+    ),
   ];
 
   /// Calculates the great-circle distance between two points in kilometers
@@ -167,11 +178,19 @@ class DistanceService {
     }
   }
 
-  /// Find nearest city from presets
+  /// Find city from presets, or null if not found.
+  static CityLocation? findCityByNameOrNull(String name) {
+    final normalized = name.trim().toLowerCase();
+    for (final c in popularCities) {
+      if (c.name.toLowerCase() == normalized) {
+        return c;
+      }
+    }
+    return null;
+  }
+
+  /// Find nearest city from presets (falls back to Warszawa if unknown).
   static CityLocation findCityByName(String name) {
-    return popularCities.firstWhere(
-      (c) => c.name.toLowerCase() == name.toLowerCase(),
-      orElse: () => popularCities.first,
-    );
+    return findCityByNameOrNull(name) ?? popularCities.first;
   }
 }

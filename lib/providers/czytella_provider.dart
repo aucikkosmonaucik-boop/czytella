@@ -317,15 +317,20 @@ class CzytellaProvider with ChangeNotifier {
 
     // 3. Radius Filter ("w promieniu 5 km", 10 km, etc.)
     if (_radiusFilterKm != null) {
-      result = result.where((item) {
-        final dist = DistanceService.calculateDistanceKm(
-          lat1: _userLatitude,
-          lon1: _userLongitude,
-          lat2: item.latitude,
-          lon2: item.longitude,
-        );
-        return dist <= _radiusFilterKm!;
-      }).toList();
+      if (DistanceService.isForeignCity(_currentCity)) {
+        result = [];
+      } else {
+        result = result.where((item) {
+          if (DistanceService.isForeignCity(item.city)) return false;
+          final dist = DistanceService.calculateDistanceKm(
+            lat1: _userLatitude,
+            lon1: _userLongitude,
+            lat2: item.latitude,
+            lon2: item.longitude,
+          );
+          return dist <= _radiusFilterKm!;
+        }).toList();
+      }
     }
 
     // 4. Offer Type Filter (exchange / sale)
@@ -565,9 +570,11 @@ class CzytellaProvider with ChangeNotifier {
     double lat = latitude ?? _userLatitude;
     double lon = longitude ?? _userLongitude;
     if (city != null && city.trim().isNotEmpty && latitude == null) {
-      final found = DistanceService.findCityByName(city);
-      lat = found.latitude;
-      lon = found.longitude;
+      final found = DistanceService.findCityByNameOrNull(city);
+      if (found != null) {
+        lat = found.latitude;
+        lon = found.longitude;
+      }
     }
 
     // Add to user shelf
@@ -1259,6 +1266,11 @@ class CzytellaProvider with ChangeNotifier {
     _currentUser = updatedProfile;
     if (city != null && city.trim().isNotEmpty) {
       _currentCity = city.trim();
+      final matched = DistanceService.findCityByNameOrNull(_currentCity);
+      if (matched != null) {
+        _userLatitude = matched.latitude;
+        _userLongitude = matched.longitude;
+      }
     }
 
     // Keep listings by this user in sync with updated seller name and city

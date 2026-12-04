@@ -5,6 +5,7 @@ import '../models/listing.dart';
 import '../models/order.dart';
 import '../providers/czytella_provider.dart';
 import '../services/content_filter_service.dart';
+import '../services/distance_service.dart';
 import '../widgets/cover_image_input.dart';
 import 'auth_dialog.dart';
 
@@ -481,6 +482,7 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
                           'Katowice',
                           'Lublin',
                           'Szczecin',
+                          DistanceService.foreignCityName,
                         ].map((city) {
                           final isSelected =
                               _cityController.text.trim().toLowerCase() == city.toLowerCase();

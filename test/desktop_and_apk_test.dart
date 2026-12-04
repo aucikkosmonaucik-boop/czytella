@@ -8,6 +8,7 @@ import 'package:czytella/models/book.dart';
 import 'package:czytella/models/listing.dart';
 import 'package:czytella/models/user_profile.dart';
 import 'package:czytella/providers/czytella_provider.dart';
+import 'package:czytella/services/distance_service.dart';
 import 'package:czytella/widgets/apk_download_dialog.dart';
 import 'package:czytella/views/isbn_scanner_view.dart';
 import 'package:czytella/views/listings_view.dart';
@@ -342,5 +343,64 @@ void main() {
 
     provider.setCategoryFilter(CzytellaProvider.otherGenreLabel);
     expect(provider.filteredListings.map((l) => l.id).toSet(), {'l_2', 'l_3', 'l_4'});
+  });
+
+  test('DistanceService and CzytellaProvider support Zagranica without snapping to Warszawa', () async {
+    expect(DistanceService.popularCities.any((c) => c.name == DistanceService.foreignCityName), isTrue);
+    expect(DistanceService.findCityByNameOrNull('Berlin'), isNull);
+    expect(DistanceService.findCityByNameOrNull('Zagranica')?.name, DistanceService.foreignCityName);
+    expect(DistanceService.isForeignCity('Zagranica'), isTrue);
+
+    final listings = [
+      Listing(
+        id: 'l_waw',
+        book: const Book(
+          id: 'b_waw',
+          isbn: '9780000000010',
+          title: 'Książka Warszawa',
+          author: 'Autor',
+        ),
+        sellerId: 's_1',
+        sellerName: 'Jan',
+        sellerRating: 5.0,
+        completedExchangesCount: 1,
+        city: 'Warszawa',
+        latitude: 52.2297,
+        longitude: 21.0122,
+        type: ListingType.exchange,
+        createdAt: DateTime(2026, 1, 1),
+      ),
+      Listing(
+        id: 'l_abroad',
+        book: const Book(
+          id: 'b_abroad',
+          isbn: '9780000000011',
+          title: 'Książka z zagranicy',
+          author: 'Autor',
+        ),
+        sellerId: 's_2',
+        sellerName: 'Anna',
+        sellerRating: 5.0,
+        completedExchangesCount: 1,
+        city: 'Zagranica',
+        latitude: 0.0,
+        longitude: 0.0,
+        type: ListingType.exchange,
+        createdAt: DateTime(2026, 1, 2),
+      ),
+    ];
+
+    SharedPreferences.setMockInitialValues({
+      'czytella_listings_v2': json.encode(listings.map((l) => l.toJson()).toList()),
+    });
+    final provider = CzytellaProvider(autoSync: false);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    provider.setCityFilter('Zagranica');
+    expect(provider.filteredListings.map((l) => l.id).toList(), ['l_abroad']);
+
+    provider.setCityFilter(null);
+    provider.setRadiusFilter(5.0);
+    expect(provider.filteredListings.map((l) => l.id).toList(), ['l_waw']);
   });
 }

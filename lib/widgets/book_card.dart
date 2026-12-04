@@ -32,8 +32,10 @@ class _ListingCardState extends State<ListingCard> {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final provider = context.watch<CzytellaProvider>();
+    final isForeign = DistanceService.isForeignCity(listing.city) ||
+        DistanceService.isForeignCity(provider.currentCity);
     final distanceKm = provider.getDistanceFromUser(listing);
-    final isNearby = distanceKm <= 5.0;
+    final isNearby = !isForeign && distanceKm <= 5.0;
 
     final highlightColor =
         isDark ? const Color(0xFF66BB6A) : const Color(0xFF2E7D32);
@@ -239,7 +241,9 @@ class _ListingCardState extends State<ListingCard> {
                         const SizedBox(width: 2),
                         Expanded(
                           child: Text(
-                            '${listing.city}${listing.district != null ? ", ${listing.district!.split(" ").first}" : ""} • ${DistanceService.formatDistance(distanceKm)}',
+                            isForeign
+                                ? '${listing.city}${listing.district != null ? ", ${listing.district!.split(" ").first}" : ""}'
+                                : '${listing.city}${listing.district != null ? ", ${listing.district!.split(" ").first}" : ""} • ${DistanceService.formatDistance(distanceKm)}',
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight:
