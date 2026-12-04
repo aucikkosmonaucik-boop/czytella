@@ -75,9 +75,8 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
 
   static const List<String> _deliveryMethods = [
     'Paczkomat InPost',
-    'Kurier',
+    'InPost Kurier',
     'Odbiór osobisty',
-    'Poczta Polska',
   ];
 
   static const List<String> _paymentMethods = [
@@ -516,8 +515,56 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
 
     final userListingsCount =
         provider.allListings.where((l) => l.isUserListing).length;
+    final isDark = theme.brightness == Brightness.dark;
+    const panelFonts = [
+      'Plus Jakarta Sans',
+      'Inter',
+      'Segoe UI',
+      'Roboto',
+      'Helvetica Neue',
+      'Arial',
+      'sans-serif',
+    ];
+    final panelInk = isDark ? const Color(0xFFF1F6F1) : const Color(0xFF152218);
+    final panelSubInk = isDark ? const Color(0xFFB5C4B6) : const Color(0xFF475748);
+    final panelTheme = theme.copyWith(
+      textTheme: theme.textTheme.apply(
+        fontFamilyFallback: panelFonts,
+        bodyColor: panelInk,
+        displayColor: panelInk,
+      ),
+      inputDecorationTheme: theme.inputDecorationTheme.copyWith(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        labelStyle: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w500,
+          color: panelSubInk,
+          fontFamilyFallback: panelFonts,
+        ),
+        floatingLabelStyle: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: isDark ? const Color(0xFF8CE67C) : const Color(0xFF1E5128),
+          fontFamilyFallback: panelFonts,
+        ),
+        hintStyle: TextStyle(
+          fontSize: 13.5,
+          color: panelSubInk.withOpacity(0.75),
+          fontFamilyFallback: panelFonts,
+        ),
+      ),
+    );
 
-    return Dialog(
+    return Theme(
+      data: panelTheme,
+      child: DefaultTextStyle.merge(
+        style: TextStyle(
+          fontFamilyFallback: panelFonts,
+          letterSpacing: 0.12,
+          height: 1.35,
+          color: panelInk,
+        ),
+        child: Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       elevation: 10,
       child: ConstrainedBox(
@@ -819,9 +866,12 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                             Text(
                               '1. Dane podstawowe użytkownika',
                               style: TextStyle(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.bold,
-                                color: theme.colorScheme.primary,
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.15,
+                                color: isDark
+                                    ? const Color(0xFF8CE67C)
+                                    : theme.colorScheme.primary,
                               ),
                             ),
                             const SizedBox(height: 10),
@@ -922,16 +972,18 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                                   child: Text(
                                     'Hasło: •••••••• (ustawione przy rejestracji)',
                                     style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: Colors.grey.shade600,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w500,
+                                      color: panelSubInk,
                                     ),
                                   ),
                                 ),
                                 Text(
                                   'Rejestracja: ${profile.createdAt.day.toString().padLeft(2, '0')}.${profile.createdAt.month.toString().padLeft(2, '0')}.${profile.createdAt.year}',
                                   style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: Colors.grey.shade600,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: panelSubInk,
                                   ),
                                 ),
                               ],
@@ -946,15 +998,18 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                                 Text(
                                   '2. Dane kupującego',
                                   style: TextStyle(
-                                    fontSize: 14.5,
-                                    fontWeight: FontWeight.bold,
-                                    color: theme.colorScheme.primary,
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.15,
+                                    color: isDark
+                                        ? const Color(0xFF8CE67C)
+                                        : theme.colorScheme.primary,
                                   ),
                                 ),
                                 TextButton.icon(
                                   onPressed: () => _showAddressDialog(),
                                   icon: const Icon(Icons.add_location_alt_outlined, size: 16),
-                                  label: const Text('Dodaj adres', style: TextStyle(fontSize: 12)),
+                                  label: const Text('Dodaj adres', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
                                 ),
                               ],
                             ),
@@ -963,7 +1018,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                                 padding: const EdgeInsets.only(bottom: 10),
                                 child: Text(
                                   'Brak zapisanych adresów dostawy. Możesz zapisać kilka adresów (np. Dom, Praca).',
-                                  style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                                  style: TextStyle(fontSize: 12.5, color: panelSubInk),
                                 ),
                               )
                             else
@@ -1040,14 +1095,17 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                                 Text(
                                   '3. Dane sprzedającego',
                                   style: TextStyle(
-                                    fontSize: 14.5,
-                                    fontWeight: FontWeight.bold,
-                                    color: theme.colorScheme.primary,
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.15,
+                                    color: isDark
+                                        ? const Color(0xFF8CE67C)
+                                        : theme.colorScheme.primary,
                                   ),
                                 ),
                                 TextButton(
                                   onPressed: () => TransactionDataInfoDialog.show(context),
-                                  child: const Text('Info o danych', style: TextStyle(fontSize: 11.5)),
+                                  child: const Text('Info o danych', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
                                 ),
                               ],
                             ),
@@ -1515,6 +1573,8 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
           ),
         ),
       ),
+    ),
+    ),
     );
   }
 
