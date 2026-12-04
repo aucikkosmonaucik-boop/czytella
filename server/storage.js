@@ -20,15 +20,23 @@ function getBucketName() {
   return raw.replace(/^gs:\/\//i, '').replace(/\/+$/, '');
 }
 
+function normalizeServiceAccount(parsed) {
+  if (!parsed || typeof parsed !== 'object') return null;
+  if (typeof parsed.private_key === 'string') {
+    parsed.private_key = parsed.private_key.replace(/\\n/g, '\n');
+  }
+  return parsed;
+}
+
 function parseServiceAccountConfig() {
   const inlineJson = String(process.env.FIREBASE_SERVICE_ACCOUNT_JSON || '').trim();
   if (inlineJson) {
     try {
       if (inlineJson.startsWith('{')) {
-        return JSON.parse(inlineJson);
+        return normalizeServiceAccount(JSON.parse(inlineJson));
       }
       const decoded = Buffer.from(inlineJson, 'base64').toString('utf8');
-      return JSON.parse(decoded);
+      return normalizeServiceAccount(JSON.parse(decoded));
     } catch {
       return null;
     }
@@ -41,7 +49,7 @@ function parseServiceAccountConfig() {
         ? accountPath
         : path.resolve(__dirname, accountPath);
       if (!fs.existsSync(resolved)) return null;
-      return JSON.parse(fs.readFileSync(resolved, 'utf8'));
+      return normalizeServiceAccount(JSON.parse(fs.readFileSync(resolved, 'utf8')));
     } catch {
       return null;
     }

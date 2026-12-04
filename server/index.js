@@ -1064,6 +1064,7 @@ app.post('/api/uploads/cover', (req, res) => {
       console.error('Firebase Storage upload error:', err);
       return res.status(500).json({
         error: 'Nie udało się zapisać zdjęcia w Firebase Storage.',
+        details: err && err.message ? err.message : undefined,
       });
     }
   });
