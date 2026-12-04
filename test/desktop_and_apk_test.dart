@@ -228,5 +228,22 @@ void main() {
 
     // Ensure testListings variable is exercised cleanly
     expect(testListings.length, 2);
+
+    // Verify canonical genre grouping merges Fantasy variants together
+    final grouped = CzytellaProvider.extractCanonicalGenres([
+      'Powieść Fantasy',
+      'Fantastyka',
+      'Fantasy',
+      'Fantastyka / Sci-Fi',
+    ]);
+    expect(grouped, containsAll(['Fantasy / Fantastyka', 'Sci-Fi']));
+    expect(
+      CzytellaProvider.extractCanonicalGenres(['Powieść Fantasy']),
+      {'Fantasy / Fantastyka'},
+    );
+    expect(
+      CzytellaProvider.extractCanonicalGenres(['Fantastyka']),
+      {'Fantasy / Fantastyka'},
+    );
   });
 }

@@ -146,20 +146,97 @@ class CzytellaProvider with ChangeNotifier {
   String? get categoryFilter => _categoryFilter;
   String get sortBy => _sortBy;
 
+  /// Normalizes raw book category strings into canonical genre labels so that
+  /// variants like "Powieść Fantasy", "Fantastyka", and "Fantasy" group together.
+  static Set<String> extractCanonicalGenres(List<String> rawCategories) {
+    final genres = <String>{};
+    for (final raw in rawCategories) {
+      final parts = raw.split(RegExp(r'[/,;]+'));
+      for (final part in parts) {
+        final trimmed = part.trim();
+        if (trimmed.isEmpty) continue;
+        final lower = trimmed.toLowerCase();
+
+        if (lower == 'general' || lower == 'inne') continue;
+
+        if (lower.contains('sci-fi') ||
+            lower.contains('scifi') ||
+            lower.contains('science fiction') ||
+            lower.contains('fantastyka naukow') ||
+            lower.contains('fantastycznonaukow')) {
+          genres.add('Sci-Fi');
+        } else if (lower.contains('fantasy') ||
+            lower.contains('fantazy') ||
+            lower.contains('fantastyk')) {
+          genres.add('Fantasy / Fantastyka');
+        } else if (lower.contains('krymina') ||
+            lower.contains('thriller') ||
+            lower.contains('sensacj') ||
+            lower.contains('detektyw') ||
+            lower.contains('crime') ||
+            lower.contains('mystery')) {
+          genres.add('Kryminał / Thriller');
+        } else if (lower.contains('horror') || lower.contains('groz')) {
+          genres.add('Horror / Groza');
+        } else if (lower.contains('klasyk') ||
+            lower.contains('classic') ||
+            lower.contains('dystopi')) {
+          genres.add('Klasyka');
+        } else if (lower.contains('romans') ||
+            lower.contains('romantyczn') ||
+            lower.contains('romance') ||
+            lower.contains('obyczaj')) {
+          genres.add('Romans / Obyczajowa');
+        } else if (lower.contains('histor')) {
+          genres.add('Historyczna');
+        } else if (lower.contains('biograf') ||
+            lower.contains('reportaż') ||
+            lower.contains('reportaz') ||
+            lower.contains('non-fiction') ||
+            lower.contains('nonfiction') ||
+            lower.contains('faktu') ||
+            lower.contains('dokument')) {
+          genres.add('Biografia / Reportaż');
+        } else if (lower.contains('dziec') ||
+            lower.contains('młodzież') ||
+            lower.contains('mlodziez') ||
+            lower.contains('young adult') ||
+            lower.contains('juvenile')) {
+          genres.add('Dla dzieci i młodzieży');
+        } else if (lower.contains('poradnik') ||
+            lower.contains('psycholog') ||
+            lower.contains('rozwój') ||
+            lower.contains('rozwoj') ||
+            lower.contains('self-help') ||
+            lower.contains('biznes') ||
+            lower.contains('edukac')) {
+          genres.add('Poradniki i psychologia');
+        } else if (lower.contains('poezj') ||
+            lower.contains('wiersz') ||
+            lower.contains('dramat') ||
+            lower.contains('poetry')) {
+          genres.add('Poezja / Dramat');
+        } else if (lower.contains('komiks') ||
+            lower.contains('manga') ||
+            lower.contains('graphic novel')) {
+          genres.add('Komiks / Manga');
+        } else if (lower.contains('literatura') || lower == 'fiction') {
+          genres.add('Literatura piękna');
+        } else {
+          genres.add(trimmed);
+        }
+      }
+    }
+    return genres;
+  }
+
   /// Returns unique book genres/categories sorted alphabetically with listing counts.
   Map<String, int> get availableCategoryCounts {
     final counts = <String, int>{};
     for (final listing in _listings) {
-      final seenInBook = <String>{};
-      for (final raw in listing.book.categories) {
-        final cat = raw.trim();
-        if (cat.isNotEmpty && seenInBook.add(cat.toLowerCase())) {
-          final existingKey = counts.keys.firstWhere(
-            (k) => k.toLowerCase() == cat.toLowerCase(),
-            orElse: () => cat,
-          );
-          counts[existingKey] = (counts[existingKey] ?? 0) + 1;
-        }
+      final canonicalGenres = extractCanonicalGenres(listing.book.categories);
+      for (final genre in canonicalGenres) {
+        counts[genre] = (counts[genre] ?? 0) + 1;
       }
     }
     final sortedKeys = counts.keys.toList()
@@ -254,9 +331,14 @@ class CzytellaProvider with ChangeNotifier {
 
     // 5. Category Filter
     if (_categoryFilter != null && _categoryFilter!.isNotEmpty) {
+      final filterLower = _categoryFilter!.toLowerCase();
       result = result.where((item) {
+        final canonical = extractCanonicalGenres(item.book.categories);
+        if (canonical.any((g) => g.toLowerCase() == filterLower)) {
+          return true;
+        }
         return item.book.categories.any((c) =>
-            c.toLowerCase().contains(_categoryFilter!.toLowerCase()));
+            c.toLowerCase().contains(filterLower));
       }).toList();
     }
 
