@@ -15,7 +15,6 @@ import '../services/distance_service.dart';
 import '../widgets/book_cover_widget.dart';
 import '../widgets/cover_image_input.dart';
 import '../widgets/cart_toast.dart';
-import '../widgets/safe_exchange_badge.dart';
 import 'chat_detail_screen.dart';
 import 'auth_dialog.dart';
 import 'cart_dialog.dart';
@@ -789,7 +788,10 @@ $shareUrl'''
     final isNearby = distanceKm <= 5.0;
     final isMine = _isMyListing(provider);
     final isDark = theme.brightness == Brightness.dark;
-    final isDesktop = MediaQuery.of(context).size.width >= 800;
+    final screenWidth = MediaQuery.of(context).size.width;
+    final isDesktop = screenWidth >= 800;
+    final coverWidth = isDesktop ? 180.0 : (screenWidth < 380 ? 125.0 : 140.0);
+    final coverHeight = coverWidth * 1.5;
 
     return Scaffold(
       appBar: AppBar(
@@ -966,8 +968,8 @@ $shareUrl'''
                   // Book Cover using BookCoverWidget
                   BookCoverWidget(
                     book: _currentListing.book,
-                    width: isDesktop ? 130 : 110,
-                    height: isDesktop ? 195 : 165,
+                    width: coverWidth,
+                    height: coverHeight,
                     borderRadius: BorderRadius.circular(10),
                     boxShadow: [
                       BoxShadow(
@@ -1110,46 +1112,6 @@ $shareUrl'''
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Safe exchange badge
-                  const SafeExchangeBadge(),
-                  const SizedBox(height: 20),
-
-                  // Seller Profile Card (or My Account indicator)
-                  _buildSellerCard(context, provider),
-                  const SizedBox(height: 12),
-                  _buildSellerReviewsSection(context, provider),
-                  const SizedBox(height: 20),
-
-                  // Exchange Preferences
-                  if (_currentListing.exchangePreferences != null &&
-                      _currentListing.exchangePreferences!.isNotEmpty) ...[
-                    Text(
-                      'Preferencje wymiany:',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: isDark ? const Color(0xFF2E2413) : Colors.amber.shade50,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: isDark ? const Color(0xFF5E4923) : Colors.amber.shade200),
-                      ),
-                      child: Text(
-                        _currentListing.exchangePreferences!,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: isDark ? const Color(0xFFFFD54F) : Colors.brown.shade900,
-                          height: 1.3,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                  ],
-
                   // Description
                   if (_fetchedDescription != null ||
                       _currentListing.book.description.isNotEmpty ||
@@ -1188,8 +1150,44 @@ $shareUrl'''
                     const SizedBox(height: 20),
                   ],
 
+                  // Exchange Preferences
+                  if (_currentListing.exchangePreferences != null &&
+                      _currentListing.exchangePreferences!.isNotEmpty) ...[
+                    Text(
+                      'Preferencje wymiany:',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF2E2413) : Colors.amber.shade50,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: isDark ? const Color(0xFF5E4923) : Colors.amber.shade200),
+                      ),
+                      child: Text(
+                        _currentListing.exchangePreferences!,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: isDark ? const Color(0xFFFFD54F) : Colors.brown.shade900,
+                          height: 1.3,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                  ],
+
                   // Additional metadata details
                   _buildBookSpecs(context, _currentListing.book),
+                  const SizedBox(height: 20),
+
+                  // Seller Profile Card (or My Account indicator)
+                  _buildSellerCard(context, provider),
+                  const SizedBox(height: 12),
+                  _buildSellerReviewsSection(context, provider),
                   const SizedBox(height: 40),
                 ],
               ),
