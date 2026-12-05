@@ -112,17 +112,31 @@ class _MyShelfViewState extends State<MyShelfView>
           controller: _tabController,
           indicatorColor: theme.colorScheme.primary,
           indicatorWeight: 3,
-          labelStyle:
-              const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+          labelPadding: EdgeInsets.symmetric(horizontal: isDesktop ? 16 : 8),
+          labelStyle: TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: isDesktop ? 13 : 12,
+          ),
           tabs: [
             Tab(
               icon: const Icon(Icons.swap_horizontal_circle_outlined, size: 20),
-              text: 'Wymiana / Sprzedaż (${provider.userBooks.length})',
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  'Wymiana / Sprzedaż (${provider.userBooks.length})',
+                  maxLines: 1,
+                ),
+              ),
             ),
             Tab(
               icon: const Icon(Icons.favorite_outline, size: 20),
-              text:
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
                   'Książki których szukam (${provider.wishlist.length + provider.favoritedListings.length})',
+                  maxLines: 1,
+                ),
+              ),
             ),
           ],
         ),

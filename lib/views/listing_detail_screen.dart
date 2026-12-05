@@ -696,6 +696,20 @@ $shareUrl'''
                     border: OutlineInputBorder(),
                   ),
                 ),
+                const SizedBox(height: 10),
+
+                // Book Description
+                TextField(
+                  controller: descCtrl,
+                  maxLines: 3,
+                  minLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Opis książki (opcjonalnie)',
+                    hintText: 'Krótki opis treści lub wydania...',
+                    border: OutlineInputBorder(),
+                    alignLabelWithHint: true,
+                  ),
+                ),
                 const SizedBox(height: 8),
                         ],
                       ),
