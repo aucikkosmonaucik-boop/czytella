@@ -2269,7 +2269,6 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                   color: Colors.blue.shade600,
                   value: '$totalViews',
                   label: 'Wyświetlenia',
-                  subtitle: 'łącznie na koncie',
                   isDark: isDark,
                 ),
               ),
@@ -2305,7 +2304,6 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
     required Color color,
     required String value,
     required String label,
-    String? subtitle,
     required bool isDark,
   }) {
     return Container(
@@ -2341,13 +2339,6 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          if (subtitle != null)
-            Text(
-              subtitle,
-              style: TextStyle(fontSize: 10, color: Colors.grey.shade600),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
         ],
       ),
     );
