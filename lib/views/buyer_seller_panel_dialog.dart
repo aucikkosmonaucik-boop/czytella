@@ -1535,19 +1535,68 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
           isDark: isDark,
         ),
         const SizedBox(height: 12),
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            _kpiCard('Łączna sprzedaż', '${totalRevenue.toStringAsFixed(2)} zł',
-                Icons.trending_up, const Color(0xFF1E5128), isDark),
-            _kpiCard('Sprzedane zamówienia', '${orders.length}',
-                Icons.shopping_cart_checkout, Colors.blue.shade700, isDark),
-            _kpiCard('Rozliczone do wypłaty', '${settledSum.toStringAsFixed(2)} zł',
-                Icons.account_balance_wallet, Colors.teal.shade700, isDark),
-            _kpiCard('Oczekujące na odbiór', '${pendingSum.toStringAsFixed(2)} zł',
-                Icons.hourglass_bottom, Colors.orange.shade700, isDark),
-          ],
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final cards = [
+              _kpiCard(
+                'Łączna sprzedaż',
+                '${totalRevenue.toStringAsFixed(2)} zł',
+                Icons.trending_up,
+                const Color(0xFF1E5128),
+                isDark,
+              ),
+              _kpiCard(
+                'Sprzedane zamówienia',
+                '${orders.length}',
+                Icons.shopping_cart_checkout,
+                Colors.blue.shade700,
+                isDark,
+              ),
+              _kpiCard(
+                'Rozliczone do wypłaty',
+                '${settledSum.toStringAsFixed(2)} zł',
+                Icons.account_balance_wallet,
+                Colors.teal.shade700,
+                isDark,
+              ),
+              _kpiCard(
+                'Oczekujące na odbiór',
+                '${pendingSum.toStringAsFixed(2)} zł',
+                Icons.hourglass_bottom,
+                Colors.orange.shade700,
+                isDark,
+              ),
+            ];
+            if (constraints.maxWidth >= 600) {
+              return Row(
+                children: [
+                  for (int i = 0; i < cards.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 10),
+                    Expanded(child: cards[i]),
+                  ],
+                ],
+              );
+            }
+            return Column(
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: cards[0]),
+                    const SizedBox(width: 10),
+                    Expanded(child: cards[1]),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(child: cards[2]),
+                    const SizedBox(width: 10),
+                    Expanded(child: cards[3]),
+                  ],
+                ),
+              ],
+            );
+          },
         ),
         const SizedBox(height: 16),
         if (orders.isEmpty)
@@ -2347,7 +2396,6 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
   Widget _kpiCard(
       String title, String value, IconData icon, Color color, bool isDark) {
     return Container(
-      width: 165,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: isDark ? Colors.white.withOpacity(0.05) : Colors.white,
@@ -2361,6 +2409,8 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
           const SizedBox(height: 6),
           Text(
             value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontWeight: FontWeight.w900,
               fontSize: 15,
@@ -2369,6 +2419,8 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
           ),
           Text(
             title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
           ),
         ],
