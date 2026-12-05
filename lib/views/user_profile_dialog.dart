@@ -574,40 +574,44 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(24),
-          child: Scaffold(
-            backgroundColor: theme.scaffoldBackgroundColor,
-            appBar: AppBar(
-              backgroundColor: const Color(0xFF1E5128),
-              elevation: 0,
-              automaticallyImplyLeading: false,
-              title: const Row(
-                children: [
-                  Icon(Icons.account_circle_outlined,
-                      color: Colors.white, size: 24),
-                  SizedBox(width: 8),
-                  Text(
-                    'Panel czytelnika',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w900,
-                      color: Colors.white,
-                    ),
+          child: Material(
+            color: theme.scaffoldBackgroundColor,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  color: const Color(0xFF1E5128),
+                  padding: const EdgeInsets.fromLTRB(20, 8, 8, 8),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.account_circle_outlined,
+                          color: Colors.white, size: 24),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text(
+                          'Panel czytelnika',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w900,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        icon: const Icon(Icons.close, color: Colors.white),
+                        tooltip: 'Zamknij',
+                      ),
+                    ],
                   ),
-                ],
-              ),
-              actions: [
-                IconButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close, color: Colors.white),
-                  tooltip: 'Zamknij',
                 ),
-              ],
-            ),
-            body: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
                   // Profile Header with Avatar & Details
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1569,6 +1573,9 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                   ),
                 ],
               ),
+            ),
+          ),
+              ],
             ),
           ),
         ),
