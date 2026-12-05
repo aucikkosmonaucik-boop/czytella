@@ -3,6 +3,7 @@ const cors = require('cors');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
+const Jimp = require('jimp');
 const { Pool } = require('pg');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 require('dotenv').config();
@@ -683,6 +684,61 @@ app.get('/api/listings/:id/cover', async (req, res) => {
   } catch (err) {
     console.error('Error serving cover image:', err.message);
     return res.redirect('/icons/og-image.png');
+  }
+});
+
+// GET /api/listings/:id/og-image
+// Renders a 1200x630 landscape preview with the FULL book cover centered (no cropping)
+app.get('/api/listings/:id/og-image', async (req, res) => {
+  try {
+    const listing = await findListingById(req.params.id);
+    if (!listing || !listing.coverUrl) {
+      return res.redirect('/icons/og-image.png');
+    }
+
+    const rawCover = listing.coverUrl.trim();
+    let coverBuffer = null;
+
+    if (rawCover.startsWith('data:image/')) {
+      const matches = rawCover.match(/^data:([a-zA-Z0-9]+\/[a-zA-Z0-9-.+]+);base64,(.+)$/);
+      if (matches && matches[2]) {
+        coverBuffer = Buffer.from(matches[2], 'base64');
+      }
+    } else {
+      let fetchUrl = rawCover;
+      if (fetchUrl.startsWith('//')) {
+        fetchUrl = 'https:' + fetchUrl;
+      }
+      if (fetchUrl.startsWith('http://') || fetchUrl.startsWith('https://')) {
+        const resp = await fetch(fetchUrl, {
+          signal: AbortSignal.timeout(5000),
+          headers: { 'User-Agent': 'CzytellaBot/1.0' }
+        });
+        if (resp.ok) {
+          coverBuffer = Buffer.from(await resp.arrayBuffer());
+        }
+      }
+    }
+
+    if (!coverBuffer || coverBuffer.length === 0) {
+      return res.redirect(`/api/listings/${encodeURIComponent(req.params.id)}/cover`);
+    }
+
+    const coverImg = await Jimp.read(coverBuffer);
+    coverImg.scaleToFit(1120, 570);
+
+    const canvas = await new Jimp(1200, 630, 0x111612FF);
+    const x = Math.round((1200 - coverImg.bitmap.width) / 2);
+    const y = Math.round((630 - coverImg.bitmap.height) / 2);
+    canvas.composite(coverImg, x, y);
+
+    const outBuffer = await canvas.quality(88).getBufferAsync(Jimp.MIME_JPEG);
+    res.setHeader('Content-Type', 'image/jpeg');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    return res.send(outBuffer);
+  } catch (err) {
+    console.error('Error generating OG cover image:', err.message);
+    return res.redirect(`/api/listings/${encodeURIComponent(req.params.id)}/cover`);
   }
 });
 
@@ -4989,9 +5045,12 @@ function injectOpenGraphTags(html, { title, description, imageUrl, pageUrl }) {
       `<meta property="og:image:secure_url" content="${safeImage}">`);
   }
 
-  // Strip static image dimensions so communicators and social apps preserve book cover aspect ratio
-  updated = updated.replace(/<meta\s+property=["']og:image:width["'][^>]*\/?>\s*/gi, '');
-  updated = updated.replace(/<meta\s+property=["']og:image:height["'][^>]*\/?>\s*/gi, '');
+  // Update og:image:type to match JPEG when serving generated OG cover card
+  if (/<meta\s+property=["']og:image:type["']/i.test(updated)) {
+    const imgType = imageUrl.includes('/og-image') ? 'image/jpeg' : 'image/png';
+    updated = updated.replace(/<meta\s+property=["']og:image:type["']\s+content=["'][^"']*["']\s*\/?>/i,
+      `<meta property="og:image:type" content="${imgType}">`);
+  }
 
   // Replace twitter:title
   if (/<meta\s+name=["']twitter:title["']/i.test(updated)) {
@@ -5065,13 +5124,9 @@ app.get('*', async (req, res) => {
       const pageUrl = `${baseUrl}/?listing=${encodeURIComponent(listing.id)}`;
 
       let effectiveCoverUrl = listing.coverUrl ? listing.coverUrl.trim() : '';
-      if (effectiveCoverUrl.startsWith('data:image/')) {
-        effectiveCoverUrl = `${baseUrl}/api/listings/${encodeURIComponent(listing.id)}/cover`;
-      } else if (effectiveCoverUrl.startsWith('//')) {
-        effectiveCoverUrl = 'https:' + effectiveCoverUrl;
-      } else if (effectiveCoverUrl.startsWith('http://')) {
-        effectiveCoverUrl = effectiveCoverUrl.replace('http://', 'https://');
-      } else if (!effectiveCoverUrl.startsWith('http')) {
+      if (effectiveCoverUrl.startsWith('data:image/') || effectiveCoverUrl.startsWith('http') || effectiveCoverUrl.startsWith('//')) {
+        effectiveCoverUrl = `${baseUrl}/api/listings/${encodeURIComponent(listing.id)}/og-image`;
+      } else {
         effectiveCoverUrl = `${baseUrl}/icons/og-image.png`;
       }
 

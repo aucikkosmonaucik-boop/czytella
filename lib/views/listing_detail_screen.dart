@@ -378,17 +378,36 @@ $shareUrl'''
                 name: 'okladka.jpg',
               );
             }
-          } else if (coverUrl.startsWith('http')) {
-            final res = await http
-                .get(Uri.parse(coverUrl))
-                .timeout(const Duration(seconds: 4));
-            if (res.statusCode == 200 && res.bodyBytes.isNotEmpty) {
-              final contentType = res.headers['content-type'] ?? 'image/jpeg';
-              imageFile = XFile.fromData(
-                res.bodyBytes,
-                mimeType: contentType,
-                name: 'okladka.jpg',
-              );
+          } else {
+            final resolvedUrl = coverUrl.startsWith('//')
+                ? 'https:$coverUrl'
+                : (coverUrl.startsWith('/')
+                    ? 'https://czytella.pl$coverUrl'
+                    : coverUrl);
+            if (resolvedUrl.startsWith('http')) {
+              http.Response? res;
+              try {
+                res = await http
+                    .get(Uri.parse(resolvedUrl))
+                    .timeout(const Duration(seconds: 4));
+              } catch (_) {
+                res = null;
+              }
+              if (res == null || res.statusCode != 200 || res.bodyBytes.isEmpty) {
+                final proxyUrl =
+                    'https://czytella.pl/api/cover-proxy?url=${Uri.encodeComponent(resolvedUrl)}';
+                res = await http
+                    .get(Uri.parse(proxyUrl))
+                    .timeout(const Duration(seconds: 4));
+              }
+              if (res.statusCode == 200 && res.bodyBytes.isEmpty == false) {
+                final contentType = res.headers['content-type'] ?? 'image/jpeg';
+                imageFile = XFile.fromData(
+                  res.bodyBytes,
+                  mimeType: contentType,
+                  name: 'okladka.jpg',
+                );
+              }
             }
           }
         } catch (e) {
