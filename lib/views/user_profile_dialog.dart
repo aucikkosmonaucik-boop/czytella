@@ -749,20 +749,28 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                                     theme.brightness == Brightness.dark
                                         ? theme.colorScheme.primaryContainer
                                         : const Color(0xFFE8F5E9),
-                                child: (profile.avatarUrl != null &&
-                                        profile.avatarUrl!.trim().isNotEmpty)
-                                    ? ClipOval(
-                                        child: Image.network(
-                                          profile.avatarUrl!.trim(),
-                                          width: 72,
-                                          height: 72,
-                                          fit: BoxFit.cover,
-                                          errorBuilder: (_, __, ___) =>
-                                              _buildAvatarInitials(
-                                                  profile, theme),
-                                        ),
-                                      )
-                                    : _buildAvatarInitials(profile, theme),
+                                child: Builder(
+                                  builder: (_) {
+                                    final avatarUrl =
+                                        ApiService.resolveImageUrl(
+                                            profile.avatarUrl);
+                                    if (avatarUrl == null) {
+                                      return _buildAvatarInitials(
+                                          profile, theme);
+                                    }
+                                    return ClipOval(
+                                      child: Image.network(
+                                        avatarUrl,
+                                        width: 72,
+                                        height: 72,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (_, __, ___) =>
+                                            _buildAvatarInitials(
+                                                profile, theme),
+                                      ),
+                                    );
+                                  },
+                                ),
                               ),
                               if (_isUploadingAvatar)
                                 Positioned.fill(

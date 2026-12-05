@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../models/book.dart';
@@ -186,32 +185,10 @@ class _BookCoverWidgetState extends State<BookCoverWidget> {
     String? normalizeDisplayUrl(String? raw) {
       if (raw == null || raw.trim().isEmpty) return null;
       var url = raw.trim();
-      if (url.startsWith('http://')) {
-        url = 'https://${url.substring(7)}';
-      }
       if (url.contains('openlibrary.org') && !url.contains('default=false')) {
         url = url.contains('?') ? '$url&default=false' : '$url?default=false';
       }
-      if (kIsWeb && !url.contains('/api/cover-proxy')) {
-        final uri = Uri.tryParse(url);
-        final host = uri?.host.toLowerCase() ?? '';
-        const proxiedHosts = {
-          'books.google.com',
-          'books.googleusercontent.com',
-          'lh3.googleusercontent.com',
-          'covers.openlibrary.org',
-          'archive.org',
-          'firebasestorage.googleapis.com',
-          'storage.googleapis.com',
-        };
-        if (proxiedHosts.contains(host)) {
-          final base = ApiService.baseUrl.endsWith('/')
-              ? ApiService.baseUrl.substring(0, ApiService.baseUrl.length - 1)
-              : ApiService.baseUrl;
-          return '$base/api/cover-proxy?url=${Uri.encodeComponent(url)}';
-        }
-      }
-      return url;
+      return ApiService.resolveImageUrl(url);
     }
 
     final String? primaryUrl = normalizeDisplayUrl(book.coverUrl);

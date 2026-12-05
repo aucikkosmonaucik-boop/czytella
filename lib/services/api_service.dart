@@ -92,6 +92,38 @@ class ApiService {
     return Uri.parse('$cleanBase$cleanPath');
   }
 
+  /// Normalizes an image URL for display, routing external CORS-restricted hosts
+  /// (including Firebase Storage) through `/api/cover-proxy` on Web.
+  static String? resolveImageUrl(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return null;
+    var url = raw.trim();
+    if (url.startsWith('http://')) {
+      url = 'https://${url.substring(7)}';
+    }
+    if (kIsWeb && !url.contains('/api/cover-proxy')) {
+      final uri = Uri.tryParse(url);
+      final host = uri?.host.toLowerCase() ?? '';
+      const proxiedHosts = {
+        'books.google.com',
+        'books.googleusercontent.com',
+        'lh3.googleusercontent.com',
+        'covers.openlibrary.org',
+        'archive.org',
+        'firebasestorage.googleapis.com',
+        'storage.googleapis.com',
+      };
+      if (proxiedHosts.contains(host)) {
+        final effectiveBase =
+            _baseUrl.isNotEmpty ? _baseUrl : _defaultProductionUrl;
+        final cleanBase = effectiveBase.endsWith('/')
+            ? effectiveBase.substring(0, effectiveBase.length - 1)
+            : effectiveBase;
+        return '$cleanBase/api/cover-proxy?url=${Uri.encodeComponent(url)}';
+      }
+    }
+    return url;
+  }
+
   /// Checks if the backend and Railway PostgreSQL database are operational
   static Future<Map<String, dynamic>> checkDatabaseConnection() async {
     try {
