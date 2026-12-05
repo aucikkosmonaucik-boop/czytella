@@ -1,7 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../models/user_profile.dart';
 import '../providers/czytella_provider.dart';
+import '../services/api_service.dart';
 import '../services/content_filter_service.dart';
 import 'admin_panel_dialog.dart';
 import 'transaction_data_info_dialog.dart';
@@ -37,6 +40,8 @@ class UserProfileDialog extends StatefulWidget {
 
 class _UserProfileDialogState extends State<UserProfileDialog> {
   bool _isEditing = false;
+  bool _isUploadingAvatar = false;
+  final ImagePicker _avatarPicker = ImagePicker();
 
   // 1. Dane podstawowe użytkownika
   late TextEditingController _nameController;
@@ -190,6 +195,118 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
     _companyBillingDataController.dispose();
     _companyBankAccountController.dispose();
     super.dispose();
+  }
+
+  Future<ImageSource?> _chooseAvatarSource() async {
+    final supportsCamera = !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS);
+    if (!supportsCamera) {
+      return ImageSource.gallery;
+    }
+
+    return showModalBottomSheet<ImageSource>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetCtx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Wybierz z galerii lub plików'),
+              onTap: () => Navigator.pop(sheetCtx, ImageSource.gallery),
+            ),
+            ListTile(
+              leading: const Icon(Icons.camera_alt_outlined),
+              title: const Text('Zrób zdjęcie aparatem'),
+              onTap: () => Navigator.pop(sheetCtx, ImageSource.camera),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickAndUploadAvatar(UserProfile profile) async {
+    if (_isUploadingAvatar) return;
+
+    final source = await _chooseAvatarSource();
+    if (source == null || !mounted) return;
+
+    try {
+      final picked = await _avatarPicker.pickImage(
+        source: source,
+        maxWidth: 512,
+        maxHeight: 512,
+        imageQuality: 85,
+      );
+      if (picked == null || !mounted) return;
+
+      setState(() => _isUploadingAvatar = true);
+
+      final bytes = await picked.readAsBytes();
+      final result = await ApiService.uploadCoverImage(
+        bytes: bytes,
+        filename: picked.name.isNotEmpty ? picked.name : 'avatar.jpg',
+        userId: profile.id,
+        mimeType: picked.mimeType,
+      );
+
+      if (!mounted) return;
+
+      if (result['success'] == true && result['url'] is String) {
+        final uploadedUrl = (result['url'] as String).trim();
+        _avatarUrlController.text = uploadedUrl;
+        await context.read<CzytellaProvider>().updateProfile(
+              avatarUrl: uploadedUrl,
+            );
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Awatar został zapisany.'),
+            backgroundColor: Color(0xFF1E5128),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              (result['error'] as String?) ??
+                  'Nie udało się przesłać awatara.',
+            ),
+            backgroundColor: Theme.of(context).colorScheme.error,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Nie udało się wybrać zdjęcia: $e'),
+          backgroundColor: Theme.of(context).colorScheme.error,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isUploadingAvatar = false);
+      }
+    }
+  }
+
+  Widget _buildAvatarInitials(UserProfile profile, ThemeData theme) {
+    return Text(
+      profile.initials,
+      style: TextStyle(
+        fontSize: 26,
+        fontWeight: FontWeight.bold,
+        color: theme.colorScheme.primary,
+      ),
+    );
   }
 
   Future<void> _saveChanges() async {
@@ -616,17 +733,79 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      CircleAvatar(
-                        radius: 36,
-                        backgroundColor: theme.brightness == Brightness.dark
-                            ? theme.colorScheme.primaryContainer
-                            : const Color(0xFFE8F5E9),
-                        child: Text(
-                          profile.initials,
-                          style: TextStyle(
-                            fontSize: 26,
-                            fontWeight: FontWeight.bold,
-                            color: theme.colorScheme.primary,
+                      Tooltip(
+                        message: 'Zmień awatar',
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(40),
+                          onTap: _isUploadingAvatar
+                              ? null
+                              : () => _pickAndUploadAvatar(profile),
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              CircleAvatar(
+                                radius: 36,
+                                backgroundColor:
+                                    theme.brightness == Brightness.dark
+                                        ? theme.colorScheme.primaryContainer
+                                        : const Color(0xFFE8F5E9),
+                                child: (profile.avatarUrl != null &&
+                                        profile.avatarUrl!.trim().isNotEmpty)
+                                    ? ClipOval(
+                                        child: Image.network(
+                                          profile.avatarUrl!.trim(),
+                                          width: 72,
+                                          height: 72,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, __, ___) =>
+                                              _buildAvatarInitials(
+                                                  profile, theme),
+                                        ),
+                                      )
+                                    : _buildAvatarInitials(profile, theme),
+                              ),
+                              if (_isUploadingAvatar)
+                                Positioned.fill(
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      color: Colors.black.withOpacity(0.45),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const Center(
+                                      child: SizedBox(
+                                        width: 24,
+                                        height: 24,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2.5,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              else
+                                Positioned(
+                                  right: -2,
+                                  bottom: -2,
+                                  child: Container(
+                                    width: 24,
+                                    height: 24,
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF1E5128),
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: theme.scaffoldBackgroundColor,
+                                        width: 2,
+                                      ),
+                                    ),
+                                    child: const Icon(
+                                      Icons.camera_alt_rounded,
+                                      size: 13,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
                       ),
