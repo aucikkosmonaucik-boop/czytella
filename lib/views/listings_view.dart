@@ -376,15 +376,6 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
                 ),
                 IconButton(
                   visualDensity: VisualDensity.compact,
-                  icon: Badge(
-                    isLabelVisible: hasActiveLocationFilter,
-                    child: const Icon(Icons.tune),
-                  ),
-                  tooltip: 'Filtry i lokalizacja',
-                  onPressed: () => LocationFilterSheet.show(context),
-                ),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
                   icon: Icon(
                     provider.themeMode == ThemeMode.dark
                         ? Icons.light_mode_rounded
