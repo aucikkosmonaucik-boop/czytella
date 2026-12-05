@@ -5,6 +5,7 @@ import '../models/chat_message.dart';
 import '../models/user_book.dart';
 import '../providers/czytella_provider.dart';
 import '../services/content_filter_service.dart';
+import '../widgets/user_avatar.dart';
 import 'auth_dialog.dart';
 
 class ChatDetailScreen extends StatefulWidget {
@@ -96,19 +97,13 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
         titleSpacing: widget.isEmbedded ? 16 : 0,
         title: Row(
           children: [
-            CircleAvatar(
+            UserAvatar(
+              avatarUrl: liveConv.otherUserAvatarUrl,
+              name: liveConv.otherUserName,
               radius: 18,
               backgroundColor: theme.colorScheme.primaryContainer,
-              child: Text(
-                liveConv.otherUserName.isNotEmpty
-                    ? liveConv.otherUserName.substring(0, 1).toUpperCase()
-                    : '?',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: theme.colorScheme.primary,
-                  fontSize: 14,
-                ),
-              ),
+              textColor: theme.colorScheme.primary,
+              fontSize: 14,
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -229,37 +224,6 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
                   ),
                 ),
               );
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.delete_outline),
-            tooltip: 'Usuń tę rozmowę',
-            onPressed: () async {
-              final confirm = await showDialog<bool>(
-                context: context,
-                builder: (ctx) => AlertDialog(
-                  title: const Text('Usunąć rozmowę?'),
-                  content: const Text(
-                      'Czy na pewno chcesz usunąć tę konwersację z listy wiadomości?'),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(ctx, false),
-                      child: const Text('Anuluj'),
-                    ),
-                    FilledButton(
-                      style: FilledButton.styleFrom(backgroundColor: Colors.red),
-                      onPressed: () => Navigator.pop(ctx, true),
-                      child: const Text('Usuń'),
-                    ),
-                  ],
-                ),
-              );
-              if (confirm == true && context.mounted) {
-                provider.deleteConversation(liveConv.id);
-                if (!widget.isEmbedded) {
-                  Navigator.pop(context);
-                }
-              }
             },
           ),
         ],
@@ -571,15 +535,13 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           if (!isMe) ...[
-            CircleAvatar(
+            UserAvatar(
+              avatarUrl: liveConv.otherUserAvatarUrl,
+              name: msg.senderName,
               radius: 14,
               backgroundColor: Colors.grey.shade300,
-              child: Text(
-                msg.senderName.isNotEmpty
-                    ? msg.senderName.substring(0, 1).toUpperCase()
-                    : '?',
-                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
-              ),
+              textColor: Colors.black87,
+              fontSize: 11,
             ),
             const SizedBox(width: 6),
           ],

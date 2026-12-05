@@ -4641,17 +4641,23 @@ app.get('/api/payments/connect/status', async (req, res) => {
 
 // ── Chat & Messages API Endpoints ──────────────────────────────────────────────
 
-function formatConversationForUser(conv, messages, userId) {
+function formatConversationForUser(conv, messages, userId, avatarByUserId = {}) {
   const isBuyer = conv.buyer_id === userId;
+  const otherUserId = isBuyer ? conv.seller_id : conv.buyer_id;
+  const otherUserAvatarUrl =
+    (isBuyer ? conv.seller_avatar_url : conv.buyer_avatar_url) ||
+    avatarByUserId[otherUserId] ||
+    null;
   return {
     id: conv.id,
     listingId: conv.listing_id,
     bookTitle: conv.book_title,
     bookAuthor: conv.book_author,
     bookCoverUrl: conv.book_cover_url || null,
-    otherUserId: isBuyer ? conv.seller_id : conv.buyer_id,
+    otherUserId,
     otherUserName: (isBuyer ? conv.seller_name : conv.buyer_name) || 'Czytelnik',
     otherUserCity: (isBuyer ? conv.seller_city : conv.buyer_city) || 'Warszawa',
+    otherUserAvatarUrl,
     updatedAt: conv.updated_at,
     unreadCount: 0,
     messages: (messages || []).map(m => ({
@@ -4676,9 +4682,14 @@ app.get('/api/conversations', async (req, res) => {
   if (pool) {
     try {
       const convRes = await pool.query(
-        `SELECT * FROM conversations
-         WHERE buyer_id = $1 OR seller_id = $1
-         ORDER BY updated_at DESC`,
+        `SELECT c.*,
+                bu.avatar_url AS buyer_avatar_url,
+                su.avatar_url AS seller_avatar_url
+         FROM conversations c
+         LEFT JOIN users bu ON bu.id = c.buyer_id
+         LEFT JOIN users su ON su.id = c.seller_id
+         WHERE c.buyer_id = $1 OR c.seller_id = $1
+         ORDER BY c.updated_at DESC`,
         [userId]
       );
       if (convRes.rows.length === 0) {
@@ -4709,6 +4720,12 @@ app.get('/api/conversations', async (req, res) => {
     }
   }
 
+  const avatarByUserId = {};
+  for (const u of Object.values(inMemoryUsers)) {
+    if (u && u.id && u.avatarUrl) {
+      avatarByUserId[u.id] = u.avatarUrl;
+    }
+  }
   const userConvs = inMemoryConversations
     .filter(c => c.buyer_id === userId || c.seller_id === userId)
     .sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at));
@@ -4717,7 +4734,8 @@ app.get('/api/conversations', async (req, res) => {
       formatConversationForUser(
         c,
         inMemoryMessages.filter(m => m.conversation_id === c.id),
-        userId
+        userId,
+        avatarByUserId
       )
     )
   );
@@ -4767,8 +4785,13 @@ app.post('/api/conversations', async (req, res) => {
   if (pool) {
     try {
       const existing = await pool.query(
-        `SELECT * FROM conversations
-         WHERE id = $1 OR (listing_id = $2 AND buyer_id = $3 AND seller_id = $4)
+        `SELECT c.*,
+                bu.avatar_url AS buyer_avatar_url,
+                su.avatar_url AS seller_avatar_url
+         FROM conversations c
+         LEFT JOIN users bu ON bu.id = c.buyer_id
+         LEFT JOIN users su ON su.id = c.seller_id
+         WHERE c.id = $1 OR (c.listing_id = $2 AND c.buyer_id = $3 AND c.seller_id = $4)
          LIMIT 1`,
         [convId, listingId, buyerId, sellerId]
       );
@@ -4802,7 +4825,16 @@ app.post('/api/conversations', async (req, res) => {
           sellerCity || 'Warszawa',
         ]
       );
-      return res.status(201).json(formatConversationForUser(insertRes.rows[0], [], buyerId));
+      const createdConv = insertRes.rows[0];
+      const usersRes = await pool.query(
+        'SELECT id, avatar_url FROM users WHERE id = ANY($1::varchar[])',
+        [[buyerId, sellerId]]
+      );
+      const avatarByUserId = {};
+      for (const u of usersRes.rows) {
+        if (u.avatar_url) avatarByUserId[u.id] = u.avatar_url;
+      }
+      return res.status(201).json(formatConversationForUser(createdConv, [], buyerId, avatarByUserId));
     } catch (err) {
       console.error('Error creating conversation:', err.message);
       return res.status(500).json({ error: 'Failed to create conversation' });
@@ -4830,7 +4862,13 @@ app.post('/api/conversations', async (req, res) => {
     inMemoryConversations.unshift(conv);
   }
   const msgs = inMemoryMessages.filter(m => m.conversation_id === conv.id);
-  return res.status(201).json(formatConversationForUser(conv, msgs, buyerId));
+  const avatarByUserId = {};
+  for (const u of Object.values(inMemoryUsers)) {
+    if (u && u.id && u.avatarUrl) {
+      avatarByUserId[u.id] = u.avatarUrl;
+    }
+  }
+  return res.status(201).json(formatConversationForUser(conv, msgs, buyerId, avatarByUserId));
 });
 
 // POST /api/conversations/:id/messages

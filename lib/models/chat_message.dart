@@ -136,6 +136,7 @@ class ChatConversation {
   final String otherUserId;
   final String otherUserName;
   final String otherUserCity;
+  final String? otherUserAvatarUrl;
   final List<ChatMessage> messages;
   final DateTime updatedAt;
   final int unreadCount;
@@ -149,6 +150,7 @@ class ChatConversation {
     required this.otherUserId,
     required this.otherUserName,
     required this.otherUserCity,
+    this.otherUserAvatarUrl,
     required this.messages,
     DateTime? updatedAt,
     this.unreadCount = 0,
@@ -163,6 +165,7 @@ class ChatConversation {
     String? otherUserId,
     String? otherUserName,
     String? otherUserCity,
+    String? otherUserAvatarUrl,
     List<ChatMessage>? messages,
     DateTime? updatedAt,
     int? unreadCount,
@@ -176,6 +179,7 @@ class ChatConversation {
       otherUserId: otherUserId ?? this.otherUserId,
       otherUserName: otherUserName ?? this.otherUserName,
       otherUserCity: otherUserCity ?? this.otherUserCity,
+      otherUserAvatarUrl: otherUserAvatarUrl ?? this.otherUserAvatarUrl,
       messages: messages ?? this.messages,
       updatedAt: updatedAt ?? this.updatedAt,
       unreadCount: unreadCount ?? this.unreadCount,
@@ -206,6 +210,7 @@ class ChatConversation {
       'otherUserId': otherUserId,
       'otherUserName': otherUserName,
       'otherUserCity': otherUserCity,
+      'otherUserAvatarUrl': otherUserAvatarUrl,
       'messages': messages.map((m) => m.toJson()).toList(),
       'updatedAt': updatedAt.toIso8601String(),
       'unreadCount': unreadCount,
@@ -225,6 +230,7 @@ class ChatConversation {
           ? json['otherUserName']
           : 'Czytelnik',
       otherUserCity: json['otherUserCity'] ?? 'Warszawa',
+      otherUserAvatarUrl: json['otherUserAvatarUrl'] as String?,
       messages: rawMsgs
           .map((m) => ChatMessage.fromJson(Map<String, dynamic>.from(m)))
           .toList(),

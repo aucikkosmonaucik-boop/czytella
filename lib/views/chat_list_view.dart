@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../models/chat_message.dart';
 import '../providers/czytella_provider.dart';
 import '../widgets/safe_exchange_badge.dart';
+import '../widgets/user_avatar.dart';
 import 'chat_detail_screen.dart';
 import 'auth_dialog.dart';
 
@@ -291,22 +292,16 @@ class _ChatListViewState extends State<ChatListView> {
             },
             leading: Stack(
               children: [
-                CircleAvatar(
+                UserAvatar(
+                  avatarUrl: conv.otherUserAvatarUrl,
+                  name: conv.otherUserName,
                   radius: 24,
                   backgroundColor: isSelected
                       ? (isDark ? const Color(0xFF2E7D32) : const Color(0xFF1E5128))
                       : (isDark ? const Color(0xFF1E3520) : theme.colorScheme.primaryContainer),
-                  child: Text(
-                    conv.otherUserName.isNotEmpty
-                        ? conv.otherUserName.substring(0, 1).toUpperCase()
-                        : '?',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: isSelected
-                          ? Colors.white
-                          : (isDark ? const Color(0xFF86E875) : theme.colorScheme.primary),
-                    ),
-                  ),
+                  textColor: isSelected
+                      ? Colors.white
+                      : (isDark ? const Color(0xFF86E875) : theme.colorScheme.primary),
                 ),
                 if (hasUnread)
                   Positioned(
@@ -391,12 +386,8 @@ class _ChatListViewState extends State<ChatListView> {
                 ),
               ],
             ),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (hasUnread)
-                  Container(
-                    margin: const EdgeInsets.only(right: 6),
+            trailing: hasUnread
+                ? Container(
                     padding: const EdgeInsets.all(6),
                     decoration: BoxDecoration(
                       color: isDark ? const Color(0xFF2E7D32) : const Color(0xFF1E5128),
@@ -410,53 +401,8 @@ class _ChatListViewState extends State<ChatListView> {
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                  ),
-                PopupMenuButton<String>(
-                  icon: Icon(Icons.more_vert, size: 20, color: Colors.grey.shade500),
-                  tooltip: 'Opcje',
-                  onSelected: (val) async {
-                    if (val == 'delete') {
-                      final confirm = await showDialog<bool>(
-                        context: context,
-                        builder: (ctx) => AlertDialog(
-                          title: const Text('Usunąć rozmowę?'),
-                          content: Text('Czy na pewno chcesz usunąć rozmowę z użytkownikiem ${conv.otherUserName}?'),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(ctx, false),
-                              child: const Text('Anuluj'),
-                            ),
-                            FilledButton(
-                              style: FilledButton.styleFrom(backgroundColor: Colors.red),
-                              onPressed: () => Navigator.pop(ctx, true),
-                              child: const Text('Usuń'),
-                            ),
-                          ],
-                        ),
-                      );
-                      if (confirm == true) {
-                        provider.deleteConversation(conv.id);
-                        if (_selectedConversationId == conv.id) {
-                          setState(() => _selectedConversationId = null);
-                        }
-                      }
-                    }
-                  },
-                  itemBuilder: (ctx) => [
-                    const PopupMenuItem(
-                      value: 'delete',
-                      child: Row(
-                        children: [
-                          Icon(Icons.delete_outline, color: Colors.red, size: 18),
-                          SizedBox(width: 8),
-                          Text('Usuń rozmowę', style: TextStyle(color: Colors.red)),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+                  )
+                : null,
           ),
         );
       },

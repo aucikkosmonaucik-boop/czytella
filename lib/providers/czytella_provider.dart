@@ -944,6 +944,7 @@ class CzytellaProvider with ChangeNotifier {
       otherUserId: listing.sellerId,
       otherUserName: listing.sellerName,
       otherUserCity: sellerCity,
+      otherUserAvatarUrl: listing.sellerAvatarUrl,
       messages: [],
     );
 
@@ -1789,6 +1790,7 @@ class CzytellaProvider with ChangeNotifier {
               m.id == existing.id &&
               m.messages.length == existing.messages.length &&
               m.otherUserName == existing.otherUserName &&
+              m.otherUserAvatarUrl == existing.otherUserAvatarUrl &&
               m.unreadCount == existing.unreadCount));
 
       if (hasChanged) {
