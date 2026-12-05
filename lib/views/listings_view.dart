@@ -12,6 +12,7 @@ import 'user_profile_dialog.dart';
 import 'admin_panel_dialog.dart';
 import 'notifications_dialog.dart';
 import 'cart_dialog.dart';
+import 'buyer_seller_panel_dialog.dart';
 
 class ListingsView extends StatefulWidget {
   final Function(int)? onNavigate;
@@ -162,55 +163,6 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
                                 contentPadding:
                                     const EdgeInsets.symmetric(vertical: 12),
                               ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-
-                        // City & Radius sheet trigger button
-                        InkWell(
-                          onTap: () => LocationFilterSheet.show(context),
-                          borderRadius: BorderRadius.circular(12),
-                          child: Container(
-                            height: 48,
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            decoration: BoxDecoration(
-                              color: isDark
-                                  ? const Color(0xFF1E3520)
-                                  : Colors.green.shade50,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: isDark
-                                    ? const Color(0xFF2E6335)
-                                    : Colors.green.shade300,
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(Icons.place,
-                                    size: 18,
-                                    color: isDark
-                                        ? const Color(0xFF7ED96E)
-                                        : Colors.green.shade800),
-                                const SizedBox(width: 6),
-                                Text(
-                                  provider.selectedCityFilter ??
-                                      'Miasto: ${provider.currentCity}',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 13,
-                                    color: isDark
-                                        ? const Color(0xFFA5F098)
-                                        : Colors.green.shade900,
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                Icon(Icons.keyboard_arrow_down,
-                                    size: 18,
-                                    color: isDark
-                                        ? const Color(0xFF7ED96E)
-                                        : Colors.green),
-                              ],
                             ),
                           ),
                         ),
@@ -387,59 +339,25 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
               snap: false,
               elevation: 0,
               automaticallyImplyLeading: false,
-              title: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              title: Row(
                 children: [
-                  Row(
-                    children: [
-                      Icon(Icons.menu_book,
-                          size: 22,
-                          color: isDark
-                              ? const Color(0xFF86E875)
-                              : const Color(0xFF2E7D32)),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          'Czytella',
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: -0.5,
-                            color: isDark
-                                ? const Color(0xFF86E875)
-                                : const Color(0xFF1E5128),
-                          ),
-                        ),
+                  Icon(Icons.menu_book,
+                      size: 22,
+                      color: isDark
+                          ? const Color(0xFF86E875)
+                          : const Color(0xFF2E7D32)),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      'Czytella',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -0.5,
+                        color: isDark
+                            ? const Color(0xFF86E875)
+                            : const Color(0xFF1E5128),
                       ),
-                    ],
-                  ),
-                  GestureDetector(
-                    onTap: () => LocationFilterSheet.show(context),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.location_on,
-                            size: 13,
-                            color: isDark
-                                ? const Color(0xFF7ED96E)
-                                : Colors.green.shade800),
-                        const SizedBox(width: 2),
-                        Flexible(
-                          child: Text(
-                            'Twoja lokalizacja: ${provider.currentCity}',
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: isDark
-                                  ? const Color(0xFFA5F098)
-                                  : Colors.green.shade900,
-                            ),
-                          ),
-                        ),
-                        const Icon(Icons.arrow_drop_down,
-                            size: 16, color: Colors.green),
-                      ],
                     ),
                   ),
                 ],
@@ -488,6 +406,17 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
                     tooltip: 'Panel Administratora',
                     onPressed: () => AdminPanelDialog.show(context),
                   ),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  icon: Badge(
+                    isLabelVisible: provider.pendingSellerActionsCount > 0,
+                    label: Text('${provider.pendingSellerActionsCount}'),
+                    child: const Icon(Icons.storefront_outlined),
+                  ),
+                  tooltip: 'Panel sprzedawcy',
+                  onPressed: () =>
+                      BuyerSellerPanelDialog.show(context, initialRole: 1),
+                ),
                 IconButton(
                   visualDensity: VisualDensity.compact,
                   icon: Badge(

@@ -340,56 +340,195 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
     ThemeData theme,
     bool isDark,
   ) {
-    final tabs = _roleIndex == 0
+    final activeIdx = _roleIndex == 0 ? _buyerTab : _sellerTab;
+    final items = _roleIndex == 0
         ? [
-            'Historia zakupów (${provider.orders.length})',
-            'Obserwowane (${provider.favoritedListings.length})',
+            (
+              label: 'Historia zakupów',
+              icon: Icons.shopping_bag_outlined,
+              count: provider.orders.length,
+            ),
+            (
+              label: 'Obserwowane',
+              icon: Icons.favorite_border_rounded,
+              count: provider.favoritedListings.length,
+            ),
           ]
         : [
-            'Zamówienia i wysyłki',
-            'Moje ogłoszenia (${provider.userListings.length})',
-            'Zwroty i problemy (${_disputeOrders(provider).length})',
-            'Historia sprzedaży',
+            (
+              label: 'Zamówienia i wysyłki',
+              icon: Icons.local_shipping_outlined,
+              count: provider.sellerOrders.length,
+            ),
+            (
+              label: 'Moje ogłoszenia',
+              icon: Icons.menu_book_outlined,
+              count: provider.userListings.length,
+            ),
+            (
+              label: 'Zwroty i problemy',
+              icon: Icons.report_problem_outlined,
+              count: _disputeOrders(provider).length,
+            ),
+            (
+              label: 'Historia sprzedaży',
+              icon: Icons.bar_chart_rounded,
+              count: null as int?,
+            ),
           ];
 
-    final activeIdx = _roleIndex == 0 ? _buyerTab : _sellerTab;
+    Widget buildTile(int i) {
+      final item = items[i];
+      return _subTabTile(
+        label: item.label,
+        icon: item.icon,
+        count: item.count,
+        selected: activeIdx == i,
+        isDark: isDark,
+        onTap: () {
+          setState(() {
+            if (_roleIndex == 0) {
+              _buyerTab = i;
+            } else {
+              _sellerTab = i;
+            }
+          });
+        },
+      );
+    }
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: isDark ? Colors.white.withOpacity(0.03) : Colors.grey.shade100,
         border: Border(bottom: BorderSide(color: theme.dividerColor)),
       ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: List.generate(tabs.length, (i) {
-            final isSel = activeIdx == i;
-            return Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: ChoiceChip(
-                label: Text(
-                  tabs[i],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (_roleIndex == 0) {
+            return Row(
+              children: [
+                Expanded(child: buildTile(0)),
+                const SizedBox(width: 8),
+                Expanded(child: buildTile(1)),
+              ],
+            );
+          }
+          final isWide = constraints.maxWidth >= 620;
+          if (isWide) {
+            return Row(
+              children: [
+                for (int i = 0; i < items.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  Expanded(child: buildTile(i)),
+                ],
+              ],
+            );
+          }
+          return Column(
+            children: [
+              Row(
+                children: [
+                  Expanded(child: buildTile(0)),
+                  const SizedBox(width: 8),
+                  Expanded(child: buildTile(1)),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(child: buildTile(2)),
+                  const SizedBox(width: 8),
+                  Expanded(child: buildTile(3)),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _subTabTile({
+    required String label,
+    required IconData icon,
+    required int? count,
+    required bool selected,
+    required bool isDark,
+    required VoidCallback onTap,
+  }) {
+    final activeColor =
+        isDark ? Colors.green.shade300 : const Color(0xFF1E5128);
+    final textColor = selected
+        ? activeColor
+        : (isDark ? Colors.grey.shade300 : Colors.grey.shade800);
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          decoration: BoxDecoration(
+            color: selected
+                ? const Color(0xFF1E5128).withOpacity(isDark ? 0.30 : 0.12)
+                : (isDark ? Colors.white.withOpacity(0.04) : Colors.white),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected
+                  ? const Color(0xFF1E5128)
+                  : (isDark ? Colors.grey.shade800 : Colors.grey.shade300),
+              width: selected ? 1.5 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(icon, size: 17, color: textColor),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 12,
-                    fontWeight: isSel ? FontWeight.bold : FontWeight.w500,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                    color: textColor,
                   ),
                 ),
-                selected: isSel,
-                selectedColor: const Color(0xFF1E5128).withOpacity(0.18),
-                onSelected: (_) {
-                  setState(() {
-                    if (_roleIndex == 0) {
-                      _buyerTab = i;
-                    } else {
-                      _sellerTab = i;
-                    }
-                  });
-                },
               ),
-            );
-          }),
+              if (count != null) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? const Color(0xFF1E5128)
+                        : (isDark
+                            ? Colors.white.withOpacity(0.08)
+                            : Colors.grey.shade200),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '$count',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.bold,
+                      color: selected
+                          ? Colors.white
+                          : (isDark
+                              ? Colors.grey.shade300
+                              : Colors.grey.shade700),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );
@@ -1122,26 +1261,31 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
+          child: SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                Text(
                   'Twoje ogłoszenia (${listings.length})',
                   style: const TextStyle(
                       fontWeight: FontWeight.bold, fontSize: 14),
                 ),
-              ),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF1E5128),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF1E5128),
+                  ),
+                  icon: const Icon(Icons.add, size: 16),
+                  label: const Text('Dodaj ogłoszenie i zdjęcia'),
+                  onPressed: () {
+                    CreateListingDialog.show(context);
+                  },
                 ),
-                icon: const Icon(Icons.add, size: 16),
-                label: const Text('Dodaj ogłoszenie i zdjęcia'),
-                onPressed: () {
-                  CreateListingDialog.show(context);
-                },
-              ),
-            ],
+              ],
+            ),
           ),
         ),
         Expanded(
@@ -1363,6 +1507,13 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
     bool isDark,
   ) {
     final orders = provider.sellerOrders;
+    final myListings = provider.userListings;
+    final totalViews =
+        myListings.fold<int>(0, (s, l) => s + l.viewsCount);
+    final totalFavorites =
+        myListings.fold<int>(0, (s, l) => s + l.favoritesCount);
+    final totalMessages = provider.conversations
+        .fold<int>(0, (s, c) => s + c.messages.length);
     final totalRevenue =
         orders.fold<double>(0.0, (s, o) => s + o.itemsTotal);
     final settledSum = orders
@@ -1376,6 +1527,13 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
       padding: const EdgeInsets.all(16),
       children: [
         _buildStripeConnectCard(provider, isDark),
+        const SizedBox(height: 12),
+        _buildSalesPerformanceCard(
+          totalViews: totalViews,
+          totalFavorites: totalFavorites,
+          totalMessages: totalMessages,
+          isDark: isDark,
+        ),
         const SizedBox(height: 12),
         Wrap(
           spacing: 10,
@@ -1439,15 +1597,16 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                     const SizedBox(height: 6),
                     Row(
                       children: [
-                        _statusBadge(
-                          o.settlementStatusLabel,
-                          o.settlementStatus == 'settled'
-                              ? Colors.green.shade700
-                              : (o.settlementStatus == 'refunded' ||
-                                      o.settlementStatus == 'on_hold'
-                                  ? Colors.orange.shade800
-                                  : Colors.blue.shade700),
-                        ),
+                        if (o.settlementStatus != 'pending')
+                          _statusBadge(
+                            o.settlementStatusLabel,
+                            o.settlementStatus == 'settled'
+                                ? Colors.green.shade700
+                                : (o.settlementStatus == 'refunded' ||
+                                        o.settlementStatus == 'on_hold'
+                                    ? Colors.orange.shade800
+                                    : Colors.blue.shade700),
+                          ),
                         const Spacer(),
                         Text(
                           'Prowizja czytella.pl (5%): ${o.platformFee.toStringAsFixed(2)} zł',
@@ -2064,6 +2223,131 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                 ),
               ),
           ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSalesPerformanceCard({
+    required int totalViews,
+    required int totalFavorites,
+    required int totalMessages,
+    required bool isDark,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isDark ? Colors.white.withOpacity(0.04) : Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isDark ? Colors.grey.shade800 : Colors.grey.shade300,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.insights_rounded,
+                size: 18,
+                color: isDark ? Colors.green.shade400 : const Color(0xFF1E5128),
+              ),
+              const SizedBox(width: 8),
+              const Text(
+                'Jak mi idzie sprzedaż?',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _performanceStatTile(
+                  icon: Icons.visibility_outlined,
+                  color: Colors.blue.shade600,
+                  value: '$totalViews',
+                  label: 'Wyświetlenia',
+                  subtitle: 'łącznie na koncie',
+                  isDark: isDark,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _performanceStatTile(
+                  icon: Icons.favorite,
+                  color: Colors.red.shade500,
+                  value: '$totalFavorites',
+                  label: 'Obserwowane',
+                  isDark: isDark,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _performanceStatTile(
+                  icon: Icons.chat_bubble_outline,
+                  color: Colors.teal.shade600,
+                  value: '$totalMessages',
+                  label: 'Wiadomości',
+                  isDark: isDark,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _performanceStatTile({
+    required IconData icon,
+    required Color color,
+    required String value,
+    required String label,
+    String? subtitle,
+    required bool isDark,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      decoration: BoxDecoration(
+        color: isDark
+            ? Colors.white.withOpacity(0.03)
+            : color.withOpacity(0.05),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withOpacity(0.25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, color: color, size: 18),
+              const SizedBox(width: 6),
+              Text(
+                value,
+                style: TextStyle(
+                  fontWeight: FontWeight.w900,
+                  fontSize: 16,
+                  color: color,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          if (subtitle != null)
+            Text(
+              subtitle,
+              style: TextStyle(fontSize: 10, color: Colors.grey.shade600),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
         ],
       ),
     );
