@@ -1563,12 +1563,15 @@ $shareUrl'''
               children: [
                 Row(
                   children: [
-                    Text(
-                      isMine ? 'Moje konto' : _currentListing.sellerName,
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                        color: isDark ? Colors.white : Colors.black87,
+                    Flexible(
+                      child: Text(
+                        isMine ? 'Moje konto' : _currentListing.sellerName,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                          color: isDark ? Colors.white : Colors.black87,
+                        ),
                       ),
                     ),
                     if (isMine) ...[
@@ -1594,19 +1597,26 @@ $shareUrl'''
                   ],
                 ),
                 const SizedBox(height: 2),
-                Row(
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 6,
+                  runSpacing: 2,
                   children: [
-                    const Icon(Icons.star, size: 14, color: Colors.amber),
-                    const SizedBox(width: 2),
-                    Text(
-                      '${_currentListing.sellerRating}',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: isDark ? Colors.grey.shade200 : Colors.black87,
-                      ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.star, size: 14, color: Colors.amber),
+                        const SizedBox(width: 2),
+                        Text(
+                          '${_currentListing.sellerRating}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: isDark ? Colors.grey.shade200 : Colors.black87,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 8),
                     Text(
                       '• ${_currentListing.completedExchangesCount} udanych transakcji',
                       style: TextStyle(
@@ -1614,8 +1624,7 @@ $shareUrl'''
                         color: isDark ? Colors.grey.shade400 : Colors.grey.shade700,
                       ),
                     ),
-                    if (_sellerReviewCount > 0) ...[
-                      const SizedBox(width: 6),
+                    if (_sellerReviewCount > 0)
                       Text(
                         '• $_sellerReviewCount ${_sellerReviewCount == 1 ? 'opinia' : 'opinii'}',
                         style: TextStyle(
@@ -1623,16 +1632,18 @@ $shareUrl'''
                           color: isDark ? Colors.grey.shade400 : Colors.grey.shade700,
                         ),
                       ),
-                    ],
                   ],
                 ),
               ],
             ),
           ),
-          if (!isMine)
+          if (!isMine) ...[
+            const SizedBox(width: 8),
             TextButton.icon(
               style: TextButton.styleFrom(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 foregroundColor: isDark ? const Color(0xFF86E875) : const Color(0xFF1E5128),
               ),
               icon: Icon(
@@ -1649,6 +1660,7 @@ $shareUrl'''
               ),
               onPressed: () => _handleRateSellerTap(context, provider),
             ),
+          ],
         ],
       ),
     );
@@ -1814,6 +1826,7 @@ $shareUrl'''
   Widget _buildSellerReviewsSection(BuildContext context, CzytellaProvider provider) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isMine = _isMyListing(provider);
+    final isMobile = MediaQuery.of(context).size.width < 600;
 
     return Container(
       width: double.infinity,
@@ -1842,19 +1855,38 @@ $shareUrl'''
                   ),
                 ),
               ),
-              if (!isMine && !provider.isAuthenticated)
-                TextButton(
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              if (!isMine && !provider.isAuthenticated) ...[
+                const SizedBox(width: 8),
+                if (isMobile)
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      foregroundColor: isDark ? const Color(0xFF86E875) : const Color(0xFF1E5128),
+                    ),
+                    onPressed: () => AuthDialog.show(context),
+                    icon: const Icon(Icons.lock_outline, size: 15),
+                    label: const Text(
+                      'Oceń',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                    ),
+                  )
+                else
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      foregroundColor: isDark ? const Color(0xFF86E875) : const Color(0xFF1E5128),
+                    ),
+                    onPressed: () => AuthDialog.show(context),
+                    child: const Text(
+                      'Zaloguj się, aby ocenić',
+                      style: TextStyle(fontSize: 11.5),
+                    ),
                   ),
-                  onPressed: () => AuthDialog.show(context),
-                  child: const Text(
-                    'Zaloguj się, aby ocenić',
-                    style: TextStyle(fontSize: 11.5),
-                  ),
-                ),
+              ],
             ],
           ),
           const SizedBox(height: 8),
