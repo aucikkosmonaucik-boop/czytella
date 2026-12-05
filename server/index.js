@@ -513,10 +513,19 @@ async function findListingById(listingId) {
 
   if (pool) {
     try {
-      const { rows } = await pool.query('SELECT * FROM listings WHERE id = $1 LIMIT 1', [cleanId]);
+      const { rows } = await pool.query(
+        `SELECT l.*, u.avatar_url AS seller_avatar_url
+         FROM listings l
+         LEFT JOIN users u ON u.id = l.seller_id
+         WHERE l.id = $1 LIMIT 1`,
+        [cleanId]
+      );
       if (rows.length > 0) {
         const row = rows[0];
         const raw = row.raw_json || {};
+        if (row.seller_avatar_url) {
+          raw.sellerAvatarUrl = row.seller_avatar_url;
+        }
         return {
           id: row.id,
           title: raw.book?.title || row.title || 'Książka',
@@ -575,10 +584,12 @@ app.get('/api/listings', async (req, res) => {
     try {
       const { rows } = await pool.query(
         `SELECT l.raw_json, l.seller_name, l.city, l.seller_id,
+                u.avatar_url AS seller_avatar_url,
                 COALESCE(l.views_count, 0)::int AS views_count,
                 COALESCE(f.fav_count, 0)::int AS favorites_count,
                 COALESCE(uf.is_fav, false) AS is_favorited
          FROM listings l
+         LEFT JOIN users u ON u.id = l.seller_id
          LEFT JOIN (
            SELECT listing_id, COUNT(*)::int AS fav_count
            FROM listing_favorites
@@ -604,6 +615,9 @@ app.get('/api/listings', async (req, res) => {
         }
         if (r.seller_id && raw.sellerId !== r.seller_id) {
           raw.sellerId = r.seller_id;
+        }
+        if (r.seller_avatar_url) {
+          raw.sellerAvatarUrl = r.seller_avatar_url;
         }
         raw.viewsCount = Number(r.views_count || 0);
         raw.favoritesCount = Number(r.favorites_count || 0);

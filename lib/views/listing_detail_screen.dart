@@ -10,6 +10,7 @@ import '../models/user_book.dart';
 import '../models/chat_message.dart';
 import '../models/seller_review.dart';
 import '../providers/czytella_provider.dart';
+import '../services/api_service.dart';
 import '../services/content_filter_service.dart';
 import '../services/distance_service.dart';
 import '../widgets/book_cover_widget.dart';
@@ -1558,16 +1559,38 @@ $shareUrl'''
             backgroundColor: isMine
                 ? (isDark ? const Color(0xFF2E7D32) : const Color(0xFF1E5128))
                 : (isDark ? const Color(0xFF1C3A35) : Colors.teal.shade100),
-            child: Text(
-              _currentListing.sellerName.isNotEmpty
-                  ? _currentListing.sellerName[0].toUpperCase()
-                  : 'U',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: isMine
-                    ? Colors.white
-                    : (isDark ? const Color(0xFF80CBC4) : Colors.teal.shade800),
-              ),
+            child: Builder(
+              builder: (_) {
+                final rawAvatar = (isMine &&
+                        provider.currentUser?.avatarUrl != null &&
+                        provider.currentUser!.avatarUrl!.trim().isNotEmpty)
+                    ? provider.currentUser!.avatarUrl
+                    : _currentListing.sellerAvatarUrl;
+                final avatarUrl = ApiService.resolveImageUrl(rawAvatar);
+                final fallback = Text(
+                  _currentListing.sellerName.isNotEmpty
+                      ? _currentListing.sellerName[0].toUpperCase()
+                      : 'U',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: isMine
+                        ? Colors.white
+                        : (isDark
+                            ? const Color(0xFF80CBC4)
+                            : Colors.teal.shade800),
+                  ),
+                );
+                if (avatarUrl == null) return fallback;
+                return ClipOval(
+                  child: Image.network(
+                    avatarUrl,
+                    width: 44,
+                    height: 44,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => fallback,
+                  ),
+                );
+              },
             ),
           ),
           const SizedBox(width: 12),

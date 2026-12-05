@@ -53,6 +53,7 @@ class Listing {
   final Book book;
   final String sellerId;
   final String sellerName;
+  final String? sellerAvatarUrl;
   final double sellerRating;
   final int completedExchangesCount;
   final String city;
@@ -73,6 +74,7 @@ class Listing {
     required this.book,
     required this.sellerId,
     required this.sellerName,
+    this.sellerAvatarUrl,
     this.sellerRating = 4.9,
     this.completedExchangesCount = 8,
     required this.city,
@@ -94,6 +96,7 @@ class Listing {
     Book? book,
     String? sellerId,
     String? sellerName,
+    String? sellerAvatarUrl,
     double? sellerRating,
     int? completedExchangesCount,
     String? city,
@@ -114,6 +117,7 @@ class Listing {
       book: book ?? this.book,
       sellerId: sellerId ?? this.sellerId,
       sellerName: sellerName ?? this.sellerName,
+      sellerAvatarUrl: sellerAvatarUrl ?? this.sellerAvatarUrl,
       sellerRating: sellerRating ?? this.sellerRating,
       completedExchangesCount:
           completedExchangesCount ?? this.completedExchangesCount,
@@ -138,6 +142,7 @@ class Listing {
       'book': book.toJson(),
       'sellerId': sellerId,
       'sellerName': sellerName,
+      'sellerAvatarUrl': sellerAvatarUrl,
       'sellerRating': sellerRating,
       'completedExchangesCount': completedExchangesCount,
       'city': city,
@@ -161,6 +166,7 @@ class Listing {
       book: Book.fromJson(json['book'] ?? {}),
       sellerId: json['sellerId'] ?? '',
       sellerName: json['sellerName'] ?? 'Anonimowy Czytelnik',
+      sellerAvatarUrl: json['sellerAvatarUrl'] as String?,
       sellerRating: (json['sellerRating'] as num?)?.toDouble() ?? 4.8,
       completedExchangesCount: json['completedExchangesCount'] ?? 0,
       city: json['city'] ?? 'Warszawa',
