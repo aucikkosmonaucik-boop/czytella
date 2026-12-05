@@ -466,7 +466,7 @@ Spory z udziałem konsumentów rozpatrywane są przez właściwe sądy zgodnie z
 Regulamin jest udostępniony nieodpłatnie w Serwisie w sposób umożliwiający jego pozyskanie, odtwarzanie i utrwalanie.
 W sprawach nieuregulowanych Regulaminem zastosowanie mają przepisy prawa polskiego i prawa Unii Europejskiej.
 Jeżeli którekolwiek postanowienie Regulaminu okaże się nieważne lub bezskuteczne, nie wpływa to na ważność pozostałych postanowień.
-Regulamin wchodzi w życie z dniem [data].
+Regulamin wchodzi w życie z dniem 3.12.2026.
 Aktualna wersja Regulaminu jest dostępna na stronie Czytella.pl.
 
 Koniec Regulaminu Czytella.pl
