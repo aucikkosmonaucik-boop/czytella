@@ -18,17 +18,17 @@ class DesktopFooter extends StatelessWidget {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
-    final textPrimary = isDark ? Colors.white : const Color(0xFF1F2937);
+    final textPrimary = isDark ? Colors.white : const Color(0xFF0A0A0B);
     final textSecondary =
         isDark ? Colors.white.withOpacity(0.75) : Colors.grey.shade700;
     final textMuted =
         isDark ? Colors.white.withOpacity(0.6) : Colors.grey.shade600;
-    final brandColor = isDark ? Colors.white : const Color(0xFF1E5128);
+    final brandColor = isDark ? Colors.white : const Color(0xFFE4002B);
 
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF142416) : theme.colorScheme.surface,
+        color: isDark ? const Color(0xFF141416) : theme.colorScheme.surface,
         border: isDark
             ? null
             : Border(
@@ -111,7 +111,7 @@ class DesktopFooter extends StatelessWidget {
                         Text('•', style: TextStyle(fontSize: 12, color: textMuted)),
                         InkWell(
                           onTap: () => CookieConsentService.instance.reopenBanner(),
-                          borderRadius: BorderRadius.circular(4),
+                          borderRadius: BorderRadius.zero,
                           child: Padding(
                             padding: const EdgeInsets.symmetric(vertical: 2),
                             child: Text(
@@ -184,7 +184,7 @@ class DesktopFooter extends StatelessWidget {
               Row(
                 children: [
                   ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.zero,
                     child: Image.asset(
                       'assets/images/logo.png',
                       width: 32,
@@ -192,8 +192,8 @@ class DesktopFooter extends StatelessWidget {
                       errorBuilder: (_, __, ___) => Container(
                         padding: const EdgeInsets.all(6),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF2E7D32),
-                          borderRadius: BorderRadius.circular(8),
+                          color: const Color(0xFFE4002B),
+                          borderRadius: BorderRadius.zero,
                         ),
                         child: const Icon(
                           Icons.menu_book_rounded,
@@ -268,8 +268,8 @@ class DesktopFooter extends StatelessWidget {
             decoration: BoxDecoration(
               color: isDark
                   ? Colors.white.withOpacity(0.06)
-                  : const Color(0xFFF4F7F4),
-              borderRadius: BorderRadius.circular(14),
+                  : const Color(0xFFF7F7F8),
+              borderRadius: BorderRadius.zero,
               border: Border.all(
                 color: isDark
                     ? Colors.white.withOpacity(0.12)
@@ -284,8 +284,8 @@ class DesktopFooter extends StatelessWidget {
                     Icon(
                       Icons.android,
                       color: isDark
-                          ? const Color(0xFF4CAF50)
-                          : const Color(0xFF2E7D32),
+                          ? const Color(0xFFE4002B)
+                          : const Color(0xFFE4002B),
                       size: 20,
                     ),
                     const SizedBox(width: 8),
@@ -301,8 +301,8 @@ class DesktopFooter extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
-                        color: Colors.green.shade800,
-                        borderRadius: BorderRadius.circular(4),
+                        color: const Color(0xFFE4002B),
+                        borderRadius: BorderRadius.zero,
                       ),
                       child: const Text(
                         'v1.0.25 APK',
@@ -332,13 +332,13 @@ class DesktopFooter extends StatelessWidget {
                     FilledButton.icon(
                       style: FilledButton.styleFrom(
                         backgroundColor: isDark
-                            ? const Color(0xFF4CAF50)
-                            : const Color(0xFF1E5128),
+                            ? const Color(0xFFE4002B)
+                            : const Color(0xFFE4002B),
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(
                             horizontal: 14, vertical: 10),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.zero,
                         ),
                       ),
                       icon: const Icon(Icons.download, size: 16),
@@ -353,7 +353,7 @@ class DesktopFooter extends StatelessWidget {
                       style: TextButton.styleFrom(
                         foregroundColor: isDark
                             ? Colors.white.withOpacity(0.9)
-                            : const Color(0xFF1E5128),
+                            : const Color(0xFFE4002B),
                         padding: const EdgeInsets.symmetric(
                             horizontal: 10, vertical: 8),
                       ),
@@ -389,14 +389,14 @@ class DesktopFooter extends StatelessWidget {
         Row(
           children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.zero,
               child: Image.asset(
                 'assets/images/logo.png',
                 width: 24,
                 height: 24,
                 errorBuilder: (_, __, ___) => const Icon(
                   Icons.menu_book,
-                  color: Color(0xFF4CAF50),
+                  color: Color(0xFFE4002B),
                   size: 24,
                 ),
               ),
@@ -428,8 +428,8 @@ class DesktopFooter extends StatelessWidget {
           decoration: BoxDecoration(
             color: isDark
                 ? Colors.white.withOpacity(0.06)
-                : const Color(0xFFF4F7F4),
-            borderRadius: BorderRadius.circular(10),
+                : const Color(0xFFF7F7F8),
+            borderRadius: BorderRadius.zero,
             border: isDark ? null : Border.all(color: Colors.grey.shade300),
           ),
           child: Column(
@@ -455,8 +455,8 @@ class DesktopFooter extends StatelessWidget {
               FilledButton.icon(
                 style: FilledButton.styleFrom(
                   backgroundColor: isDark
-                      ? const Color(0xFF4CAF50)
-                      : const Color(0xFF1E5128),
+                      ? const Color(0xFFE4002B)
+                      : const Color(0xFFE4002B),
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 ),
@@ -476,10 +476,10 @@ class DesktopFooter extends StatelessWidget {
     required Color textSecondary,
   }) {
     final badgeBg =
-        isDark ? Colors.white.withOpacity(0.07) : const Color(0xFFF4F7F4);
+        isDark ? Colors.white.withOpacity(0.07) : const Color(0xFFF7F7F8);
     final badgeBorder =
         isDark ? Colors.white.withOpacity(0.14) : Colors.grey.shade300;
-    final labelColor = isDark ? Colors.white : const Color(0xFF1F2937);
+    final labelColor = isDark ? Colors.white : const Color(0xFF0A0A0B);
 
     Widget badge({required String tooltip, required Widget child}) {
       return Tooltip(
@@ -489,7 +489,7 @@ class DesktopFooter extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
             color: badgeBg,
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.zero,
             border: Border.all(color: badgeBorder),
           ),
           child: Center(
@@ -722,7 +722,7 @@ class DesktopFooter extends StatelessWidget {
   }) {
     return InkWell(
       onTap: () => LegalInfoDialog.show(context, document: document),
-      borderRadius: BorderRadius.circular(4),
+      borderRadius: BorderRadius.zero,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 2),
         child: Text(

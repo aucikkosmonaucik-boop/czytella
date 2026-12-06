@@ -658,7 +658,8 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
     CzytellaProvider provider, {
     bool isCompact = false,
   }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final selectedGenre = provider.categoryFilter;
     final isSelected = selectedGenre != null && selectedGenre.isNotEmpty;
     final categoryCounts = provider.allGenreCounts;
@@ -668,12 +669,12 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
       tooltip: 'Filtruj po gatunku książki',
       offset: const Offset(0, 42),
       constraints: const BoxConstraints(maxHeight: 420, minWidth: 240),
-      color: isDark ? const Color(0xFF1B231C) : Colors.white,
+      color: theme.colorScheme.surface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.zero,
         side: BorderSide(
-          color: isDark ? const Color(0xFF28352A) : Colors.grey.shade200,
+          color: theme.dividerColor,
         ),
       ),
       onSelected: (value) {
@@ -693,10 +694,8 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
                   !isSelected ? Icons.check_rounded : Icons.apps_rounded,
                   size: 18,
                   color: !isSelected
-                      ? (isDark
-                          ? const Color(0xFF7ED96E)
-                          : const Color(0xFF1E5128))
-                      : (isDark ? Colors.grey.shade400 : Colors.grey.shade600),
+                      ? theme.colorScheme.primary
+                      : theme.colorScheme.onSurfaceVariant,
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -744,12 +743,8 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
                           : Icons.menu_book_outlined,
                       size: 17,
                       color: isItemSelected
-                          ? (isDark
-                              ? const Color(0xFF7ED96E)
-                              : const Color(0xFF1E5128))
-                          : (isDark
-                              ? Colors.grey.shade400
-                              : Colors.grey.shade600),
+                          ? theme.colorScheme.primary
+                          : theme.colorScheme.onSurfaceVariant,
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -791,14 +786,9 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
           vertical: isCompact ? 7 : 8,
         ),
         decoration: BoxDecoration(
-          color: isSelected
-              ? (isDark ? const Color(0xFF2E6B32) : const Color(0xFF1E5128))
-              : (isDark ? const Color(0xFF161E17) : Colors.grey.shade100),
-          borderRadius: BorderRadius.circular(isCompact ? 8 : 10),
+          color: isSelected ? theme.colorScheme.primary : Colors.transparent,
           border: Border.all(
-            color: isSelected
-                ? (isDark ? const Color(0xFF5DBB4D) : const Color(0xFF1E5128))
-                : (isDark ? const Color(0xFF2E3D30) : Colors.grey.shade300),
+            color: isSelected ? theme.colorScheme.primary : theme.dividerColor,
           ),
         ),
         child: Row(

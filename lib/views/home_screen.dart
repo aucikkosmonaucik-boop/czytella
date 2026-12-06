@@ -322,37 +322,26 @@ class _HomeScreenState extends State<HomeScreen> {
                                     // BuyCoffee support button
                                     OutlinedButton.icon(
                                       style: OutlinedButton.styleFrom(
-                                        foregroundColor: isDark
-                                            ? const Color(0xFFFFCA28)
-                                            : const Color(0xFF9A6700),
+                                        foregroundColor: theme.colorScheme.onSurface,
                                         side: BorderSide(
-                                          color: isDark
-                                              ? const Color(0xFFFFB300)
-                                              : const Color(0xFFE0A800),
-                                          width: 1.2,
+                                          color: theme.dividerColor,
+                                          width: 1,
                                         ),
-                                        backgroundColor: isDark
-                                            ? const Color(0xFFFFB300)
-                                                .withOpacity(0.12)
-                                            : const Color(0xFFFFF8E1),
                                         padding: const EdgeInsets.symmetric(
                                             horizontal: 10, vertical: 8),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(10),
+                                        shape: const RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.zero,
                                         ),
                                       ),
                                       icon: Icon(
-                                        Icons.coffee_rounded,
+                                        Icons.coffee_outlined,
                                         size: 16,
-                                        color: isDark
-                                            ? const Color(0xFFFFCA28)
-                                            : const Color(0xFFB27B00),
+                                        color: theme.colorScheme.onSurface,
                                       ),
                                       label: const Text(
                                         'Wesprzyj',
                                         style: TextStyle(
-                                          fontWeight: FontWeight.bold,
+                                          fontWeight: FontWeight.w700,
                                           fontSize: 12,
                                         ),
                                       ),
@@ -365,46 +354,44 @@ class _HomeScreenState extends State<HomeScreen> {
                                     // Mobile APK button
                                     OutlinedButton.icon(
                                       style: OutlinedButton.styleFrom(
-                                        foregroundColor: const Color(0xFF1E5128),
-                                        side: const BorderSide(
-                                            color: Color(0xFF2E7D32),
-                                            width: 1.3),
-                                        backgroundColor:
-                                            Colors.green.shade50.withOpacity(0.6),
+                                        foregroundColor: theme.colorScheme.onSurface,
+                                        side: BorderSide(
+                                          color: theme.dividerColor,
+                                          width: 1,
+                                        ),
                                         padding: const EdgeInsets.symmetric(
                                             horizontal: 10, vertical: 8),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(10),
+                                        shape: const RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.zero,
                                         ),
                                       ),
-                                      icon: const Icon(Icons.android_rounded,
-                                          size: 17, color: Color(0xFF1E5128)),
+                                      icon: Icon(Icons.android_rounded,
+                                          size: 17,
+                                          color: theme.colorScheme.onSurface),
                                       label: Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
                                           const Text(
                                             'Pobierz APK',
                                             style: TextStyle(
-                                              fontWeight: FontWeight.bold,
+                                              fontWeight: FontWeight.w700,
                                               fontSize: 12,
                                             ),
                                           ),
-                                          const SizedBox(width: 5),
+                                          const SizedBox(width: 6),
                                           Container(
                                             padding: const EdgeInsets.symmetric(
-                                                horizontal: 4, vertical: 1),
-                                            decoration: BoxDecoration(
-                                              color: const Color(0xFF1E5128),
-                                              borderRadius:
-                                                  BorderRadius.circular(4),
-                                            ),
-                                            child: const Text(
+                                                horizontal: 5, vertical: 1),
+                                            color: theme.colorScheme.onSurface,
+                                            child: Text(
                                               'v1.0',
                                               style: TextStyle(
                                                 fontSize: 9,
-                                                color: Colors.white,
-                                                fontWeight: FontWeight.bold,
+                                                color: theme.colorScheme.surface,
+                                                fontWeight: FontWeight.w800,
+                                                fontFeatures: const [
+                                                  FontFeature.tabularFigures()
+                                                ],
                                               ),
                                             ),
                                           ),
@@ -414,27 +401,24 @@ class _HomeScreenState extends State<HomeScreen> {
                                           ApkDownloadDialog.show(context),
                                     ),
 
-                                    const SizedBox(width: 10),
+                                    const SizedBox(width: 8),
 
                                     // "+ Dodaj ogłoszenie" button
                                     FilledButton.icon(
                                       style: FilledButton.styleFrom(
-                                        backgroundColor: isDark
-                                            ? const Color(0xFF2E7D32)
-                                            : const Color(0xFF1E5128),
+                                        backgroundColor: theme.colorScheme.primary,
                                         foregroundColor: Colors.white,
                                         padding: const EdgeInsets.symmetric(
                                             horizontal: 14, vertical: 10),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(10),
+                                        shape: const RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.zero,
                                         ),
                                       ),
                                       icon: const Icon(Icons.add, size: 16),
                                       label: const Text(
                                         'Dodaj ogłoszenie',
                                         style: TextStyle(
-                                          fontWeight: FontWeight.bold,
+                                          fontWeight: FontWeight.w700,
                                           fontSize: 12,
                                         ),
                                       ),
@@ -460,12 +444,10 @@ class _HomeScreenState extends State<HomeScreen> {
                                     IconButton(
                                       icon: Icon(
                                         provider.themeMode == ThemeMode.dark
-                                            ? Icons.light_mode_rounded
+                                            ? Icons.light_mode_outlined
                                             : Icons.dark_mode_outlined,
                                         size: 20,
-                                        color: provider.themeMode == ThemeMode.dark
-                                            ? Colors.amber
-                                            : const Color(0xFF1E5128),
+                                        color: theme.colorScheme.onSurface,
                                       ),
                                       tooltip: provider.themeMode == ThemeMode.dark
                                           ? 'Przełącz na motyw jasny'
@@ -478,14 +460,13 @@ class _HomeScreenState extends State<HomeScreen> {
                                       icon: Badge(
                                         isLabelVisible:
                                             provider.pendingSellerActionsCount > 0,
+                                        backgroundColor: theme.colorScheme.primary,
                                         label: Text(
                                             '${provider.pendingSellerActionsCount}'),
                                         child: Icon(
                                           Icons.storefront_outlined,
                                           size: 20,
-                                          color: isDark
-                                              ? const Color(0xFF86E875)
-                                              : const Color(0xFF1E5128),
+                                          color: theme.colorScheme.onSurface,
                                         ),
                                       ),
                                       tooltip: 'Panel Kupującego i Sprzedawcy',
@@ -498,13 +479,12 @@ class _HomeScreenState extends State<HomeScreen> {
                                       icon: Badge(
                                         isLabelVisible:
                                             provider.cartItemCount > 0,
+                                        backgroundColor: theme.colorScheme.primary,
                                         label: Text('${provider.cartItemCount}'),
                                         child: Icon(
                                           Icons.shopping_cart_outlined,
                                           size: 20,
-                                          color: isDark
-                                              ? const Color(0xFF86E875)
-                                              : const Color(0xFF1E5128),
+                                          color: theme.colorScheme.onSurface,
                                         ),
                                       ),
                                       tooltip: 'Koszyk i zakupy',
@@ -516,14 +496,13 @@ class _HomeScreenState extends State<HomeScreen> {
                                       icon: Badge(
                                         isLabelVisible:
                                             provider.unreadNotificationsCount > 0,
+                                        backgroundColor: theme.colorScheme.primary,
                                         label: Text(
                                             '${provider.unreadNotificationsCount}'),
                                         child: Icon(
                                           Icons.notifications_outlined,
                                           size: 20,
-                                          color: isDark
-                                              ? const Color(0xFF86E875)
-                                              : const Color(0xFF1E5128),
+                                          color: theme.colorScheme.onSurface,
                                         ),
                                       ),
                                       tooltip: 'Powiadomienia',
@@ -582,30 +561,22 @@ class _HomeScreenState extends State<HomeScreen> {
                                           onNavigateToListings: () =>
                                               setState(() => _currentIndex = 0),
                                         ),
-                                        borderRadius:
-                                            BorderRadius.circular(10),
                                         child: Container(
                                           padding: const EdgeInsets.symmetric(
                                               horizontal: 10, vertical: 6),
                                           decoration: BoxDecoration(
-                                            color: isDark
-                                                ? const Color(0xFF1E3520)
-                                                : Colors.green.shade50,
-                                            borderRadius:
-                                                BorderRadius.circular(10),
                                             border: Border.all(
-                                                color: isDark
-                                                    ? const Color(0xFF2E5E33)
-                                                    : Colors.green.shade200),
+                                              color: theme.dividerColor,
+                                            ),
                                           ),
                                           child: Row(
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
-                                              CircleAvatar(
-                                                radius: 12,
-                                                backgroundColor: isDark
-                                                    ? const Color(0xFF2E7D32)
-                                                    : const Color(0xFF1E5128),
+                                              Container(
+                                                width: 24,
+                                                height: 24,
+                                                alignment: Alignment.center,
+                                                color: theme.colorScheme.primary,
                                                 child: Text(
                                                   provider
                                                       .currentUser!.initials,
@@ -613,11 +584,11 @@ class _HomeScreenState extends State<HomeScreen> {
                                                     color: Colors.white,
                                                     fontSize: 10,
                                                     fontWeight:
-                                                        FontWeight.bold,
+                                                        FontWeight.w800,
                                                   ),
                                                 ),
                                               ),
-                                              const SizedBox(width: 6),
+                                              const SizedBox(width: 8),
                                               ConstrainedBox(
                                                 constraints:
                                                     const BoxConstraints(
@@ -628,11 +599,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                                       TextOverflow.ellipsis,
                                                   style: TextStyle(
                                                     fontWeight:
-                                                        FontWeight.bold,
+                                                        FontWeight.w700,
                                                     fontSize: 12,
-                                                    color: isDark
-                                                        ? const Color(0xFF86E875)
-                                                        : const Color(0xFF1E5128),
+                                                    color: theme.colorScheme.onSurface,
                                                   ),
                                                 ),
                                               ),
@@ -640,9 +609,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                               Icon(
                                                   Icons.arrow_drop_down,
                                                   size: 16,
-                                                  color: isDark
-                                                      ? const Color(0xFF86E875)
-                                                      : const Color(0xFF1E5128)),
+                                                  color: theme.colorScheme.onSurface),
                                             ],
                                           ),
                                         ),
@@ -650,18 +617,14 @@ class _HomeScreenState extends State<HomeScreen> {
                                     else
                                       OutlinedButton.icon(
                                         style: OutlinedButton.styleFrom(
-                                          foregroundColor: isDark
-                                              ? const Color(0xFF86E875)
-                                              : const Color(0xFF1E5128),
+                                          foregroundColor:
+                                              theme.colorScheme.onSurface,
                                           side: BorderSide(
-                                              color: isDark
-                                                  ? const Color(0xFF4E9F3D)
-                                                  : Colors.grey.shade400),
+                                              color: theme.colorScheme.onSurface),
                                           padding: const EdgeInsets.symmetric(
                                               horizontal: 12, vertical: 8),
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius:
-                                                BorderRadius.circular(10),
+                                          shape: const RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.zero,
                                           ),
                                         ),
                                         icon: const Icon(
@@ -670,7 +633,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                         label: const Text(
                                           'Zaloguj się',
                                           style: TextStyle(
-                                            fontWeight: FontWeight.bold,
+                                            fontWeight: FontWeight.w700,
                                             fontSize: 12,
                                           ),
                                         ),

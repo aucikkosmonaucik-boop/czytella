@@ -292,6 +292,14 @@ class CzytellaApp extends StatelessWidget {
                   side: BorderSide(color: swissInk, width: 1),
                 ),
               ),
+              popupMenuTheme: const PopupMenuThemeData(
+                color: swissWhite,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.zero,
+                  side: BorderSide(color: swissHairline, width: 1),
+                ),
+              ),
             ),
             darkTheme: ThemeData(
               useMaterial3: true,
@@ -407,6 +415,14 @@ class CzytellaApp extends StatelessWidget {
               ),
               dialogTheme: const DialogThemeData(
                 backgroundColor: swissDarkSurface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.zero,
+                  side: BorderSide(color: swissDarkHairline, width: 1),
+                ),
+              ),
+              popupMenuTheme: const PopupMenuThemeData(
+                color: swissDarkSurface,
+                elevation: 0,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.zero,
                   side: BorderSide(color: swissDarkHairline, width: 1),
