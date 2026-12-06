@@ -123,11 +123,13 @@
       'wait_for_update': 500
     });
 
+    var initialPageViewSentWithConsent = false;
     try {
       if (localStorage.getItem('czytella_cookie_consent') === 'granted') {
         gtag('consent', 'update', {
           'analytics_storage': 'granted'
         });
+        initialPageViewSentWithConsent = true;
       }
     } catch (_) {}
 
@@ -152,6 +154,14 @@
         event: 'cookie_consent_update',
         cookie_consent_analytics: status
       });
+      if (granted && !initialPageViewSentWithConsent) {
+        initialPageViewSentWithConsent = true;
+        gtag('event', 'page_view', {
+          page_title: document.title,
+          page_location: window.location.href,
+          page_path: window.location.pathname + window.location.search
+        });
+      }
     };
   </script>
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-YT0MPHNFGD"></script>
