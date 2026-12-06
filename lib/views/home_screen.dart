@@ -121,7 +121,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text('Konfiguracja wypłat Stripe Connect zakończona!'),
-              backgroundColor: const Color(0xFF0A0A0B),
+              backgroundColor: Color(0xFF0A0A0B),
               behavior: SnackBarBehavior.floating,
             ),
           );

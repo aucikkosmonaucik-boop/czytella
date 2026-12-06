@@ -273,7 +273,7 @@ class _AuthDialogState extends State<AuthDialog>
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Wysłaliśmy nowy kod weryfikacyjny na Twój e-mail.'),
-          backgroundColor: const Color(0xFF0A0A0B),
+          backgroundColor: Color(0xFF0A0A0B),
         ),
       );
     } else {
@@ -305,7 +305,7 @@ class _AuthDialogState extends State<AuthDialog>
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Wysłaliśmy 6-cyfrowy kod do zmiany hasła.'),
-          backgroundColor: const Color(0xFF0A0A0B),
+          backgroundColor: Color(0xFF0A0A0B),
         ),
       );
     } else {

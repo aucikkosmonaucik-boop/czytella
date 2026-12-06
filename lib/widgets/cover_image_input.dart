@@ -115,7 +115,7 @@ class _CoverImageInputState extends State<CoverImageInput> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Zdjęcie zostało przesłane i dodane do okładki.'),
-            backgroundColor: const Color(0xFF0A0A0B),
+            backgroundColor: Color(0xFF0A0A0B),
           ),
         );
       } else {
