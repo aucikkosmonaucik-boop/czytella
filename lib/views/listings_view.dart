@@ -468,7 +468,7 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
                           prefixIcon: Icon(Icons.search,
                               size: 20,
                               color: isDark
-                                  ? const Color(0xFF5DBB4D)
+                                  ? theme.colorScheme.primary
                                   : Colors.grey.shade700),
                           suffixIcon: provider.searchQuery.isNotEmpty
                               ? IconButton(
