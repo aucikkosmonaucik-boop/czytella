@@ -18,8 +18,8 @@ class ApkDownloadDialog extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Dialog(
-      backgroundColor: isDark ? const Color(0xFF1B231C) : Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      backgroundColor: isDark ? const Color(0xFF141416) : Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.zero),
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: isDesktop ? 620 : double.infinity,
@@ -44,7 +44,7 @@ class ApkDownloadDialog extends StatelessWidget {
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       ),
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.zero,
                       boxShadow: [
                         BoxShadow(
                           color: const Color(0xFFE4002B).withOpacity(0.3),
@@ -84,13 +84,13 @@ class ApkDownloadDialog extends StatelessWidget {
                                   horizontal: 8, vertical: 2),
                               decoration: BoxDecoration(
                                 color: isDark
-                                    ? const Color(0xFF1E3A20)
-                                    : Colors.green.shade50,
-                                borderRadius: BorderRadius.circular(6),
+                                    ? const Color(0xFF271317)
+                                    : const Color(0xFFFCE8EC),
+                                borderRadius: BorderRadius.zero,
                                 border: Border.all(
                                   color: isDark
-                                      ? const Color(0xFF2E6B32)
-                                      : Colors.green.shade300,
+                                      ? const Color(0xFFE4002B)
+                                      : const Color(0xFFE4002B),
                                 ),
                               ),
                               child: Text(
@@ -100,7 +100,7 @@ class ApkDownloadDialog extends StatelessWidget {
                                   fontWeight: FontWeight.bold,
                                   color: isDark
                                       ? const Color(0xFFE4002B)
-                                      : Colors.green.shade900,
+                                      : const Color(0xFFE4002B),
                                 ),
                               ),
                             ),
@@ -150,12 +150,12 @@ class ApkDownloadDialog extends StatelessWidget {
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   color: isDark
-                      ? const Color(0xFF1E281F)
-                      : const Color(0xFFF6F8F5),
-                  borderRadius: BorderRadius.circular(14),
+                      ? const Color(0xFF1A1A1D)
+                      : const Color(0xFFF7F7F8),
+                  borderRadius: BorderRadius.zero,
                   border: Border.all(
                     color: isDark
-                        ? const Color(0xFF2E3D30)
+                        ? const Color(0xFF27272B)
                         : Colors.grey.shade200,
                   ),
                 ),
@@ -173,14 +173,14 @@ class ApkDownloadDialog extends StatelessWidget {
                     Divider(
                       height: 18,
                       color: isDark
-                          ? const Color(0xFF2E3D30)
+                          ? const Color(0xFF27272B)
                           : Colors.grey.shade200,
                     ),
                     _buildFeatureItem(
                       context,
                       icon: Icons.radar_rounded,
-                      lightColor: Colors.teal.shade700,
-                      darkColor: const Color(0xFF4DB6AC),
+                      lightColor: const Color(0xFFE4002B),
+                      darkColor: const Color(0xFFE4002B),
                       title: 'Powiadomienia o książkach do 5 km',
                       desc:
                           'Dowiaduj się jako pierwszy, kiedy ktoś w Twojej okolicy wystawi książkę z Twojej listy życzeń.',
@@ -188,14 +188,14 @@ class ApkDownloadDialog extends StatelessWidget {
                     Divider(
                       height: 18,
                       color: isDark
-                          ? const Color(0xFF2E3D30)
+                          ? const Color(0xFF27272B)
                           : Colors.grey.shade200,
                     ),
                     _buildFeatureItem(
                       context,
                       icon: Icons.security_rounded,
-                      lightColor: Colors.indigo.shade700,
-                      darkColor: const Color(0xFF7986CB),
+                      lightColor: const Color(0xFFE4002B),
+                      darkColor: const Color(0xFFE4002B),
                       title: 'Bezpieczny czat w kieszeni',
                       desc:
                           'Umawiaj wymiany i odbiór osobisty bez konieczności podawania swojego numeru telefonu czy kont social media.',
@@ -210,13 +210,13 @@ class ApkDownloadDialog extends StatelessWidget {
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   color: isDark
-                      ? const Color(0xFF1E281F)
-                      : const Color(0xFFF8FAF7),
-                  borderRadius: BorderRadius.circular(14),
+                      ? const Color(0xFF1A1A1D)
+                      : const Color(0xFFF7F7F8),
+                  borderRadius: BorderRadius.zero,
                   border: Border.all(
                     color: isDark
-                        ? const Color(0xFF2E3D30)
-                        : const Color(0xFFE2EBE2),
+                        ? const Color(0xFF27272B)
+                        : const Color(0xFFE2E2E6),
                   ),
                 ),
                 child: Column(
@@ -292,7 +292,7 @@ class ApkDownloadDialog extends StatelessWidget {
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.zero,
                         ),
                       ),
                       icon: const Icon(Icons.download_rounded, size: 20),
@@ -321,12 +321,12 @@ class ApkDownloadDialog extends StatelessWidget {
                             : const Color(0xFFE4002B),
                         side: BorderSide(
                           color: isDark
-                              ? const Color(0xFF2E6B32)
+                              ? const Color(0xFFE4002B)
                               : const Color(0xFFE4002B).withOpacity(0.4),
                         ),
                         padding: const EdgeInsets.symmetric(vertical: 11),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.zero,
                         ),
                       ),
                       icon: const Icon(Icons.launch_rounded, size: 16),
@@ -350,13 +350,13 @@ class ApkDownloadDialog extends StatelessWidget {
                           : Colors.grey.shade800,
                       side: BorderSide(
                         color: isDark
-                            ? const Color(0xFF2E3D30)
+                            ? const Color(0xFF27272B)
                             : Colors.grey.shade300,
                       ),
                       padding: const EdgeInsets.symmetric(
                           horizontal: 14, vertical: 11),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.zero,
                       ),
                     ),
                     icon: const Icon(Icons.code_rounded, size: 16),
@@ -394,7 +394,7 @@ class ApkDownloadDialog extends StatelessWidget {
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
             color: activeColor.withOpacity(isDark ? 0.2 : 0.12),
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.zero,
           ),
           child: Icon(icon, size: 20, color: activeColor),
         ),
