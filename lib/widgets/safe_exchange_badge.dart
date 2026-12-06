@@ -102,75 +102,73 @@ class SafeExchangeBadge extends StatelessWidget {
   }
 
   void _showSafetyModal(BuildContext context) {
-    showModalBottomSheet(
+    showDialog<void>(
       context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade300,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
+      builder: (ctx) => Dialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: 480,
+            maxHeight: MediaQuery.of(ctx).size.height * 0.88,
+          ),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: Colors.teal.shade50,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(Icons.verified_user, color: Colors.teal),
-                ),
-                const SizedBox(width: 12),
-                const Expanded(
-                  child: Text(
-                    'Zasady bezpiecznej wymiany',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: Colors.teal.shade50,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(Icons.verified_user, color: Colors.teal),
                     ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Text(
+                        'Zasady bezpiecznej wymiany',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                _buildTipRow(
+                  Icons.chat_bubble_outline,
+                  'Rozmawiaj tylko w Czytelli',
+                  'Nasz wewnętrzny czat chroni Twoją prywatność. Nie musisz ujawniać numeru telefonu, adresu e-mail ani kont społecznościowych.',
+                ),
+                _buildTipRow(
+                  Icons.place_outlined,
+                  'Wybieraj miejsca publiczne',
+                  'Umawiaj się w uczęszczanych punktach: kawiarnie, biblioteki, stacje metra lub centra handlowe.',
+                ),
+                _buildTipRow(
+                  Icons.menu_book_outlined,
+                  'Sprawdź stan książki',
+                  'Podczas spotkania obejrzyj strony, grzbiet i blok książki przed finalizacją wymiany.',
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text('Rozumiem, dbajmy o bezpieczeństwo'),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 16),
-            _buildTipRow(
-              Icons.chat_bubble_outline,
-              'Rozmawiaj tylko w Czytelli',
-              'Nasz wewnętrzny czat chroni Twoją prywatność. Nie musisz ujawniać numeru telefonu, adresu e-mail ani kont społecznościowych.',
-            ),
-            _buildTipRow(
-              Icons.place_outlined,
-              'Wybieraj miejsca publiczne',
-              'Umawiaj się w uczęszczanych punktach: kawiarnie, biblioteki, stacje metra lub centra handlowe.',
-            ),
-            _buildTipRow(
-              Icons.menu_book_outlined,
-              'Sprawdź stan książki',
-              'Podczas spotkania obejrzyj strony, grzbiet i blok książki przed finalizacją wymiany.',
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Rozumiem, dbajmy o bezpieczeństwo'),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
