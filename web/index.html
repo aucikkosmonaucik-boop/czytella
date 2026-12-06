@@ -110,7 +110,7 @@
     };
   </script>
 
-  <!-- Google Tag Manager & Consent Mode v2 (GTM-MSKZT23V) -->
+  <!-- Google Analytics 4 (G-YT0MPHNFGD), Google Tag Manager (GTM-MSKZT23V) & Consent Mode v2 -->
   <script>
     window.dataLayer = window.dataLayer || [];
     function gtag(){dataLayer.push(arguments);}
@@ -136,6 +136,9 @@
       event: 'gtm.js'
     });
     gtag('js', new Date());
+    gtag('config', 'G-YT0MPHNFGD', {
+      'anonymize_ip': true
+    });
 
     window.__czytellaSetCookieConsent = function (granted) {
       var status = granted ? 'granted' : 'denied';
@@ -151,6 +154,7 @@
       });
     };
   </script>
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-YT0MPHNFGD"></script>
   <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-MSKZT23V"></script>
 
   <!-- Struktura danych Schema.org (JSON-LD) dla botów Google -->
