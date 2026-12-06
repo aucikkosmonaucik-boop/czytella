@@ -12,31 +12,26 @@ class SafeExchangeBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    final isDark = theme.brightness == Brightness.dark;
-
     if (compact) {
       return InkWell(
         onTap: () => _showSafetyModal(context),
-        borderRadius: BorderRadius.circular(8),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF14241F) : Colors.teal.withOpacity(0.08),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: isDark ? const Color(0xFF1F4D3C) : Colors.teal.withOpacity(0.25),
-            ),
+            color: theme.colorScheme.surface,
+            borderRadius: BorderRadius.zero,
+            border: Border.all(color: theme.dividerColor),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(Icons.shield_outlined,
-                  size: 16, color: isDark ? const Color(0xFF64D2B4) : Colors.teal),
+                  size: 16, color: theme.colorScheme.primary),
               const SizedBox(width: 6),
               Text(
                 'Bezpieczna wymiana (brak tel/FB)',
                 style: theme.textTheme.labelMedium?.copyWith(
-                  color: isDark ? const Color(0xFF8CEFD6) : Colors.teal.shade800,
+                  color: theme.colorScheme.onSurface,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -53,21 +48,16 @@ class SafeExchangeBadge extends StatelessWidget {
           margin: const EdgeInsets.symmetric(vertical: 8),
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF162518) : const Color(0xFFE8F5E9),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: isDark ? const Color(0xFF28502C) : const Color(0xFFA5D6A7),
-            ),
+            color: theme.colorScheme.surface,
+            borderRadius: BorderRadius.zero,
+            border: Border.all(color: theme.dividerColor),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
                 padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFFE4002B) : Colors.green.shade700,
-                  shape: BoxShape.circle,
-                ),
+                color: theme.colorScheme.primary,
                 child: const Icon(
                   Icons.lock_outline,
                   size: 16,
@@ -82,15 +72,15 @@ class SafeExchangeBadge extends StatelessWidget {
                     Text(
                       'Bezpieczna wymiana w Czytelli',
                       style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: isDark ? const Color(0xFFE4002B) : Colors.green.shade900,
+                        fontWeight: FontWeight.w800,
+                        color: theme.colorScheme.onSurface,
                       ),
                     ),
                     const SizedBox(height: 3),
                     Text(
                       'Wszystkie szczegóły dogadaj bezpośrednio tutaj na wewnętrznym czacie. Nie ma potrzeby podawania numeru telefonu ani prywatnego profilu na Facebooku.',
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: isDark ? const Color(0xFFD0ECD0) : Colors.green.shade900,
+                        color: theme.colorScheme.onSurfaceVariant,
                         height: 1.35,
                       ),
                     ),
@@ -100,7 +90,7 @@ class SafeExchangeBadge extends StatelessWidget {
               IconButton(
                 icon: Icon(Icons.info_outline,
                     size: 18,
-                    color: isDark ? const Color(0xFFE4002B) : Colors.green),
+                    color: theme.colorScheme.onSurfaceVariant),
                 onPressed: () => _showSafetyModal(context),
                 tooltip: 'Wskazówki bezpieczeństwa',
               ),

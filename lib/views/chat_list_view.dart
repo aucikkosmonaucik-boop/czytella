@@ -178,11 +178,10 @@ class _ChatListViewState extends State<ChatListView> {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
         color: isDark
-            ? Colors.green.shade900.withOpacity(0.3)
-            : Colors.green.shade50,
+            ? const Color(0xFF1F1215)
+            : const Color(0xFFFCE8EC),
         borderRadius: BorderRadius.zero,
-        border: Border.all(
-            color: isDark ? Colors.green.shade800 : Colors.green.shade200),
+        border: Border.all(color: theme.colorScheme.primary),
       ),
       child: Row(
         children: [
