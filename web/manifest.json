@@ -1,11 +1,11 @@
 {
-    "name": "Czytella – Wymiana i Sprzedaż Książek",
+    "name": "Czytella – Marketplace Książek: Kupno, Sprzedaż i Wymiana",
     "short_name": "Czytella",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#F7F7F8",
     "theme_color": "#E4002B",
-    "description": "Lokalna platforma społecznościowa miłośników książek. Wymieniaj się i sprzedawaj książki w promieniu 5 km, skanuj kody ISBN aparatem telefonu i dogaduj wymiany na bezpiecznym czacie.",
+    "description": "Marketplace książek dla czytelników. Kupuj, sprzedawaj i wymieniaj książki lokalnie w promieniu 5 km lub z wysyłką InPost i bezpiecznymi płatnościami Stripe.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "lang": "pl",
