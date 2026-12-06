@@ -87,25 +87,18 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
       backgroundColor: theme.scaffoldBackgroundColor,
       body: CustomScrollView(
         slivers: [
-          // Modern Desktop Filter Card
+          // Swiss Desktop Filter Bar
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
               child: Container(
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF1B231C) : Colors.white,
-                  borderRadius: BorderRadius.circular(16),
+                  color: theme.colorScheme.surface,
                   border: Border.all(
-                    color: isDark ? const Color(0xFF28352A) : Colors.grey.shade200,
+                    color: theme.dividerColor,
+                    width: 1,
                   ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(isDark ? 0.2 : 0.03),
-                      blurRadius: 10,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -115,23 +108,19 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
                       children: [
                         Expanded(
                           child: Container(
-                            height: 48,
+                            height: 46,
                             decoration: BoxDecoration(
-                              color: isDark
-                                  ? const Color(0xFF141914)
-                                  : const Color(0xFFF7F8F6),
-                              borderRadius: BorderRadius.circular(12),
+                              color: theme.scaffoldBackgroundColor,
                               border: Border.all(
-                                color: isDark
-                                    ? const Color(0xFF2E3D30)
-                                    : Colors.grey.shade300,
+                                color: theme.dividerColor,
+                                width: 1,
                               ),
                             ),
                             child: TextField(
                               controller: _searchController,
                               onChanged: (val) => provider.setSearchQuery(val),
                               style: TextStyle(
-                                color: isDark ? Colors.white : Colors.black87,
+                                color: theme.colorScheme.onSurface,
                                 fontSize: 14,
                               ),
                               decoration: InputDecoration(
@@ -139,24 +128,21 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
                                     'Szukaj po tytule, autorze, kategorii lub numerze ISBN...',
                                 hintStyle: TextStyle(
                                   fontSize: 14,
-                                  color: isDark
-                                      ? Colors.grey.shade400
-                                      : Colors.grey.shade600,
+                                  color: theme.colorScheme.onSurfaceVariant,
                                 ),
                                 prefixIcon: Icon(Icons.search,
-                                    size: 22,
-                                    color: isDark
-                                        ? const Color(0xFF5DBB4D)
-                                        : const Color(0xFF1E5128)),
+                                    size: 20,
+                                    color: theme.colorScheme.primary),
                                 suffixIcon: provider.searchQuery.isNotEmpty
                                     ? IconButton(
-                                        icon: const Icon(Icons.clear, size: 20),
+                                        icon: const Icon(Icons.clear, size: 18),
                                         onPressed: () {
                                           _searchController.clear();
                                           provider.setSearchQuery('');
                                         },
                                       )
                                     : null,
+                                filled: false,
                                 border: InputBorder.none,
                                 enabledBorder: InputBorder.none,
                                 focusedBorder: InputBorder.none,
@@ -172,8 +158,8 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
 
                     // Filter row: Type tabs & Radius chips
                     Wrap(
-                      spacing: 10,
-                      runSpacing: 10,
+                      spacing: 8,
+                      runSpacing: 8,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         // Deal Type: All / Exchange / Sale
@@ -183,7 +169,7 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
                           onTap: () => provider.setTypeFilter(null),
                         ),
                         _buildFilterPill(
-                          label: '🔄 Na wymianę',
+                          label: 'Na wymianę',
                           isSelected: provider.typeFilter == ListingType.exchange,
                           onTap: () => provider.setTypeFilter(
                             provider.typeFilter == ListingType.exchange
@@ -192,7 +178,7 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
                           ),
                         ),
                         _buildFilterPill(
-                          label: '💰 Na sprzedaż',
+                          label: 'Na sprzedaż',
                           isSelected: provider.typeFilter == ListingType.sale,
                           onTap: () => provider.setTypeFilter(
                             provider.typeFilter == ListingType.sale
@@ -244,24 +230,17 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
                       padding: const EdgeInsets.symmetric(
                           horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
-                        color: isDark
-                            ? const Color(0xFF1E3520)
-                            : Colors.green.shade50,
-                        borderRadius: BorderRadius.circular(8),
                         border: Border.all(
-                          color: isDark
-                              ? const Color(0xFF2E6335)
-                              : Colors.green.shade300,
+                          color: theme.colorScheme.primary,
                         ),
                       ),
                       child: Text(
-                        '📍 Promień: ${provider.radiusFilterKm!.toInt()} km od ${provider.currentCity}',
+                        'Promień: ${provider.radiusFilterKm!.toInt()} km od ${provider.currentCity}',
                         style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: isDark
-                              ? const Color(0xFFA5F098)
-                              : Colors.green.shade900,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                          color: theme.colorScheme.primary,
                         ),
                       ),
                     ),
@@ -327,7 +306,7 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
 
     return Scaffold(
       body: RefreshIndicator(
-        color: const Color(0xFF1E5128),
+        color: theme.colorScheme.primary,
         onRefresh: () => provider.refreshListings(),
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -341,22 +320,20 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
               automaticallyImplyLeading: false,
               title: Row(
                 children: [
-                  Icon(Icons.menu_book,
-                      size: 22,
-                      color: isDark
-                          ? const Color(0xFF86E875)
-                          : const Color(0xFF2E7D32)),
+                  Container(
+                    width: 6,
+                    height: 20,
+                    color: theme.colorScheme.primary,
+                  ),
                   const SizedBox(width: 8),
                   Flexible(
                     child: Text(
-                      'Czytella',
+                      'CZYTELLA',
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontWeight: FontWeight.w900,
-                        letterSpacing: -0.5,
-                        color: isDark
-                            ? const Color(0xFF86E875)
-                            : const Color(0xFF1E5128),
+                        letterSpacing: 0.8,
+                        color: theme.colorScheme.onSurface,
                       ),
                     ),
                   ),
@@ -868,32 +845,27 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
     required bool isSelected,
     required VoidCallback onTap,
   }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final accent = theme.colorScheme.primary;
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
+        duration: const Duration(milliseconds: 120),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
-          color: isSelected
-              ? (isDark ? const Color(0xFF2E6B32) : const Color(0xFF1E5128))
-              : (isDark ? const Color(0xFF161E17) : Colors.grey.shade100),
-          borderRadius: BorderRadius.circular(10),
+          color: isSelected ? accent : Colors.transparent,
           border: Border.all(
-            color: isSelected
-                ? (isDark ? const Color(0xFF5DBB4D) : const Color(0xFF1E5128))
-                : (isDark ? const Color(0xFF2E3D30) : Colors.grey.shade300),
+            color: isSelected ? accent : theme.dividerColor,
+            width: 1,
           ),
         ),
         child: Text(
           label,
           style: TextStyle(
             fontSize: 12,
-            fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-            color: isSelected
-                ? Colors.white
-                : (isDark ? Colors.grey.shade200 : Colors.grey.shade800),
+            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+            fontFeatures: const [FontFeature.tabularFigures()],
+            color: isSelected ? Colors.white : theme.colorScheme.onSurface,
           ),
         ),
       ),

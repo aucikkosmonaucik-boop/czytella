@@ -210,7 +210,7 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
                       style: FilledButton.styleFrom(
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.zero,
                         ),
                       ),
                       icon: const Icon(Icons.login_rounded),
@@ -365,7 +365,7 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
                     width: 280,
                     height: 170,
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.zero,
                       border: Border.all(
                         color: _isLoading ? Colors.amber : Colors.greenAccent,
                         width: 2.5,
@@ -410,7 +410,7 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
                     height: 170,
                     decoration: BoxDecoration(
                       color: Colors.black87,
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.zero,
                     ),
                     child: const Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -453,20 +453,20 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
                         const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     decoration: BoxDecoration(
                       color: Colors.green.shade50,
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.zero,
                       border: Border.all(color: Colors.green.shade200),
                     ),
                     child: Row(
                       children: [
                         const Icon(Icons.phone_android,
-                            size: 18, color: Color(0xFF1E5128)),
+                            size: 18, color: Color(0xFFE4002B)),
                         const SizedBox(width: 8),
                         const Expanded(
                           child: Text(
                             'Wskazówka: Aby skanować fizyczne kody ISBN aparatem telefonu, możesz także pobrać naszą aplikację APK na Androida!',
                             style: TextStyle(
                               fontSize: 11,
-                              color: Color(0xFF1E5128),
+                              color: Color(0xFFE4002B),
                               fontWeight: FontWeight.w500,
                             ),
                           ),
@@ -484,7 +484,7 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFF1E5128),
+                              color: Color(0xFFE4002B),
                             ),
                           ),
                         ),
@@ -544,7 +544,7 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
                           ),
                           prefixIcon: const Icon(Icons.keyboard, size: 20),
                           border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.zero,
                           ),
                           contentPadding: const EdgeInsets.symmetric(
                             horizontal: 12,
@@ -562,7 +562,7 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
                     FilledButton(
                       style: FilledButton.styleFrom(
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.zero,
                         ),
                         padding: const EdgeInsets.symmetric(
                             horizontal: 16, vertical: 14),
@@ -649,7 +649,7 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
                       book: currentBook,
                       width: 80,
                       height: 120,
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.zero,
                     ),
                     const SizedBox(width: 14),
                     Expanded(
@@ -663,7 +663,7 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
                                     horizontal: 6, vertical: 2),
                                 decoration: BoxDecoration(
                                   color: Colors.green.shade50,
-                                  borderRadius: BorderRadius.circular(4),
+                                  borderRadius: BorderRadius.zero,
                                   border:
                                       Border.all(color: Colors.green.shade300),
                                 ),
@@ -826,7 +826,7 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
                       color: Colors.grey.shade50,
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.zero,
                       border: Border.all(color: Colors.grey.shade200),
                     ),
                     child: Column(
@@ -877,21 +877,21 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
                     ChoiceChip(
                       label: const Text('Wymiana lub sprzedaż'),
                       selected: selectedType == ListingType.both,
-                      selectedColor: const Color(0xFFD6E8D5),
+                      selectedColor: const Color(0xFFFCE8EC),
                       onSelected: (_) =>
                           setSheetState(() => selectedType = ListingType.both),
                     ),
                     ChoiceChip(
                       label: const Text('Tylko sprzedaż'),
                       selected: selectedType == ListingType.sale,
-                      selectedColor: const Color(0xFFD6E8D5),
+                      selectedColor: const Color(0xFFFCE8EC),
                       onSelected: (_) =>
                           setSheetState(() => selectedType = ListingType.sale),
                     ),
                     ChoiceChip(
                       label: const Text('Tylko wymiana'),
                       selected: selectedType == ListingType.exchange,
-                      selectedColor: const Color(0xFFD6E8D5),
+                      selectedColor: const Color(0xFFFCE8EC),
                       onSelected: (_) => setSheetState(
                           () => selectedType = ListingType.exchange),
                     ),
@@ -944,7 +944,7 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
                     return ChoiceChip(
                       label: Text(cond.label),
                       selected: selectedCondition == cond,
-                      selectedColor: const Color(0xFFD6E8D5),
+                      selectedColor: const Color(0xFFFCE8EC),
                       onSelected: (_) =>
                           setSheetState(() => selectedCondition = cond),
                     );
@@ -958,13 +958,13 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   decoration: BoxDecoration(
                     color: Colors.grey.shade100,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.zero,
                     border: Border.all(color: Colors.grey.shade300),
                   ),
                   child: Row(
                     children: [
                       const Icon(Icons.location_on,
-                          size: 18, color: Color(0xFF1E5128)),
+                          size: 18, color: Color(0xFFE4002B)),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -992,7 +992,7 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
                               title: const Row(
                                 children: [
                                   Icon(Icons.location_city,
-                                      color: Color(0xFF1E5128)),
+                                      color: Color(0xFFE4002B)),
                                   SizedBox(width: 8),
                                   Text('Wybierz Twoje miasto'),
                                 ],
@@ -1020,7 +1020,7 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
                                                 provider.currentCity
                                                     .toLowerCase(),
                                             selectedColor:
-                                                const Color(0xFFD6E8D5),
+                                                const Color(0xFFFCE8EC),
                                             onSelected: (_) {
                                               provider.setUserLocation(
                                                 cityName: c.name,
@@ -1131,10 +1131,10 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
                   width: double.infinity,
                   child: FilledButton.icon(
                     style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFF1E5128),
+                      backgroundColor: const Color(0xFFE4002B),
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.zero,
                       ),
                     ),
                     icon: const Icon(Icons.campaign),
@@ -1196,7 +1196,7 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 13),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.zero,
                       ),
                     ),
                     icon: const Icon(Icons.library_books),

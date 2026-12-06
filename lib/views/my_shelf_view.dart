@@ -48,7 +48,7 @@ class _MyShelfViewState extends State<MyShelfView>
     showDialog(
       context: context,
       builder: (ctx) => Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.zero),
         insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
         child: ConstrainedBox(
           constraints: BoxConstraints(
@@ -85,7 +85,7 @@ class _MyShelfViewState extends State<MyShelfView>
                   icon: provider.isAuthenticated
                       ? CircleAvatar(
                           radius: 13,
-                          backgroundColor: const Color(0xFF1E5128),
+                          backgroundColor: const Color(0xFFE4002B),
                           child: Text(
                             provider.currentUser!.initials,
                             style: const TextStyle(
@@ -189,7 +189,7 @@ class _MyShelfViewState extends State<MyShelfView>
           color: isDark
               ? Colors.green.shade900.withOpacity(0.3)
               : Colors.green.shade50.withOpacity(0.7),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.zero,
           border: Border.all(
               color: isDark ? Colors.green.shade800 : Colors.green.shade200),
         ),
@@ -248,7 +248,7 @@ class _MyShelfViewState extends State<MyShelfView>
         color: isDark
             ? theme.colorScheme.surfaceContainer
             : const Color(0xFFFBFBFA),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.zero,
         border: Border.all(
             color: isDark ? Colors.grey.shade800 : Colors.grey.shade300),
       ),
@@ -309,7 +309,7 @@ class _MyShelfViewState extends State<MyShelfView>
                   size: 52,
                   color: isDark
                       ? theme.colorScheme.primary
-                      : const Color(0xFF1E5128)),
+                      : const Color(0xFFE4002B)),
             ),
             const SizedBox(height: 20),
             Text(
@@ -328,7 +328,7 @@ class _MyShelfViewState extends State<MyShelfView>
               icon: const Icon(Icons.login_rounded),
               label: const Text('Zaloguj się'),
               style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF1E5128),
+                backgroundColor: const Color(0xFFE4002B),
                 padding:
                     const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
               ),
@@ -430,7 +430,7 @@ class _MyShelfViewState extends State<MyShelfView>
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: Colors.teal.shade50,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.zero,
             border: Border.all(color: Colors.teal.shade100),
           ),
           child: Row(
@@ -533,7 +533,7 @@ class _MyShelfViewState extends State<MyShelfView>
                 Row(
                   children: [
                     const Icon(Icons.edit_note,
-                        size: 24, color: Color(0xFF1E5128)),
+                        size: 24, color: Color(0xFFE4002B)),
                     const SizedBox(width: 8),
                     const Text(
                       'Edytuj książkę na półce',
@@ -567,21 +567,21 @@ class _MyShelfViewState extends State<MyShelfView>
                     ChoiceChip(
                       label: const Text('Wymiana lub sprzedaż'),
                       selected: selectedType == UserBookType.both,
-                      selectedColor: const Color(0xFFD6E8D5),
+                      selectedColor: const Color(0xFFFCE8EC),
                       onSelected: (_) => setSheetState(
                           () => selectedType = UserBookType.both),
                     ),
                     ChoiceChip(
                       label: const Text('Tylko sprzedaż'),
                       selected: selectedType == UserBookType.forSale,
-                      selectedColor: const Color(0xFFD6E8D5),
+                      selectedColor: const Color(0xFFFCE8EC),
                       onSelected: (_) => setSheetState(
                           () => selectedType = UserBookType.forSale),
                     ),
                     ChoiceChip(
                       label: const Text('Tylko wymiana'),
                       selected: selectedType == UserBookType.forExchange,
-                      selectedColor: const Color(0xFFD6E8D5),
+                      selectedColor: const Color(0xFFFCE8EC),
                       onSelected: (_) => setSheetState(
                           () => selectedType = UserBookType.forExchange),
                     ),
@@ -626,7 +626,7 @@ class _MyShelfViewState extends State<MyShelfView>
                     return ChoiceChip(
                       label: Text(cond.label),
                       selected: selectedCondition == cond,
-                      selectedColor: const Color(0xFFD6E8D5),
+                      selectedColor: const Color(0xFFFCE8EC),
                       onSelected: (_) =>
                           setSheetState(() => selectedCondition = cond),
                     );
@@ -642,7 +642,7 @@ class _MyShelfViewState extends State<MyShelfView>
                       'Widoczne dla innych czytelników w Twoim mieście',
                       style: TextStyle(fontSize: 11)),
                   value: isListed,
-                  activeColor: const Color(0xFF1E5128),
+                  activeColor: const Color(0xFFE4002B),
                   onChanged: (val) => setSheetState(() => isListed = val),
                 ),
                 const SizedBox(height: 8),
@@ -666,7 +666,7 @@ class _MyShelfViewState extends State<MyShelfView>
                     const SizedBox(width: 8),
                     FilledButton(
                       style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFF1E5128)),
+                          backgroundColor: const Color(0xFFE4002B)),
                       onPressed: () {
                         final modResult = ContentFilterService.checkFields(
                           [titleCtrl.text, authorCtrl.text],
@@ -736,13 +736,13 @@ class _MyShelfViewState extends State<MyShelfView>
           ? EdgeInsets.zero
           : const EdgeInsets.symmetric(vertical: 6),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.zero,
         side: BorderSide(
           color: ub.isListed ? Colors.green.shade400 : Colors.grey.shade200,
         ),
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.zero,
         onTap: provider.isAuthenticated
             ? () => _openEditUserBookModal(context, provider, ub)
             : () => AuthDialog.show(context),
@@ -756,7 +756,7 @@ class _MyShelfViewState extends State<MyShelfView>
                 book: ub.book,
                 width: 68,
                 height: 100,
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.zero,
               ),
               const SizedBox(width: 14),
 
@@ -777,7 +777,7 @@ class _MyShelfViewState extends State<MyShelfView>
                             color: ub.type == UserBookType.forExchange
                                 ? Colors.indigo.shade50
                                 : Colors.teal.shade50,
-                            borderRadius: BorderRadius.circular(4),
+                            borderRadius: BorderRadius.zero,
                           ),
                           child: Text(
                             ub.type.label,
@@ -796,7 +796,7 @@ class _MyShelfViewState extends State<MyShelfView>
                             style: const TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFF1E5128),
+                              color: Color(0xFFE4002B),
                             ),
                           ),
                         // Listed badge
@@ -807,7 +807,7 @@ class _MyShelfViewState extends State<MyShelfView>
                             color: ub.isListed
                                 ? Colors.green.shade50
                                 : Colors.grey.shade100,
-                            borderRadius: BorderRadius.circular(4),
+                            borderRadius: BorderRadius.zero,
                             border: Border.all(
                               color: ub.isListed
                                   ? Colors.green.shade300
@@ -1070,7 +1070,7 @@ class _MyShelfViewState extends State<MyShelfView>
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: Colors.purple.shade50,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.zero,
             border: Border.all(color: Colors.purple.shade100),
           ),
           child: Row(
@@ -1193,13 +1193,13 @@ class _MyShelfViewState extends State<MyShelfView>
       elevation: 1,
       margin: isGrid ? EdgeInsets.zero : const EdgeInsets.symmetric(vertical: 6),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.zero,
         side: BorderSide(
-          color: isDark ? const Color(0xFF28352A) : Colors.grey.shade200,
+          color: isDark ? const Color(0xFF27272B) : Colors.grey.shade200,
         ),
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.zero,
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute(
             builder: (_) => ListingDetailScreen(listing: listing),
@@ -1228,7 +1228,7 @@ class _MyShelfViewState extends State<MyShelfView>
                               horizontal: 7, vertical: 2),
                           decoration: BoxDecoration(
                             color: Colors.green.shade50,
-                            borderRadius: BorderRadius.circular(6),
+                            borderRadius: BorderRadius.zero,
                           ),
                           child: Text(
                             priceText,
@@ -1305,7 +1305,7 @@ class _MyShelfViewState extends State<MyShelfView>
           ? EdgeInsets.zero
           : const EdgeInsets.symmetric(vertical: 6),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.zero,
         side: BorderSide(
           color: matches.isNotEmpty
               ? Colors.green.shade400
@@ -1326,7 +1326,7 @@ class _MyShelfViewState extends State<MyShelfView>
                   width: 60,
                   height: 90,
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: BorderRadius.zero,
                     color: Colors.grey.shade200,
                   ),
                   clipBehavior: Clip.antiAlias,
@@ -1406,7 +1406,7 @@ class _MyShelfViewState extends State<MyShelfView>
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
                   color: Colors.green.shade50,
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.zero,
                   border: Border.all(color: Colors.green.shade200),
                 ),
                 child: Row(
@@ -1483,7 +1483,7 @@ class _MyShelfViewState extends State<MyShelfView>
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
         color: color.withOpacity(0.12),
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.zero,
       ),
       child: Text(
         'Priorytet: ${priority.label}',

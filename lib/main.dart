@@ -15,30 +15,37 @@ void main() async {
 class CzytellaApp extends StatelessWidget {
   const CzytellaApp({super.key});
 
+  static const Color swissRed = Color(0xFFE4002B);
+  static const Color swissWhite = Color(0xFFFFFFFF);
+  static const Color swissNeutral = Color(0xFFF7F7F8);
+  static const Color swissInk = Color(0xFF0A0A0B);
+  static const Color swissMutedInk = Color(0xFF52525B);
+  static const Color swissHairline = Color(0xFFE2E2E6);
+
+  static const Color swissDarkBg = Color(0xFF0D0D0E);
+  static const Color swissDarkSurface = Color(0xFF141416);
+  static const Color swissDarkHairline = Color(0xFF27272B);
+
   static const List<String> _fontFallback = [
-    'Plus Jakarta Sans',
-    'Inter',
-    'Segoe UI',
-    'Roboto',
     'Helvetica Neue',
+    'Inter',
     'Arial',
     'sans-serif',
   ];
 
   static const TextStyle _buttonTextStyle = TextStyle(
-    fontSize: 14,
-    fontWeight: FontWeight.w600,
-    letterSpacing: 0.1,
+    fontSize: 13,
+    fontWeight: FontWeight.w700,
+    letterSpacing: 0.3,
     fontFamilyFallback: _fontFallback,
   );
 
   static TextTheme _buildTextTheme(Brightness brightness) {
     final isDark = brightness == Brightness.dark;
-    final primaryInk =
-        isDark ? const Color(0xFFEEF3EE) : const Color(0xFF152218);
+    final primaryInk = isDark ? const Color(0xFFF4F4F5) : swissInk;
     final secondaryInk =
-        isDark ? const Color(0xFFC4CEC4) : const Color(0xFF334436);
-    final headingInk = isDark ? Colors.white : const Color(0xFF101C13);
+        isDark ? const Color(0xFFA1A1AA) : swissMutedInk;
+    final headingInk = isDark ? Colors.white : swissInk;
 
     TextStyle style({
       required double size,
@@ -161,191 +168,252 @@ class CzytellaApp extends StatelessWidget {
             theme: ThemeData(
               useMaterial3: true,
               brightness: Brightness.light,
-              scaffoldBackgroundColor: const Color(0xFFF4F4F0),
-              colorScheme: ColorScheme.fromSeed(
-                seedColor: const Color(0xFF1E5128),
-                brightness: Brightness.light,
-                primary: const Color(0xFF1E5128),
-                secondary: const Color(0xFF8C5523),
-                surface: const Color(0xFFFAFAF7),
-                onSurface: const Color(0xFF152218),
-                onSurfaceVariant: const Color(0xFF334436),
-                background: const Color(0xFFF4F4F0),
-                onBackground: const Color(0xFF152218),
+              scaffoldBackgroundColor: swissNeutral,
+              dividerColor: swissHairline,
+              colorScheme: const ColorScheme.light(
+                primary: swissRed,
+                onPrimary: Colors.white,
+                secondary: swissInk,
+                onSecondary: Colors.white,
+                surface: swissWhite,
+                onSurface: swissInk,
+                onSurfaceVariant: swissMutedInk,
+                outline: swissHairline,
               ),
               textTheme: lightTextTheme,
               filledButtonTheme: FilledButtonThemeData(
                 style: FilledButton.styleFrom(
+                  backgroundColor: swissRed,
+                  foregroundColor: Colors.white,
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.zero,
+                  ),
+                  elevation: 0,
                   textStyle: _buttonTextStyle,
                 ),
               ),
               outlinedButtonTheme: OutlinedButtonThemeData(
                 style: OutlinedButton.styleFrom(
+                  foregroundColor: swissInk,
+                  side: const BorderSide(color: swissInk, width: 1),
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.zero,
+                  ),
                   textStyle: _buttonTextStyle,
                 ),
               ),
               textButtonTheme: TextButtonThemeData(
                 style: TextButton.styleFrom(
+                  foregroundColor: swissRed,
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.zero,
+                  ),
                   textStyle: _buttonTextStyle,
                 ),
               ),
-              cardTheme: CardThemeData(
-                color: Colors.white,
-                elevation: 1.5,
+              cardTheme: const CardThemeData(
+                color: swissWhite,
+                elevation: 0,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.zero,
+                  side: BorderSide(color: swissHairline, width: 1),
                 ),
               ),
               appBarTheme: const AppBarTheme(
                 centerTitle: false,
                 elevation: 0,
-                scrolledUnderElevation: 1,
-                backgroundColor: Color(0xFFFAFAF7),
-                foregroundColor: Color(0xFF101C13),
+                scrolledUnderElevation: 0,
+                backgroundColor: swissWhite,
+                foregroundColor: swissInk,
               ),
               navigationBarTheme: NavigationBarThemeData(
-                indicatorColor: const Color(0xFFD6E8D5),
-                labelTextStyle: WidgetStateProperty.all(
-                  const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF152218),
+                backgroundColor: swissWhite,
+                elevation: 0,
+                indicatorColor: swissRed.withOpacity(0.10),
+                iconTheme: WidgetStateProperty.resolveWith((states) {
+                  if (states.contains(WidgetState.selected)) {
+                    return const IconThemeData(color: swissRed);
+                  }
+                  return const IconThemeData(color: swissMutedInk);
+                }),
+                labelTextStyle: WidgetStateProperty.resolveWith((states) {
+                  final selected = states.contains(WidgetState.selected);
+                  return TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: selected ? swissRed : swissMutedInk,
                     fontFamilyFallback: _fontFallback,
-                  ),
-                ),
+                  );
+                }),
               ),
               inputDecorationTheme: InputDecorationTheme(
                 filled: true,
-                fillColor: Colors.white,
+                fillColor: swissWhite,
                 labelStyle: const TextStyle(
-                  color: Color(0xFF2D3E30),
+                  color: swissMutedInk,
                   fontWeight: FontWeight.w500,
                   fontSize: 14,
                   fontFamilyFallback: _fontFallback,
                 ),
                 floatingLabelStyle: const TextStyle(
-                  color: Color(0xFF1E5128),
-                  fontWeight: FontWeight.w600,
+                  color: swissRed,
+                  fontWeight: FontWeight.w700,
                   fontSize: 14,
                   fontFamilyFallback: _fontFallback,
                 ),
                 hintStyle: const TextStyle(
-                  color: Color(0xFF5A6B5D),
+                  color: swissMutedInk,
                   fontWeight: FontWeight.w400,
                   fontSize: 14,
                   fontFamilyFallback: _fontFallback,
                 ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: Colors.grey.shade300),
+                border: const OutlineInputBorder(
+                  borderRadius: BorderRadius.zero,
+                  borderSide: BorderSide(color: swissHairline, width: 1),
                 ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: Colors.grey.shade300),
+                enabledBorder: const OutlineInputBorder(
+                  borderRadius: BorderRadius.zero,
+                  borderSide: BorderSide(color: swissHairline, width: 1),
                 ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide:
-                      const BorderSide(color: Color(0xFF1E5128), width: 1.8),
+                focusedBorder: const OutlineInputBorder(
+                  borderRadius: BorderRadius.zero,
+                  borderSide: BorderSide(color: swissInk, width: 1.5),
+                ),
+              ),
+              dividerTheme: const DividerThemeData(
+                color: swissHairline,
+                thickness: 1,
+                space: 1,
+              ),
+              dialogTheme: const DialogThemeData(
+                backgroundColor: swissWhite,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.zero,
+                  side: BorderSide(color: swissInk, width: 1),
                 ),
               ),
             ),
             darkTheme: ThemeData(
               useMaterial3: true,
               brightness: Brightness.dark,
-              scaffoldBackgroundColor: const Color(0xFF121612),
-              colorScheme: ColorScheme.fromSeed(
-                seedColor: const Color(0xFF4E9F3D),
-                brightness: Brightness.dark,
-                primary: const Color(0xFF5DBB4D),
+              scaffoldBackgroundColor: swissDarkBg,
+              dividerColor: swissDarkHairline,
+              colorScheme: const ColorScheme.dark(
+                primary: swissRed,
                 onPrimary: Colors.white,
-                secondary: const Color(0xFFD49B6A),
-                onSecondary: Colors.white,
-                surface: const Color(0xFF1B231C),
-                onSurface: const Color(0xFFEEF3EE),
-                onSurfaceVariant: const Color(0xFFC4CEC4),
-                background: const Color(0xFF121612),
-                onBackground: const Color(0xFFEEF3EE),
+                secondary: Colors.white,
+                onSecondary: swissDarkBg,
+                surface: swissDarkSurface,
+                onSurface: Color(0xFFF4F4F5),
+                onSurfaceVariant: Color(0xFFA1A1AA),
+                outline: swissDarkHairline,
               ),
               textTheme: darkTextTheme,
-              chipTheme: ChipThemeData(
-                backgroundColor: const Color(0xFF1F2B20),
-                selectedColor: const Color(0xFF2E6B32),
-                disabledColor: const Color(0xFF161E17),
-                labelStyle: const TextStyle(color: Color(0xFFE2E8E2), fontSize: 12),
-                secondaryLabelStyle: const TextStyle(color: Colors.white, fontSize: 12),
-                side: const BorderSide(color: Color(0xFF2E3D30)),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              chipTheme: const ChipThemeData(
+                backgroundColor: swissDarkSurface,
+                selectedColor: swissRed,
+                disabledColor: swissDarkBg,
+                labelStyle: TextStyle(color: Color(0xFFF4F4F5), fontSize: 12),
+                secondaryLabelStyle: TextStyle(color: Colors.white, fontSize: 12),
+                side: BorderSide(color: swissDarkHairline),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.zero),
               ),
               filledButtonTheme: FilledButtonThemeData(
                 style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF2E7D32),
+                  backgroundColor: swissRed,
                   foregroundColor: Colors.white,
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.zero,
+                  ),
+                  elevation: 0,
                   textStyle: _buttonTextStyle,
                 ),
               ),
               outlinedButtonTheme: OutlinedButtonThemeData(
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFF86E875),
-                  side: const BorderSide(color: Color(0xFF4E9F3D)),
+                  foregroundColor: Colors.white,
+                  side: const BorderSide(color: Color(0xFFF4F4F5), width: 1),
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.zero,
+                  ),
                   textStyle: _buttonTextStyle,
                 ),
               ),
               textButtonTheme: TextButtonThemeData(
                 style: TextButton.styleFrom(
+                  foregroundColor: swissRed,
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.zero,
+                  ),
                   textStyle: _buttonTextStyle,
                 ),
               ),
-              cardTheme: CardThemeData(
-                color: const Color(0xFF1B231C),
-                elevation: 1.5,
+              cardTheme: const CardThemeData(
+                color: swissDarkSurface,
+                elevation: 0,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.zero,
+                  side: BorderSide(color: swissDarkHairline, width: 1),
                 ),
               ),
               appBarTheme: const AppBarTheme(
                 centerTitle: false,
                 elevation: 0,
-                scrolledUnderElevation: 1,
-                backgroundColor: Color(0xFF171E17),
+                scrolledUnderElevation: 0,
+                backgroundColor: swissDarkSurface,
                 foregroundColor: Colors.white,
               ),
               navigationBarTheme: NavigationBarThemeData(
-                backgroundColor: const Color(0xFF141914),
-                indicatorColor: const Color(0xFF264028),
-                labelTextStyle: WidgetStateProperty.all(
-                  const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.white,
+                backgroundColor: swissDarkSurface,
+                elevation: 0,
+                indicatorColor: swissRed.withOpacity(0.18),
+                iconTheme: WidgetStateProperty.resolveWith((states) {
+                  if (states.contains(WidgetState.selected)) {
+                    return const IconThemeData(color: swissRed);
+                  }
+                  return const IconThemeData(color: Color(0xFFA1A1AA));
+                }),
+                labelTextStyle: WidgetStateProperty.resolveWith((states) {
+                  final selected = states.contains(WidgetState.selected);
+                  return TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: selected ? swissRed : const Color(0xFFA1A1AA),
                     fontFamilyFallback: _fontFallback,
-                  ),
-                ),
+                  );
+                }),
               ),
-              inputDecorationTheme: InputDecorationTheme(
+              inputDecorationTheme: const InputDecorationTheme(
                 filled: true,
-                fillColor: const Color(0xFF1B231C),
-                hintStyle: const TextStyle(color: Color(0xFF8E9E8E)),
+                fillColor: swissDarkSurface,
+                hintStyle: TextStyle(color: Color(0xFFA1A1AA)),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: Color(0xFF2E3D30)),
+                  borderRadius: BorderRadius.zero,
+                  borderSide: BorderSide(color: swissDarkHairline),
                 ),
                 enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: Color(0xFF2E3D30)),
+                  borderRadius: BorderRadius.zero,
+                  borderSide: BorderSide(color: swissDarkHairline),
                 ),
                 focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide:
-                      const BorderSide(color: Color(0xFF5DBB4D), width: 1.8),
+                  borderRadius: BorderRadius.zero,
+                  borderSide: BorderSide(color: Colors.white, width: 1.5),
                 ),
               ),
-              dividerTheme: const DividerThemeData(color: Color(0xFF2E3D30)),
+              dividerTheme: const DividerThemeData(
+                color: swissDarkHairline,
+                thickness: 1,
+                space: 1,
+              ),
               dialogTheme: const DialogThemeData(
-                backgroundColor: Color(0xFF1B231C),
+                backgroundColor: swissDarkSurface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.zero,
+                  side: BorderSide(color: swissDarkHairline, width: 1),
+                ),
               ),
               snackBarTheme: const SnackBarThemeData(
-                backgroundColor: Color(0xFF232E24),
+                backgroundColor: swissDarkSurface,
                 contentTextStyle: TextStyle(
                   color: Colors.white,
                   fontSize: 14,

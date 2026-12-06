@@ -487,7 +487,7 @@ $shareUrl'''
         return StatefulBuilder(
           builder: (ctx, setSheetState) => Dialog(
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(24),
+              borderRadius: BorderRadius.zero,
             ),
             insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
             child: ConstrainedBox(
@@ -506,8 +506,8 @@ $shareUrl'''
                         Icon(Icons.edit_note,
                             size: 24,
                             color: isDark
-                                ? const Color(0xFF86E875)
-                                : const Color(0xFF1E5128)),
+                                ? const Color(0xFFE4002B)
+                                : const Color(0xFFE4002B)),
                         const SizedBox(width: 8),
                         const Expanded(
                           child: Text(
@@ -562,7 +562,7 @@ $shareUrl'''
                         selected: selectedType == ListingType.both,
                         selectedColor: isDark
                             ? const Color(0xFF2E6B32)
-                            : const Color(0xFFD6E8D5),
+                            : const Color(0xFFFCE8EC),
                         onSelected: (_) =>
                             setSheetState(() => selectedType = ListingType.both),
                       ),
@@ -571,7 +571,7 @@ $shareUrl'''
                         selected: selectedType == ListingType.sale,
                         selectedColor: isDark
                             ? const Color(0xFF2E6B32)
-                            : const Color(0xFFD6E8D5),
+                            : const Color(0xFFFCE8EC),
                         onSelected: (_) =>
                             setSheetState(() => selectedType = ListingType.sale),
                       ),
@@ -580,7 +580,7 @@ $shareUrl'''
                         selected: selectedType == ListingType.exchange,
                         selectedColor: isDark
                             ? const Color(0xFF2E6B32)
-                            : const Color(0xFFD6E8D5),
+                            : const Color(0xFFFCE8EC),
                         onSelected: (_) => setSheetState(
                             () => selectedType = ListingType.exchange),
                       ),
@@ -632,7 +632,7 @@ $shareUrl'''
                         selected: selectedCondition == cond,
                         selectedColor: isDark
                             ? const Color(0xFF2E6B32)
-                            : const Color(0xFFD6E8D5),
+                            : const Color(0xFFFCE8EC),
                         onSelected: (_) =>
                             setSheetState(() => selectedCondition = cond),
                       );
@@ -646,8 +646,8 @@ $shareUrl'''
                       Icon(Icons.location_on,
                           size: 18,
                           color: isDark
-                              ? const Color(0xFF86E875)
-                              : const Color(0xFF1E5128)),
+                              ? const Color(0xFFE4002B)
+                              : const Color(0xFFE4002B)),
                       const SizedBox(width: 6),
                     Text(
                       'Miasto: $selectedCity',
@@ -729,7 +729,7 @@ $shareUrl'''
                     const SizedBox(width: 8),
                     FilledButton(
                       style: FilledButton.styleFrom(
-                        backgroundColor: isDark ? const Color(0xFF2E7D32) : const Color(0xFF1E5128),
+                        backgroundColor: isDark ? const Color(0xFFE4002B) : const Color(0xFFE4002B),
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(
                             horizontal: 20, vertical: 12),
@@ -936,8 +936,8 @@ $shareUrl'''
                     Icon(Icons.verified_user_outlined,
                         size: 16,
                         color: isDark
-                            ? const Color(0xFF86E875)
-                            : const Color(0xFF1E5128)),
+                            ? const Color(0xFFE4002B)
+                            : const Color(0xFFE4002B)),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -947,7 +947,7 @@ $shareUrl'''
                           fontWeight: FontWeight.bold,
                           color: isDark
                               ? const Color(0xFFA5F098)
-                              : const Color(0xFF1E5128),
+                              : const Color(0xFFE4002B),
                         ),
                       ),
                     ),
@@ -961,15 +961,15 @@ $shareUrl'''
                       icon: Icon(Icons.edit,
                           size: 13,
                           color: isDark
-                              ? const Color(0xFF86E875)
-                              : const Color(0xFF1E5128)),
+                              ? const Color(0xFFE4002B)
+                              : const Color(0xFFE4002B)),
                       label: Text('Edytuj',
                           style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.bold,
                               color: isDark
-                                  ? const Color(0xFF86E875)
-                                  : const Color(0xFF1E5128))),
+                                  ? const Color(0xFFE4002B)
+                                  : const Color(0xFFE4002B))),
                       onPressed: () =>
                           _openEditListingDialog(context, provider),
                     ),
@@ -982,12 +982,12 @@ $shareUrl'''
               decoration: BoxDecoration(
                 color: theme.colorScheme.surfaceVariant.withOpacity(0.35),
                 borderRadius: isDesktop
-                    ? BorderRadius.circular(18)
+                    ? BorderRadius.zero
                     : BorderRadius.zero,
                 border: isDesktop
                     ? Border.all(
                         color: isDark
-                            ? const Color(0xFF28352A)
+                            ? const Color(0xFF27272B)
                             : Colors.grey.shade200,
                       )
                     : null,
@@ -1004,7 +1004,7 @@ $shareUrl'''
                     book: _currentListing.book,
                     width: coverWidth,
                     height: coverHeight,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.zero,
                     boxShadow: [
                       BoxShadow(
                         color: Colors.black.withOpacity(0.18),
@@ -1049,9 +1049,9 @@ $shareUrl'''
                           padding: const EdgeInsets.symmetric(
                               horizontal: 8, vertical: 3),
                           decoration: BoxDecoration(
-                            color: isDark ? const Color(0xFF1B231C) : Colors.white,
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(color: isDark ? const Color(0xFF28352A) : Colors.grey.shade300),
+                            color: isDark ? const Color(0xFF141416) : Colors.white,
+                            borderRadius: BorderRadius.zero,
+                            border: Border.all(color: isDark ? const Color(0xFF27272B) : Colors.grey.shade300),
                           ),
                           child: Text(
                             'Stan: ${_currentListing.book.condition.label}',
@@ -1099,7 +1099,7 @@ $shareUrl'''
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: BoxDecoration(
                   color: isDark ? const Color(0xFF162E18) : Colors.green.shade50,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.zero,
                   border: Border.all(color: isDark ? const Color(0xFF28552D) : Colors.green.shade300),
                 ),
                 child: Row(
@@ -1111,7 +1111,7 @@ $shareUrl'''
                         shape: BoxShape.circle,
                       ),
                       child: Icon(Icons.near_me,
-                          size: 18, color: isDark ? const Color(0xFF86E875) : Colors.green.shade900),
+                          size: 18, color: isDark ? const Color(0xFFE4002B) : Colors.green.shade900),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -1123,7 +1123,7 @@ $shareUrl'''
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 13,
-                              color: isDark ? const Color(0xFF86E875) : Colors.green.shade900,
+                              color: isDark ? const Color(0xFFE4002B) : Colors.green.shade900,
                             ),
                           ),
                           Text(
@@ -1199,7 +1199,7 @@ $shareUrl'''
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
                         color: isDark ? const Color(0xFF2E2413) : Colors.amber.shade50,
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.zero,
                         border: Border.all(color: isDark ? const Color(0xFF5E4923) : Colors.amber.shade200),
                       ),
                       child: Text(
@@ -1262,13 +1262,13 @@ $shareUrl'''
                       margin: const EdgeInsets.only(bottom: 10),
                       decoration: BoxDecoration(
                         color: isDark ? const Color(0xFF162E18) : Colors.green.shade50,
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.zero,
                         border: Border.all(color: isDark ? const Color(0xFF28552D) : Colors.green.shade200),
                       ),
                       child: Row(
                         children: [
                           Icon(Icons.info_outline,
-                              size: 15, color: isDark ? const Color(0xFF86E875) : Colors.green.shade900),
+                              size: 15, color: isDark ? const Color(0xFFE4002B) : Colors.green.shade900),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
@@ -1299,7 +1299,7 @@ $shareUrl'''
                               side: const BorderSide(color: Colors.red),
                               padding: const EdgeInsets.symmetric(vertical: 14),
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
+                                borderRadius: BorderRadius.zero,
                               ),
                             ),
                             onPressed: () =>
@@ -1315,11 +1315,11 @@ $shareUrl'''
                               style: TextStyle(fontWeight: FontWeight.bold),
                             ),
                             style: FilledButton.styleFrom(
-                              backgroundColor: isDark ? const Color(0xFF2E7D32) : const Color(0xFF1E5128),
+                              backgroundColor: isDark ? const Color(0xFFE4002B) : const Color(0xFFE4002B),
                               foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(vertical: 14),
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
+                                borderRadius: BorderRadius.zero,
                               ),
                             ),
                             onPressed: () =>
@@ -1346,11 +1346,11 @@ $shareUrl'''
                                 style: const TextStyle(fontWeight: FontWeight.bold),
                               ),
                               style: FilledButton.styleFrom(
-                                backgroundColor: const Color(0xFF1E5128),
+                                backgroundColor: const Color(0xFFE4002B),
                                 foregroundColor: Colors.white,
                                 padding: const EdgeInsets.symmetric(vertical: 14),
                                 shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
+                                  borderRadius: BorderRadius.zero,
                                 ),
                               ),
                               onPressed: () {
@@ -1382,7 +1382,7 @@ $shareUrl'''
                                 side: BorderSide(color: Colors.teal.shade700),
                                 padding: const EdgeInsets.symmetric(vertical: 14),
                                 shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
+                                  borderRadius: BorderRadius.zero,
                                 ),
                               ),
                               onPressed: () {
@@ -1411,11 +1411,11 @@ $shareUrl'''
                               icon: const Icon(Icons.swap_horiz),
                               label: const Text('Zaproponuj wymianę'),
                               style: OutlinedButton.styleFrom(
-                                foregroundColor: isDark ? const Color(0xFF86E875) : const Color(0xFF1E5128),
-                                side: BorderSide(color: isDark ? const Color(0xFF4E9F3D) : const Color(0xFF1E5128)),
+                                foregroundColor: isDark ? const Color(0xFFE4002B) : const Color(0xFFE4002B),
+                                side: BorderSide(color: isDark ? const Color(0xFFE4002B) : const Color(0xFFE4002B)),
                                 padding: const EdgeInsets.symmetric(vertical: 14),
                                 shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
+                                  borderRadius: BorderRadius.zero,
                                 ),
                               ),
                               onPressed: () {
@@ -1442,11 +1442,11 @@ $shareUrl'''
                             icon: const Icon(Icons.chat_outlined),
                             label: const Text('Napisz na czacie'),
                             style: FilledButton.styleFrom(
-                              backgroundColor: isDark ? const Color(0xFF2E7D32) : const Color(0xFF1E5128),
+                              backgroundColor: isDark ? const Color(0xFFE4002B) : const Color(0xFFE4002B),
                               foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(vertical: 14),
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
+                                borderRadius: BorderRadius.zero,
                               ),
                             ),
                             onPressed: () {
@@ -1489,7 +1489,7 @@ $shareUrl'''
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
           color: isDark ? const Color(0xFF1E284A) : Colors.indigo.shade100,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.zero,
         ),
         child: Text(
           'Tylko wymiana',
@@ -1505,7 +1505,7 @@ $shareUrl'''
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
           color: isDark ? const Color(0xFF113834) : Colors.teal.shade100,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.zero,
         ),
         child: Text(
           'Sprzedaż: ${listing.price?.toStringAsFixed(0) ?? "--"} PLN',
@@ -1521,7 +1521,7 @@ $shareUrl'''
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
           color: isDark ? const Color(0xFF382A13) : Colors.amber.shade100,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.zero,
         ),
         child: Text(
           'Wymiana lub sprzedaż (${listing.price?.toStringAsFixed(0) ?? "--"} PLN)',
@@ -1544,12 +1544,12 @@ $shareUrl'''
       decoration: BoxDecoration(
         color: isMine
             ? (isDark ? const Color(0xFF162E18) : Colors.green.shade50)
-            : (isDark ? const Color(0xFF1B231C) : Colors.grey.shade50),
-        borderRadius: BorderRadius.circular(12),
+            : (isDark ? const Color(0xFF141416) : Colors.grey.shade50),
+        borderRadius: BorderRadius.zero,
         border: Border.all(
           color: isMine
               ? (isDark ? const Color(0xFF28552D) : Colors.green.shade200)
-              : (isDark ? const Color(0xFF28352A) : Colors.grey.shade200),
+              : (isDark ? const Color(0xFF27272B) : Colors.grey.shade200),
         ),
       ),
       child: Row(
@@ -1557,7 +1557,7 @@ $shareUrl'''
           CircleAvatar(
             radius: 22,
             backgroundColor: isMine
-                ? (isDark ? const Color(0xFF2E7D32) : const Color(0xFF1E5128))
+                ? (isDark ? const Color(0xFFE4002B) : const Color(0xFFE4002B))
                 : (isDark ? const Color(0xFF1C3A35) : Colors.teal.shade100),
             child: Builder(
               builder: (_) {
@@ -1620,7 +1620,7 @@ $shareUrl'''
                           color: isDark
                               ? const Color(0xFF2E5E33)
                               : Colors.green.shade200,
-                          borderRadius: BorderRadius.circular(6),
+                          borderRadius: BorderRadius.zero,
                         ),
                         child: Text('Autor',
                             style: TextStyle(
@@ -1681,7 +1681,7 @@ $shareUrl'''
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 minimumSize: Size.zero,
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                foregroundColor: isDark ? const Color(0xFF86E875) : const Color(0xFF1E5128),
+                foregroundColor: isDark ? const Color(0xFFE4002B) : const Color(0xFFE4002B),
               ),
               icon: Icon(
                 provider.isAuthenticated ? Icons.rate_review_outlined : Icons.lock_outline,
@@ -1777,7 +1777,7 @@ $shareUrl'''
                       labelText: 'Komentarz *',
                       hintText: 'Opisz przebieg transakcji lub kontakt ze sprzedawcą...',
                       border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.zero,
                       ),
                     ),
                   ),
@@ -1798,7 +1798,7 @@ $shareUrl'''
               ),
               FilledButton(
                 style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF1E5128),
+                  backgroundColor: const Color(0xFFE4002B),
                 ),
                 onPressed: isSubmitting
                     ? null
@@ -1869,10 +1869,10 @@ $shareUrl'''
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1B231C) : Colors.grey.shade50,
-        borderRadius: BorderRadius.circular(12),
+        color: isDark ? const Color(0xFF141416) : Colors.grey.shade50,
+        borderRadius: BorderRadius.zero,
         border: Border.all(
-          color: isDark ? const Color(0xFF28352A) : Colors.grey.shade200,
+          color: isDark ? const Color(0xFF27272B) : Colors.grey.shade200,
         ),
       ),
       child: Column(
@@ -1900,7 +1900,7 @@ $shareUrl'''
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                       minimumSize: Size.zero,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      foregroundColor: isDark ? const Color(0xFF86E875) : const Color(0xFF1E5128),
+                      foregroundColor: isDark ? const Color(0xFFE4002B) : const Color(0xFFE4002B),
                     ),
                     onPressed: () => AuthDialog.show(context),
                     icon: const Icon(Icons.lock_outline, size: 15),
@@ -1915,7 +1915,7 @@ $shareUrl'''
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                       minimumSize: Size.zero,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      foregroundColor: isDark ? const Color(0xFF86E875) : const Color(0xFF1E5128),
+                      foregroundColor: isDark ? const Color(0xFFE4002B) : const Color(0xFFE4002B),
                     ),
                     onPressed: () => AuthDialog.show(context),
                     child: const Text(
@@ -1957,7 +1957,7 @@ $shareUrl'''
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
                     color: isDark ? Colors.white.withOpacity(0.04) : Colors.white,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.zero,
                     border: Border.all(
                       color: isDark ? Colors.grey.shade800 : Colors.grey.shade200,
                     ),
@@ -2026,9 +2026,9 @@ $shareUrl'''
           width: double.infinity,
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF1B231C) : Colors.grey.shade50,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: isDark ? const Color(0xFF28352A) : Colors.grey.shade200),
+            color: isDark ? const Color(0xFF141416) : Colors.grey.shade50,
+            borderRadius: BorderRadius.zero,
+            border: Border.all(color: isDark ? const Color(0xFF27272B) : Colors.grey.shade200),
           ),
           child: Column(
             children: [
@@ -2158,16 +2158,16 @@ $shareUrl'''
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.zero,
                       border: Border.all(
-                        color: isDark ? const Color(0xFF28352A) : Colors.grey.shade300,
+                        color: isDark ? const Color(0xFF27272B) : Colors.grey.shade300,
                       ),
                     ),
                     child: DropdownButtonHideUnderline(
                       child: DropdownButton<UserBook>(
                         isExpanded: true,
                         value: selectedUserBook,
-                        dropdownColor: isDark ? const Color(0xFF1B231C) : null,
+                        dropdownColor: isDark ? const Color(0xFF141416) : null,
                         items: userBooks.map((ub) {
                           return DropdownMenuItem<UserBook>(
                             value: ub,
@@ -2204,7 +2204,7 @@ $shareUrl'''
                       icon: const Icon(Icons.send),
                       label: const Text('Wyślij propozycję na czacie'),
                       style: FilledButton.styleFrom(
-                        backgroundColor: isDark ? const Color(0xFF2E7D32) : const Color(0xFF1E5128),
+                        backgroundColor: isDark ? const Color(0xFFE4002B) : const Color(0xFFE4002B),
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(vertical: 14),
                       ),

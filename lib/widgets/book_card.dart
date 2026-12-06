@@ -37,55 +37,31 @@ class _ListingCardState extends State<ListingCard> {
     final distanceKm = provider.getDistanceFromUser(listing);
     final isNearby = !isForeign && distanceKm <= 5.0;
 
-    final highlightColor =
-        isDark ? const Color(0xFF66BB6A) : const Color(0xFF2E7D32);
+    final highlightColor = theme.colorScheme.primary;
+    final hairline = theme.dividerColor;
     final borderColor = _isHovered
         ? highlightColor
-        : (isNearby
-            ? (isDark ? Colors.green.shade600 : Colors.green.shade400)
-            : (isDark ? Colors.grey.shade800 : Colors.grey.shade200));
+        : (isNearby ? highlightColor.withOpacity(0.55) : hairline);
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _isHovered = true),
       onExit: (_) => setState(() => _isHovered = false),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOutCubic,
-        transform: Matrix4.translationValues(0, _isHovered ? -3 : 0, 0),
+        duration: const Duration(milliseconds: 140),
         margin: widget.margin ??
-            const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: _isHovered
-              ? [
-                  BoxShadow(
-                    color: highlightColor.withOpacity(isDark ? 0.28 : 0.22),
-                    blurRadius: 16,
-                    offset: const Offset(0, 6),
-                  ),
-                ]
-              : [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(isDark ? 0.2 : 0.05),
-                    blurRadius: 6,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-        ),
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
         child: Material(
           color: _isHovered
-              ? (isDark
-                  ? Color.alphaBlend(
-                      highlightColor.withOpacity(0.10), theme.cardColor)
-                  : Color.alphaBlend(
-                      highlightColor.withOpacity(0.04), theme.cardColor))
+              ? Color.alphaBlend(
+                  highlightColor.withOpacity(isDark ? 0.08 : 0.03),
+                  theme.cardColor)
               : theme.cardColor,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.zero,
             side: BorderSide(
               color: borderColor,
-              width: _isHovered ? 1.6 : (isNearby ? 1.2 : 1.0),
+              width: _isHovered ? 1.5 : 1.0,
             ),
           ),
           clipBehavior: Clip.antiAlias,
@@ -126,35 +102,17 @@ class _ListingCardState extends State<ListingCard> {
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 6, vertical: 2),
                             decoration: BoxDecoration(
-                              color: theme.brightness == Brightness.dark
-                                  ? Colors.green.shade900.withOpacity(0.3)
-                                  : Colors.green.shade50,
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(
-                                  color: theme.brightness == Brightness.dark
-                                      ? Colors.green.shade800
-                                      : Colors.green.shade300,
-                                  width: 0.8),
+                              color: highlightColor,
                             ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.flash_on,
-                                    size: 11,
-                                    color: theme.brightness == Brightness.dark
-                                        ? Colors.green.shade300
-                                        : Colors.green.shade800),
-                                Text(
-                                  '< 5 km',
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.bold,
-                                    color: theme.brightness == Brightness.dark
-                                        ? Colors.green.shade300
-                                        : Colors.green.shade800,
-                                  ),
-                                ),
-                              ],
+                            child: const Text(
+                              '< 5 KM',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.5,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                                color: Colors.white,
+                              ),
                             ),
                           ),
                       ],
@@ -193,18 +151,14 @@ class _ListingCardState extends State<ListingCard> {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 6, vertical: 2),
                           decoration: BoxDecoration(
-                            color: theme.brightness == Brightness.dark
-                                ? theme.colorScheme.surfaceContainerHighest
-                                : Colors.grey.shade100,
-                            borderRadius: BorderRadius.circular(4),
+                            border: Border.all(color: theme.dividerColor),
                           ),
                           child: Text(
                             listing.book.condition.label,
                             style: TextStyle(
                               fontSize: 11,
-                              color: theme.brightness == Brightness.dark
-                                  ? Colors.grey.shade300
-                                  : Colors.grey.shade800,
+                              fontWeight: FontWeight.w500,
+                              color: theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
                         ),
@@ -231,30 +185,25 @@ class _ListingCardState extends State<ListingCard> {
                     // Location, distance, views & favorites
                     Row(
                       children: [
-                        Icon(Icons.location_on,
+                        Icon(Icons.location_on_outlined,
                             size: 13,
                             color: isNearby
-                                ? (theme.brightness == Brightness.dark
-                                    ? Colors.green.shade400
-                                    : Colors.green.shade700)
-                                : Colors.blueGrey),
-                        const SizedBox(width: 2),
+                                ? highlightColor
+                                : theme.colorScheme.onSurfaceVariant),
+                        const SizedBox(width: 3),
                         Expanded(
                           child: Text(
                             isForeign
                                 ? '${listing.city}${listing.district != null ? ", ${listing.district!.split(" ").first}" : ""}'
-                                : '${listing.city}${listing.district != null ? ", ${listing.district!.split(" ").first}" : ""} • ${DistanceService.formatDistance(distanceKm)}',
+                                : '${listing.city}${listing.district != null ? ", ${listing.district!.split(" ").first}" : ""} · ${DistanceService.formatDistance(distanceKm)}',
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight:
-                                  isNearby ? FontWeight.w600 : FontWeight.normal,
+                                  isNearby ? FontWeight.w700 : FontWeight.w500,
+                              fontFeatures: const [FontFeature.tabularFigures()],
                               color: isNearby
-                                  ? (theme.brightness == Brightness.dark
-                                      ? Colors.green.shade300
-                                      : Colors.green.shade800)
-                                  : (theme.brightness == Brightness.dark
-                                      ? Colors.grey.shade400
-                                      : Colors.grey.shade700),
+                                  ? highlightColor
+                                  : theme.colorScheme.onSurfaceVariant,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -340,7 +289,6 @@ class _ListingCardState extends State<ListingCard> {
                           builder: (ctx) {
                             final inCart = provider.isInCart(listing.id);
                             return InkWell(
-                              borderRadius: BorderRadius.circular(8),
                               onTap: () {
                                 if (inCart) {
                                   CartDialog.show(context);
@@ -361,20 +309,12 @@ class _ListingCardState extends State<ListingCard> {
                                     horizontal: 10, vertical: 5),
                                 decoration: BoxDecoration(
                                   color: inCart
-                                      ? (isDark
-                                          ? const Color(0xFF2E7D32)
-                                          : const Color(0xFF1E5128))
-                                      : (isDark
-                                          ? Colors.teal.shade900
-                                              .withOpacity(0.45)
-                                          : Colors.teal.shade50),
-                                  borderRadius: BorderRadius.circular(8),
+                                      ? highlightColor
+                                      : Colors.transparent,
                                   border: Border.all(
                                     color: inCart
-                                        ? Colors.transparent
-                                        : (isDark
-                                            ? Colors.teal.shade700
-                                            : Colors.teal.shade300),
+                                        ? highlightColor
+                                        : theme.colorScheme.onSurface,
                                   ),
                                 ),
                                 child: Row(
@@ -383,25 +323,21 @@ class _ListingCardState extends State<ListingCard> {
                                     Icon(
                                       inCart
                                           ? Icons.shopping_cart_checkout
-                                          : Icons.add_shopping_cart_rounded,
+                                          : Icons.add_shopping_cart_outlined,
                                       size: 14,
                                       color: inCart
                                           ? Colors.white
-                                          : (isDark
-                                              ? Colors.teal.shade200
-                                              : Colors.teal.shade800),
+                                          : theme.colorScheme.onSurface,
                                     ),
                                     const SizedBox(width: 5),
                                     Text(
                                       inCart ? 'W koszyku' : 'Do koszyka',
                                       style: TextStyle(
                                         fontSize: 11,
-                                        fontWeight: FontWeight.bold,
+                                        fontWeight: FontWeight.w700,
                                         color: inCart
                                             ? Colors.white
-                                            : (isDark
-                                                ? Colors.teal.shade200
-                                                : Colors.teal.shade800),
+                                            : theme.colorScheme.onSurface,
                                       ),
                                     ),
                                   ],
@@ -430,27 +366,27 @@ class _ListingCardState extends State<ListingCard> {
       book: book,
       width: isDesktop ? 108 : 88,
       height: isDesktop ? 156 : 126,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.zero,
     );
   }
 
   Widget _buildTypeBadge(Listing listing, ThemeData theme) {
-    final isDark = theme.brightness == Brightness.dark;
+    final onSurface = theme.colorScheme.onSurface;
+    final hairline = theme.dividerColor;
+
     if (listing.type == ListingType.exchange) {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
         decoration: BoxDecoration(
-          color: isDark ? Colors.indigo.shade900.withOpacity(0.4) : Colors.indigo.shade50,
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(
-              color: isDark ? Colors.indigo.shade800 : Colors.indigo.shade200),
+          border: Border.all(color: onSurface, width: 1),
         ),
         child: Text(
-          'Wymiana',
+          'WYMIANA',
           style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.bold,
-            color: isDark ? Colors.indigo.shade200 : Colors.indigo.shade700,
+            fontSize: 10,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.6,
+            color: onSurface,
           ),
         ),
       );
@@ -458,17 +394,16 @@ class _ListingCardState extends State<ListingCard> {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
         decoration: BoxDecoration(
-          color: isDark ? Colors.teal.shade900.withOpacity(0.4) : Colors.teal.shade50,
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(
-              color: isDark ? Colors.teal.shade800 : Colors.teal.shade200),
+          color: onSurface,
         ),
         child: Text(
-          'Sprzedaż: ${listing.price?.toStringAsFixed(0) ?? "--"} zł',
+          '${listing.price?.toStringAsFixed(0) ?? "--"} ZŁ',
           style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.bold,
-            color: isDark ? Colors.teal.shade200 : Colors.teal.shade800,
+            fontSize: 10.5,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.5,
+            fontFeatures: const [FontFeature.tabularFigures()],
+            color: theme.colorScheme.surface,
           ),
         ),
       );
@@ -476,17 +411,17 @@ class _ListingCardState extends State<ListingCard> {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
         decoration: BoxDecoration(
-          color: isDark ? Colors.amber.shade900.withOpacity(0.4) : Colors.amber.shade50,
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(
-              color: isDark ? Colors.amber.shade800 : Colors.amber.shade300),
+          border: Border.all(color: hairline, width: 1),
+          color: theme.scaffoldBackgroundColor,
         ),
         child: Text(
-          'Wymiana / ${listing.price?.toStringAsFixed(0) ?? "--"} zł',
+          'WYMIANA · ${listing.price?.toStringAsFixed(0) ?? "--"} ZŁ',
           style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.bold,
-            color: isDark ? Colors.amber.shade200 : Colors.brown.shade800,
+            fontSize: 10,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.4,
+            fontFeatures: const [FontFeature.tabularFigures()],
+            color: onSurface,
           ),
         ),
       );

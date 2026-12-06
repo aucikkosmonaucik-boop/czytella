@@ -49,10 +49,10 @@ class _ChatListViewState extends State<ChatListView> {
             Container(
               width: 380,
               decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF161E17) : Colors.white,
+                color: isDark ? const Color(0xFF141416) : Colors.white,
                 border: Border(
                   right: BorderSide(
-                    color: isDark ? const Color(0xFF28352A) : Colors.grey.shade200,
+                    color: isDark ? const Color(0xFF27272B) : Colors.grey.shade200,
                     width: 1.5,
                   ),
                 ),
@@ -66,7 +66,7 @@ class _ChatListViewState extends State<ChatListView> {
                       'Wiadomości i czaty',
                       style: theme.textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.w900,
-                        color: isDark ? const Color(0xFF86E875) : const Color(0xFF1E5128),
+                        color: isDark ? const Color(0xFFE4002B) : const Color(0xFFE4002B),
                         letterSpacing: -0.5,
                       ),
                     ),
@@ -103,7 +103,7 @@ class _ChatListViewState extends State<ChatListView> {
                             Icon(Icons.chat_bubble_outline_rounded,
                                 size: 64,
                                 color: isDark
-                                    ? const Color(0xFF2E3D30)
+                                    ? const Color(0xFF27272B)
                                     : Colors.grey.shade300),
                             const SizedBox(height: 16),
                             Text(
@@ -180,7 +180,7 @@ class _ChatListViewState extends State<ChatListView> {
         color: isDark
             ? Colors.green.shade900.withOpacity(0.3)
             : Colors.green.shade50,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.zero,
         border: Border.all(
             color: isDark ? Colors.green.shade800 : Colors.green.shade200),
       ),
@@ -237,7 +237,7 @@ class _ChatListViewState extends State<ChatListView> {
             children: [
               Icon(Icons.chat_bubble_outline,
                   size: 56,
-                  color: isDark ? const Color(0xFF2E3D30) : Colors.grey.shade400),
+                  color: isDark ? const Color(0xFF27272B) : Colors.grey.shade400),
               const SizedBox(height: 14),
               Text(
                 'Brak aktywnych rozmów',
@@ -265,7 +265,7 @@ class _ChatListViewState extends State<ChatListView> {
     return ListView.separated(
       itemCount: conversations.length,
       separatorBuilder: (_, __) =>
-          Divider(height: 1, color: isDark ? const Color(0xFF28352A) : Colors.grey.shade200),
+          Divider(height: 1, color: isDark ? const Color(0xFF27272B) : Colors.grey.shade200),
       itemBuilder: (context, index) {
         final conv = conversations[index];
         final hasUnread = conv.unreadCount > 0;
@@ -273,7 +273,7 @@ class _ChatListViewState extends State<ChatListView> {
 
         return Container(
           color: isSelected
-              ? (isDark ? const Color(0xFF243B26) : const Color(0xFFEAF4EA))
+              ? (isDark ? const Color(0xFF271317) : const Color(0xFFEAF4EA))
               : Colors.transparent,
           child: ListTile(
             selected: isSelected,
@@ -297,11 +297,11 @@ class _ChatListViewState extends State<ChatListView> {
                   name: conv.otherUserName,
                   radius: 24,
                   backgroundColor: isSelected
-                      ? (isDark ? const Color(0xFF2E7D32) : const Color(0xFF1E5128))
+                      ? (isDark ? const Color(0xFFE4002B) : const Color(0xFFE4002B))
                       : (isDark ? const Color(0xFF1E3520) : theme.colorScheme.primaryContainer),
                   textColor: isSelected
                       ? Colors.white
-                      : (isDark ? const Color(0xFF86E875) : theme.colorScheme.primary),
+                      : (isDark ? const Color(0xFFE4002B) : theme.colorScheme.primary),
                 ),
                 if (hasUnread)
                   Positioned(
@@ -338,7 +338,7 @@ class _ChatListViewState extends State<ChatListView> {
                   style: TextStyle(
                     fontSize: 11,
                     color: hasUnread
-                        ? (isDark ? const Color(0xFF86E875) : theme.colorScheme.primary)
+                        ? (isDark ? const Color(0xFFE4002B) : theme.colorScheme.primary)
                         : (isDark ? Colors.grey.shade400 : Colors.grey.shade500),
                     fontWeight:
                         hasUnread ? FontWeight.bold : FontWeight.normal,
@@ -390,7 +390,7 @@ class _ChatListViewState extends State<ChatListView> {
                 ? Container(
                     padding: const EdgeInsets.all(6),
                     decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF2E7D32) : const Color(0xFF1E5128),
+                      color: isDark ? const Color(0xFFE4002B) : const Color(0xFFE4002B),
                       shape: BoxShape.circle,
                     ),
                     child: Text(

@@ -235,49 +235,41 @@ class _HomeScreenState extends State<HomeScreen> {
                             // Logo & Branding
                             InkWell(
                               onTap: () => setState(() => _currentIndex = 0),
-                              borderRadius: BorderRadius.circular(8),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Image.asset(
-                                    'assets/images/logo.png',
-                                    width: 28,
+                                  Container(
+                                    width: 8,
                                     height: 28,
-                                    errorBuilder: (_, __, ___) => Icon(
-                                      Icons.menu_book_rounded,
-                                      size: 26,
-                                      color: isDark
-                                          ? const Color(0xFF86E875)
-                                          : const Color(0xFF1E5128),
-                                    ),
+                                    color: theme.colorScheme.primary,
                                   ),
-                                  const SizedBox(width: 8),
+                                  const SizedBox(width: 10),
                                   Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     children: [
                                       Text(
-                                        'Czytella',
+                                        'CZYTELLA',
                                         style: TextStyle(
-                                          fontSize: 19,
+                                          fontSize: 18,
                                           fontWeight: FontWeight.w900,
-                                          color: isDark
-                                              ? const Color(0xFF86E875)
-                                              : const Color(0xFF1E5128),
-                                          letterSpacing: -0.5,
+                                          color: theme.colorScheme.onSurface,
+                                          letterSpacing: 0.8,
+                                          height: 1.0,
                                         ),
                                       ),
-                                      if (screenWidth >= 1200)
+                                      if (screenWidth >= 1200) ...[
+                                        const SizedBox(height: 2),
                                         Text(
-                                          'Targ książek – Wymiana i sprzedaż',
+                                          'Wymiana i sprzedaż książek',
                                           style: TextStyle(
-                                            fontSize: 9,
-                                            color: isDark
-                                                ? Colors.grey.shade400
-                                                : Colors.grey.shade600,
+                                            fontSize: 10,
+                                            color: theme.colorScheme.onSurfaceVariant,
                                             fontWeight: FontWeight.w500,
+                                            letterSpacing: 0.2,
                                           ),
                                         ),
+                                      ],
                                     ],
                                   ),
                                 ],
@@ -761,64 +753,56 @@ class _HomeScreenState extends State<HomeScreen> {
     int? badgeCount,
   }) {
     final isSelected = _currentIndex == index;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final accent = theme.colorScheme.primary;
+    final onSurface = theme.colorScheme.onSurface;
+    final muted = theme.colorScheme.onSurfaceVariant;
 
     return InkWell(
       onTap: () => setState(() => _currentIndex = index),
-      borderRadius: BorderRadius.circular(10),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        duration: const Duration(milliseconds: 120),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
-          color: isSelected
-              ? (isDark ? const Color(0xFF243B26) : const Color(0xFFD6E8D5))
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(10),
+          border: Border(
+            bottom: BorderSide(
+              color: isSelected ? accent : Colors.transparent,
+              width: 2.5,
+            ),
+          ),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Badge(
               isLabelVisible: (badgeCount != null && badgeCount > 0),
+              backgroundColor: accent,
               label: Text('$badgeCount'),
               child: Icon(
                 isSelected ? activeIcon : icon,
-                size: 19,
-                color: isSelected
-                    ? (isDark ? const Color(0xFF86E875) : const Color(0xFF1E5128))
-                    : (isDark ? Colors.grey.shade400 : Colors.grey.shade700),
+                size: 18,
+                color: isSelected ? accent : muted,
               ),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 7),
             Text(
               label,
               style: TextStyle(
                 fontSize: 13,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                color: isSelected
-                    ? (isDark ? const Color(0xFF86E875) : const Color(0xFF1E5128))
-                    : (isDark ? Colors.grey.shade300 : Colors.grey.shade800),
+                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                color: isSelected ? onSurface : muted,
+                letterSpacing: 0.1,
               ),
             ),
-            if (count != null && count > 0) ...[
-              const SizedBox(width: 5),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? (isDark ? const Color(0xFF2E7D32) : const Color(0xFF1E5128))
-                      : (isDark ? const Color(0xFF28352A) : Colors.grey.shade300),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  '$count',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    color: isSelected
-                        ? Colors.white
-                        : (isDark ? Colors.grey.shade200 : Colors.grey.shade800),
-                  ),
+            if (count != null) ...[
+              const SizedBox(width: 6),
+              Text(
+                '$count',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  color: isSelected ? accent : muted,
                 ),
               ),
             ],
