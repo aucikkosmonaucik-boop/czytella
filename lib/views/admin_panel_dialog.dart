@@ -336,7 +336,7 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
           child: Scaffold(
             backgroundColor: theme.scaffoldBackgroundColor,
             appBar: AppBar(
-              backgroundColor: isDark ? const Color(0xFF141914) : const Color(0xFF1E5128),
+              backgroundColor: isDark ? const Color(0xFF141416) : const Color(0xFF0A0A0B),
               elevation: 0,
               automaticallyImplyLeading: false,
               title: Row(
@@ -549,7 +549,7 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
                                     ? Colors.red.shade200
                                     : (isSuperAdmin
                                         ? const Color(0xFFFFC107)
-                                        : const Color(0xFF1E5128)),
+                                        : const Color(0xFFE4002B)),
                                 child: Text(
                                   name.isNotEmpty ? name[0].toUpperCase() : 'U',
                                   style: TextStyle(
@@ -654,7 +654,7 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
                               const SizedBox(width: 8),
                               if (isSuperAdmin)
                                 const Chip(
-                                  avatar: Icon(Icons.verified, size: 14, color: Color(0xFF1E5128)),
+                                  avatar: Icon(Icons.verified, size: 14, color: Color(0xFFE4002B)),
                                   label: Text('Główny Admin', style: TextStyle(fontSize: 11)),
                                   padding: EdgeInsets.zero,
                                 )
@@ -667,7 +667,7 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
                                       icon: const Icon(
                                         Icons.notifications_active_outlined,
                                         size: 18,
-                                        color: Color(0xFF1E5128),
+                                        color: Color(0xFFE4002B),
                                       ),
                                       tooltip: 'Wyślij powiadomienie do $name',
                                       visualDensity: VisualDensity.compact,
@@ -1035,7 +1035,7 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
                   title: 'Wszystkie ogłoszenia',
                   value: totalListings.toString(),
                   icon: Icons.storefront_rounded,
-                  color: const Color(0xFF1E5128),
+                  color: const Color(0xFFE4002B),
                   isDark: isDark,
                 ),
               ),
@@ -1257,7 +1257,7 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
               children: [
                 const Row(
                   children: [
-                    Icon(Icons.campaign_rounded, color: Color(0xFF1E5128)),
+                    Icon(Icons.campaign_rounded, color: Color(0xFFE4002B)),
                     SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -1394,7 +1394,7 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
                   width: double.infinity,
                   child: FilledButton.icon(
                     style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFF1E5128),
+                      backgroundColor: const Color(0xFF0A0A0B),
                       padding: const EdgeInsets.symmetric(vertical: 12),
                     ),
                     onPressed:

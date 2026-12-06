@@ -76,8 +76,8 @@ class _MobileAppBannerState extends State<MobileAppBanner> {
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
-            const Color(0xFF1E5128),
-            const Color(0xFF2E7D32),
+            const Color(0xFFE4002B),
+            const Color(0xFFE4002B),
             Colors.teal.shade800,
           ],
           begin: Alignment.topLeft,
@@ -86,7 +86,7 @@ class _MobileAppBannerState extends State<MobileAppBanner> {
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF1E5128).withOpacity(0.2),
+            color: const Color(0xFFE4002B).withOpacity(0.2),
             blurRadius: 16,
             offset: const Offset(0, 4),
           ),
@@ -527,7 +527,7 @@ class _MobileAppBannerState extends State<MobileAppBanner> {
             FilledButton.icon(
               style: FilledButton.styleFrom(
                 backgroundColor: Colors.white,
-                foregroundColor: const Color(0xFF1E5128),
+                foregroundColor: const Color(0xFFE4002B),
                 padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
@@ -630,7 +630,7 @@ class _MobileAppBannerState extends State<MobileAppBanner> {
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(
                   backgroundColor: Colors.white,
-                  foregroundColor: const Color(0xFF1E5128),
+                  foregroundColor: const Color(0xFFE4002B),
                   padding: const EdgeInsets.symmetric(vertical: 10),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),

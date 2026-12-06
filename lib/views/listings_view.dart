@@ -410,7 +410,7 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
                   icon: provider.isAuthenticated
                     ? CircleAvatar(
                         radius: 13,
-                        backgroundColor: const Color(0xFF1E5128),
+                        backgroundColor: const Color(0xFF0A0A0B),
                         child: Text(
                           provider.currentUser!.initials,
                           style: const TextStyle(
@@ -881,7 +881,7 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
                 child: const Icon(
                   Icons.auto_stories_outlined,
                   size: 44,
-                  color: Color(0xFF1E5128),
+                  color: Color(0xFFE4002B),
                 ),
               ),
               const SizedBox(height: 16),
@@ -910,7 +910,7 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
               const SizedBox(height: 18),
               FilledButton.icon(
                 style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF1E5128),
+                  backgroundColor: const Color(0xFF0A0A0B),
                   padding: const EdgeInsets.symmetric(
                       horizontal: 20, vertical: 12),
                   shape: RoundedRectangleBorder(

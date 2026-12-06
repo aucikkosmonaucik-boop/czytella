@@ -18,17 +18,13 @@ class CookieConsentBanner extends StatelessWidget {
         }
 
         final theme = Theme.of(context);
-        final isDark = theme.brightness == Brightness.dark;
         final screenWidth = MediaQuery.of(context).size.width;
         final isCompact = screenWidth < 680;
 
-        final cardColor = isDark ? const Color(0xFF1B231C) : Colors.white;
-        final borderColor =
-            isDark ? const Color(0xFF2E3D30) : const Color(0xFFD6E8D5);
-        final accentColor =
-            isDark ? const Color(0xFF86E875) : const Color(0xFF1E5128);
-        final primaryButtonBg =
-            isDark ? const Color(0xFF2E7D32) : const Color(0xFF1E5128);
+        final cardColor = theme.colorScheme.surface;
+        final borderColor = theme.dividerColor;
+        final accentColor = theme.colorScheme.primary;
+        final primaryButtonBg = theme.colorScheme.primary;
 
         return SafeArea(
           top: false,
@@ -45,10 +41,9 @@ class CookieConsentBanner extends StatelessWidget {
                 constraints: const BoxConstraints(maxWidth: 820),
                 child: Material(
                   color: cardColor,
-                  elevation: 10,
-                  shadowColor: Colors.black.withOpacity(isDark ? 0.45 : 0.16),
+                  elevation: 0,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
+                    borderRadius: BorderRadius.zero,
                     side: BorderSide(color: borderColor, width: 1.5),
                   ),
                   child: Padding(
@@ -163,9 +158,9 @@ class CookieConsentBanner extends StatelessWidget {
       onPressed: () => service.setConsent(CookieConsentChoice.essentialOnly),
       style: OutlinedButton.styleFrom(
         foregroundColor: accentColor,
-        side: BorderSide(color: accentColor.withOpacity(0.6)),
+        side: BorderSide(color: accentColor),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
       ),
       child: const Text('Tylko niezbędne'),
     );
@@ -176,7 +171,7 @@ class CookieConsentBanner extends StatelessWidget {
         backgroundColor: primaryButtonBg,
         foregroundColor: Colors.white,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
       ),
       child: const Text('Akceptuję wszystkie'),
     );

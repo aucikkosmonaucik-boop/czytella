@@ -36,7 +36,7 @@ class LegalInfoDialog extends StatelessWidget {
       initialIndex: initialTab.index,
       child: Dialog(
         insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
         child: ConstrainedBox(
           constraints: BoxConstraints(
             maxWidth: 720,
@@ -49,8 +49,8 @@ class LegalInfoDialog extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(20, 16, 12, 8),
                 decoration: BoxDecoration(
                   color: isDark
-                      ? const Color(0xFF141914)
-                      : const Color(0xFF1E5128),
+                      ? const Color(0xFF141416)
+                      : const Color(0xFF0A0A0B),
                   borderRadius:
                       const BorderRadius.vertical(top: Radius.circular(20)),
                 ),
@@ -60,7 +60,7 @@ class LegalInfoDialog extends StatelessWidget {
                       children: [
                         const Icon(
                           Icons.gavel_rounded,
-                          color: Color(0xFFFFC107),
+                          color: Color(0xFFE4002B),
                           size: 22,
                         ),
                         const SizedBox(width: 10),
@@ -96,7 +96,7 @@ class LegalInfoDialog extends StatelessWidget {
                     const TabBar(
                       isScrollable: true,
                       tabAlignment: TabAlignment.start,
-                      indicatorColor: Color(0xFFFFC107),
+                      indicatorColor: Color(0xFFE4002B),
                       labelColor: Colors.white,
                       unselectedLabelColor: Colors.white70,
                       labelStyle: TextStyle(
@@ -149,9 +149,7 @@ class LegalInfoDialog extends StatelessWidget {
                     ],
                     FilledButton(
                       style: FilledButton.styleFrom(
-                        backgroundColor: isDark
-                            ? const Color(0xFF4CAF50)
-                            : const Color(0xFF1E5128),
+                        backgroundColor: const Color(0xFFE4002B),
                         foregroundColor: Colors.white,
                       ),
                       onPressed: () => Navigator.of(context).pop(),
@@ -212,7 +210,7 @@ class _DocumentScrollView extends StatelessWidget {
         style: TextStyle(
           fontSize: 16,
           fontWeight: FontWeight.w800,
-          color: isDark ? Colors.white : const Color(0xFF1E5128),
+          color: isDark ? Colors.white : const Color(0xFFE4002B),
           height: 1.4,
         ),
       );
@@ -228,7 +226,7 @@ class _DocumentScrollView extends StatelessWidget {
             style: TextStyle(
               fontSize: 14.5,
               fontWeight: FontWeight.w800,
-              color: isDark ? const Color(0xFF81C784) : const Color(0xFF1E5128),
+              color: isDark ? const Color(0xFFE4002B) : const Color(0xFFE4002B),
               height: 1.4,
             ),
           ),

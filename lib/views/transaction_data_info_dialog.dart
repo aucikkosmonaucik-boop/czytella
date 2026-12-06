@@ -70,7 +70,7 @@ class TransactionDataInfoDialog extends StatelessWidget {
             Container(
               padding: const EdgeInsets.fromLTRB(20, 16, 12, 14),
               decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF141914) : const Color(0xFF1E5128),
+                color: isDark ? const Color(0xFF141416) : const Color(0xFF0A0A0B),
                 borderRadius:
                     const BorderRadius.vertical(top: Radius.circular(20)),
               ),
@@ -235,8 +235,8 @@ class TransactionDataInfoDialog extends StatelessWidget {
                             Icons.info_outline,
                             size: 16,
                             color: isDark
-                                ? const Color(0xFF86E875)
-                                : const Color(0xFF1E5128),
+                                ? const Color(0xFFE4002B)
+                                : const Color(0xFFE4002B),
                           ),
                           const SizedBox(width: 8),
                           const Expanded(

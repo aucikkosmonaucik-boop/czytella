@@ -40,14 +40,14 @@ class ApkDownloadDialog extends StatelessWidget {
                     height: 52,
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
-                        colors: [Color(0xFF1E5128), Color(0xFF4E9F3D)],
+                        colors: [Color(0xFFE4002B), Color(0xFFE4002B)],
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       ),
                       borderRadius: BorderRadius.circular(14),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFF1E5128).withOpacity(0.3),
+                          color: const Color(0xFFE4002B).withOpacity(0.3),
                           blurRadius: 10,
                           offset: const Offset(0, 4),
                         ),
@@ -99,7 +99,7 @@ class ApkDownloadDialog extends StatelessWidget {
                                   fontSize: 11,
                                   fontWeight: FontWeight.bold,
                                   color: isDark
-                                      ? const Color(0xFF86E875)
+                                      ? const Color(0xFFE4002B)
                                       : Colors.green.shade900,
                                 ),
                               ),
@@ -164,8 +164,8 @@ class ApkDownloadDialog extends StatelessWidget {
                     _buildFeatureItem(
                       context,
                       icon: Icons.qr_code_scanner_rounded,
-                      lightColor: const Color(0xFF1E5128),
-                      darkColor: const Color(0xFF81C784),
+                      lightColor: const Color(0xFFE4002B),
+                      darkColor: const Color(0xFFE4002B),
                       title: 'Skaner kodów ISBN aparatem telefonu',
                       desc:
                           'Skieruj aparat telefonu na kod kreskowy książki – aplikacja natychmiast rozpozna tytuł, autora i okładkę.',
@@ -228,8 +228,8 @@ class ApkDownloadDialog extends StatelessWidget {
                           Icons.help_outline_rounded,
                           size: 18,
                           color: isDark
-                              ? const Color(0xFF81C784)
-                              : const Color(0xFF1E5128),
+                              ? const Color(0xFFE4002B)
+                              : const Color(0xFFE4002B),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
@@ -241,7 +241,7 @@ class ApkDownloadDialog extends StatelessWidget {
                               letterSpacing: -0.2,
                               color: isDark
                                   ? Colors.white
-                                  : const Color(0xFF1E5128),
+                                  : const Color(0xFFE4002B),
                             ),
                           ),
                         ),
@@ -287,8 +287,8 @@ class ApkDownloadDialog extends StatelessWidget {
                     child: FilledButton.icon(
                       style: FilledButton.styleFrom(
                         backgroundColor: isDark
-                            ? const Color(0xFF2E7D32)
-                            : const Color(0xFF1E5128),
+                            ? const Color(0xFFE4002B)
+                            : const Color(0xFFE4002B),
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(
@@ -317,12 +317,12 @@ class ApkDownloadDialog extends StatelessWidget {
                     child: OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
                         foregroundColor: isDark
-                            ? const Color(0xFF86E875)
-                            : const Color(0xFF1E5128),
+                            ? const Color(0xFFE4002B)
+                            : const Color(0xFFE4002B),
                         side: BorderSide(
                           color: isDark
                               ? const Color(0xFF2E6B32)
-                              : const Color(0xFF1E5128).withOpacity(0.4),
+                              : const Color(0xFFE4002B).withOpacity(0.4),
                         ),
                         padding: const EdgeInsets.symmetric(vertical: 11),
                         shape: RoundedRectangleBorder(
@@ -442,11 +442,11 @@ class ApkDownloadDialog extends StatelessWidget {
           width: 22,
           height: 22,
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF2E7D32) : const Color(0xFF1E5128),
+            color: isDark ? const Color(0xFFE4002B) : const Color(0xFFE4002B),
             shape: BoxShape.circle,
             boxShadow: [
               BoxShadow(
-                color: (isDark ? Colors.black : const Color(0xFF1E5128))
+                color: (isDark ? Colors.black : const Color(0xFFE4002B))
                     .withOpacity(0.25),
                 blurRadius: 4,
                 offset: const Offset(0, 2),

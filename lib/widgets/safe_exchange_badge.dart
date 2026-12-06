@@ -65,7 +65,7 @@ class SafeExchangeBadge extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF2E7D32) : Colors.green.shade700,
+                  color: isDark ? const Color(0xFFE4002B) : Colors.green.shade700,
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(
@@ -83,7 +83,7 @@ class SafeExchangeBadge extends StatelessWidget {
                       'Bezpieczna wymiana w Czytelli',
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.bold,
-                        color: isDark ? const Color(0xFF86E875) : Colors.green.shade900,
+                        color: isDark ? const Color(0xFFE4002B) : Colors.green.shade900,
                       ),
                     ),
                     const SizedBox(height: 3),
@@ -100,7 +100,7 @@ class SafeExchangeBadge extends StatelessWidget {
               IconButton(
                 icon: Icon(Icons.info_outline,
                     size: 18,
-                    color: isDark ? const Color(0xFF86E875) : Colors.green),
+                    color: isDark ? const Color(0xFFE4002B) : Colors.green),
                 onPressed: () => _showSafetyModal(context),
                 tooltip: 'Wskazówki bezpieczeństwa',
               ),

@@ -171,7 +171,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
                                 padding: const EdgeInsets.all(8),
                                 decoration: BoxDecoration(
                                   color: isDark
-                                      ? const Color(0xFF2E7D32)
+                                      ? const Color(0xFFE4002B)
                                       : Colors.green.shade700,
                                   shape: BoxShape.circle,
                                 ),
@@ -189,7 +189,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
                                     fontSize: 18,
                                     fontWeight: FontWeight.bold,
                                     color: isDark
-                                        ? const Color(0xFF86E875)
+                                        ? const Color(0xFFE4002B)
                                         : Colors.green.shade900,
                                   ),
                                 ),
@@ -199,7 +199,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
                                   Icons.close,
                                   size: 20,
                                   color: isDark
-                                      ? const Color(0xFF86E875)
+                                      ? const Color(0xFFE4002B)
                                       : Colors.green.shade800,
                                 ),
                                 onPressed: () => Navigator.pop(ctx),
@@ -505,7 +505,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
               Icon(
                 Icons.lock,
                 size: 13,
-                color: isDark ? const Color(0xFF86E875) : Colors.teal,
+                color: isDark ? const Color(0xFFE4002B) : Colors.teal,
               ),
               const SizedBox(width: 6),
               Flexible(

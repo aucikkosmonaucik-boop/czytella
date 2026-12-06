@@ -204,7 +204,7 @@ class _CartToastOverlayState extends State<_CartToastOverlay>
                                   width: 30,
                                   height: 30,
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFF2E7D32)
+                                    color: const Color(0xFFE4002B)
                                         .withValues(alpha: 0.3),
                                     shape: BoxShape.circle,
                                   ),

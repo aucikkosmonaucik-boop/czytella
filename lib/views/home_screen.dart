@@ -99,7 +99,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ? 'Płatność Stripe zakończona! Zamówienie $orderId zostało zaktualizowane.'
                     : 'Płatność Stripe zakończona pomyślnie!',
               ),
-              backgroundColor: const Color(0xFF1E5128),
+              backgroundColor: const Color(0xFF0A0A0B),
               behavior: SnackBarBehavior.floating,
               duration: const Duration(seconds: 5),
             ),
@@ -121,7 +121,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text('Konfiguracja wypłat Stripe Connect zakończona!'),
-              backgroundColor: Color(0xFF1E5128),
+              backgroundColor: const Color(0xFF0A0A0B),
               behavior: SnackBarBehavior.floating,
             ),
           );

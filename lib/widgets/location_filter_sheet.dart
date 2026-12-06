@@ -55,7 +55,7 @@ class LocationFilterSheet extends StatelessWidget {
                     child: Icon(
                       Icons.near_me,
                       color: isDark
-                          ? const Color(0xFF86E875)
+                          ? const Color(0xFFE4002B)
                           : theme.colorScheme.primary,
                       size: 22,
                     ),
@@ -94,8 +94,8 @@ class LocationFilterSheet extends StatelessWidget {
                         'Wyczyść',
                         style: TextStyle(
                           color: isDark
-                              ? const Color(0xFF86E875)
-                              : const Color(0xFF1E5128),
+                              ? const Color(0xFFE4002B)
+                              : const Color(0xFFE4002B),
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -201,7 +201,7 @@ class LocationFilterSheet extends StatelessWidget {
                           Icon(Icons.my_location,
                               size: 18,
                               color: isDark
-                                  ? const Color(0xFF86E875)
+                                  ? const Color(0xFFE4002B)
                                   : Colors.blueGrey),
                           const SizedBox(width: 8),
                           Expanded(
@@ -243,7 +243,7 @@ class LocationFilterSheet extends StatelessWidget {
                                   Icon(Icons.arrow_drop_down,
                                       size: 18,
                                       color: isDark
-                                          ? const Color(0xFF86E875)
+                                          ? const Color(0xFFE4002B)
                                           : Colors.black87),
                                 ],
                               ),
@@ -279,8 +279,8 @@ class LocationFilterSheet extends StatelessWidget {
                 child: FilledButton.icon(
                   style: FilledButton.styleFrom(
                     backgroundColor: isDark
-                        ? const Color(0xFF2E7D32)
-                        : const Color(0xFF1E5128),
+                        ? const Color(0xFFE4002B)
+                        : const Color(0xFFE4002B),
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(

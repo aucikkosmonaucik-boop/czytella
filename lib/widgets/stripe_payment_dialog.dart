@@ -43,7 +43,7 @@ class StripePaymentDialog extends StatelessWidget {
       insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
       title: const Row(
         children: [
-          Icon(Icons.lock_outline_rounded, color: Color(0xFF1E5128)),
+          Icon(Icons.lock_outline_rounded, color: Color(0xFFE4002B)),
           SizedBox(width: 8),
           Expanded(child: Text('Bezpieczna płatność Stripe')),
         ],

@@ -173,7 +173,7 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
                 child: const Icon(
                   Icons.lock_person_outlined,
                   size: 40,
-                  color: Color(0xFF1E5128),
+                  color: Color(0xFFE4002B),
                 ),
               ),
               const SizedBox(height: 16),
@@ -181,7 +181,7 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
                 'Wymagane logowanie',
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.bold,
-                  color: const Color(0xFF1E5128),
+                  color: const Color(0xFFE4002B),
                 ),
               ),
               const SizedBox(height: 8),
@@ -199,7 +199,7 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
                 width: double.infinity,
                 child: FilledButton.icon(
                   style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF1E5128),
+                    backgroundColor: const Color(0xFF0A0A0B),
                     padding: const EdgeInsets.symmetric(vertical: 14),
                   ),
                   icon: const Icon(Icons.login_rounded),

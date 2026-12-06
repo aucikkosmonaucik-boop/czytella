@@ -300,6 +300,15 @@ class CzytellaApp extends StatelessWidget {
                   side: BorderSide(color: swissHairline, width: 1),
                 ),
               ),
+              snackBarTheme: const SnackBarThemeData(
+                backgroundColor: swissInk,
+                contentTextStyle: TextStyle(
+                  color: Colors.white,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                ),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+              ),
             ),
             darkTheme: ThemeData(
               useMaterial3: true,
