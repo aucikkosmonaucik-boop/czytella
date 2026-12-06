@@ -24,7 +24,7 @@ void main() {
     await tester.pumpAndSettle(const Duration(milliseconds: 800));
 
     // App brand appears in header
-    expect(find.text('Czytella'), findsWidgets);
+    expect(find.text('CZYTELLA'), findsWidgets);
 
     // Bottom navigation destinations are rendered
     expect(find.text('Ogłoszenia'), findsWidgets);

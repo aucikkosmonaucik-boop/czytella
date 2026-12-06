@@ -24,7 +24,7 @@ void main() {
     await tester.pumpAndSettle(const Duration(milliseconds: 800));
 
     // Desktop header is present
-    expect(find.text('Czytella'), findsWidgets);
+    expect(find.text('CZYTELLA'), findsWidgets);
     expect(find.text('Dodaj ogłoszenie'), findsOneWidget);
 
     // Desktop "Wesprzyj" and "Pobierz APK" buttons are present in the navbar
@@ -212,12 +212,12 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('💰 Na sprzedaż'), findsOneWidget);
+    expect(find.text('Na sprzedaż'), findsOneWidget);
     expect(find.text('Gatunek książki'), findsOneWidget);
     expect(find.byIcon(Icons.menu_rounded), findsOneWidget);
 
-    // Ensure Gatunek książki is positioned to the right of 💰 Na sprzedaż
-    final saleRect = tester.getRect(find.text('💰 Na sprzedaż'));
+    // Ensure Gatunek książki is positioned to the right of Na sprzedaż
+    final saleRect = tester.getRect(find.text('Na sprzedaż'));
     final genreRect = tester.getRect(find.text('Gatunek książki'));
     expect(genreRect.left, greaterThan(saleRect.right));
 
