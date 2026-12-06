@@ -266,7 +266,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Awatar został zapisany.'),
-            backgroundColor: Color(0xFF1E5128),
+            backgroundColor: Color(0xFFE4002B),
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -378,7 +378,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('Profil został pomyślnie zaktualizowany i zapisany w chmurze!'),
-        backgroundColor: Color(0xFF1E5128),
+        backgroundColor: Color(0xFFE4002B),
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -600,7 +600,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
 
     if (profile == null) {
       return Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.zero),
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(
@@ -661,7 +661,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
         floatingLabelStyle: TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.w600,
-          color: isDark ? const Color(0xFF8CE67C) : const Color(0xFF1E5128),
+          color: isDark ? const Color(0xFFE4002B) : const Color(0xFFE4002B),
           fontFamilyFallback: panelFonts,
         ),
         hintStyle: TextStyle(
@@ -682,27 +682,29 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
           color: panelInk,
         ),
         child: Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      elevation: 10,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+      elevation: 0,
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: 520,
           maxHeight: MediaQuery.of(context).size.height * 0.9,
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.zero,
           child: Material(
             color: theme.scaffoldBackgroundColor,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  color: const Color(0xFF1E5128),
+                  color: isDark
+                      ? const Color(0xFF141416)
+                      : const Color(0xFF0A0A0B),
                   padding: const EdgeInsets.fromLTRB(20, 8, 8, 8),
                   child: Row(
                     children: [
                       const Icon(Icons.account_circle_outlined,
-                          color: Colors.white, size: 24),
+                          color: Color(0xFFE4002B), size: 24),
                       const SizedBox(width: 8),
                       const Expanded(
                         child: Text(
@@ -736,7 +738,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                       Tooltip(
                         message: 'Zmień awatar',
                         child: InkWell(
-                          borderRadius: BorderRadius.circular(40),
+                          borderRadius: BorderRadius.zero,
                           onTap: _isUploadingAvatar
                               ? null
                               : () => _pickAndUploadAvatar(profile),
@@ -748,7 +750,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                                 backgroundColor:
                                     theme.brightness == Brightness.dark
                                         ? theme.colorScheme.primaryContainer
-                                        : const Color(0xFFE8F5E9),
+                                        : const Color(0xFFFCE8EC),
                                 child: Builder(
                                   builder: (_) {
                                     final avatarUrl =
@@ -799,7 +801,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                                     width: 24,
                                     height: 24,
                                     decoration: BoxDecoration(
-                                      color: const Color(0xFF1E5128),
+                                      color: const Color(0xFFE4002B),
                                       shape: BoxShape.circle,
                                       border: Border.all(
                                         color: theme.scaffoldBackgroundColor,
@@ -850,10 +852,10 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                                     padding: const EdgeInsets.symmetric(
                                         horizontal: 8, vertical: 3),
                                     decoration: BoxDecoration(
-                                      color: const Color(0xFFFFC107).withOpacity(0.18),
-                                      borderRadius: BorderRadius.circular(6),
+                                      color: const Color(0xFFE4002B).withOpacity(0.18),
+                                      borderRadius: BorderRadius.zero,
                                       border: Border.all(
-                                          color: const Color(0xFFFFC107), width: 1.2),
+                                          color: const Color(0xFFE4002B), width: 1.2),
                                     ),
                                     child: const Row(
                                       mainAxisSize: MainAxisSize.min,
@@ -880,11 +882,11 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                                     color: theme.brightness == Brightness.dark
                                         ? Colors.green.shade900.withOpacity(0.3)
                                         : Colors.green.shade50,
-                                    borderRadius: BorderRadius.circular(6),
+                                    borderRadius: BorderRadius.zero,
                                     border: Border.all(
                                         color: theme.brightness == Brightness.dark
                                             ? Colors.green.shade800
-                                            : Colors.green.shade300),
+                                            : const Color(0xFFE4002B)),
                                   ),
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
@@ -915,7 +917,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                                     color: theme.brightness == Brightness.dark
                                         ? theme.colorScheme.surfaceContainerHighest
                                         : Colors.grey.shade100,
-                                    borderRadius: BorderRadius.circular(6),
+                                    borderRadius: BorderRadius.zero,
                                     border: Border.all(
                                         color: theme.brightness == Brightness.dark
                                             ? Colors.grey.shade700
@@ -960,7 +962,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                         color: theme.brightness == Brightness.dark
                             ? theme.colorScheme.surfaceContainer
                             : const Color(0xFFF9FAF8),
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.zero,
                         border: Border.all(
                             color: theme.brightness == Brightness.dark
                                 ? Colors.grey.shade800
@@ -1044,7 +1046,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                         color: theme.brightness == Brightness.dark
                             ? theme.colorScheme.surfaceContainer
                             : const Color(0xFFF6F8F5),
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.zero,
                         border: Border.all(
                             color: theme.brightness == Brightness.dark
                                 ? Colors.grey.shade700
@@ -1061,7 +1063,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                                 fontWeight: FontWeight.w700,
                                 letterSpacing: 0.15,
                                 color: isDark
-                                    ? const Color(0xFF8CE67C)
+                                    ? const Color(0xFFE4002B)
                                     : theme.colorScheme.primary,
                               ),
                             ),
@@ -1193,7 +1195,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                                     fontWeight: FontWeight.w700,
                                     letterSpacing: 0.15,
                                     color: isDark
-                                        ? const Color(0xFF8CE67C)
+                                        ? const Color(0xFFE4002B)
                                         : theme.colorScheme.primary,
                                   ),
                                 ),
@@ -1290,7 +1292,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                                     fontWeight: FontWeight.w700,
                                     letterSpacing: 0.15,
                                     color: isDark
-                                        ? const Color(0xFF8CE67C)
+                                        ? const Color(0xFFE4002B)
                                         : theme.colorScheme.primary,
                                   ),
                                 ),
@@ -1506,9 +1508,9 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                                 ? [const Color(0xFF2E2405), const Color(0xFF1F1A05)]
                                 : [const Color(0xFFFFF9E6), const Color(0xFFFFF3CD)],
                           ),
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.zero,
                           border: Border.all(
-                              color: const Color(0xFFFFC107), width: 1.5),
+                              color: const Color(0xFFE4002B), width: 1.5),
                         ),
                         child: ListTile(
                           contentPadding:
@@ -1516,7 +1518,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                           leading: Container(
                             padding: const EdgeInsets.all(8),
                             decoration: const BoxDecoration(
-                              color: Color(0xFFFFC107),
+                              color: Color(0xFFE4002B),
                               shape: BoxShape.circle,
                             ),
                             child: const Icon(Icons.admin_panel_settings_rounded,
@@ -1543,7 +1545,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                     // Quick Navigation actions
                     ListTile(
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.zero,
                         side: BorderSide(
                             color: theme.brightness == Brightness.dark
                                 ? Colors.grey.shade800
@@ -1555,7 +1557,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                           color: theme.brightness == Brightness.dark
                               ? Colors.green.shade900.withOpacity(0.3)
                               : Colors.green.shade50,
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.zero,
                         ),
                         child: Icon(Icons.library_books,
                             color: theme.colorScheme.primary),
@@ -1575,7 +1577,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                     const SizedBox(height: 10),
                     ListTile(
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.zero,
                         side: BorderSide(
                             color: theme.brightness == Brightness.dark
                                 ? Colors.grey.shade800
@@ -1587,7 +1589,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                           color: theme.brightness == Brightness.dark
                               ? Colors.teal.shade900.withOpacity(0.3)
                               : Colors.teal.shade50,
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.zero,
                         ),
                         child: Icon(Icons.edit_outlined,
                             color: theme.brightness == Brightness.dark
@@ -1692,7 +1694,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                       side: BorderSide(color: Colors.red.shade200),
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.zero,
                       ),
                     ),
                     icon: const Icon(Icons.logout_rounded, size: 18),
@@ -1745,11 +1747,11 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                                 ),
                               ],
                             ),
-                            backgroundColor: const Color(0xFF2E7D32),
+                            backgroundColor: const Color(0xFFE4002B),
                             behavior: SnackBarBehavior.floating,
                             elevation: 8,
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.zero,
                               side: const BorderSide(
                                   color: Color(0xFF66BB6A), width: 1.5),
                             ),
@@ -1785,7 +1787,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
         color: theme.brightness == Brightness.dark
             ? theme.colorScheme.surfaceContainer
             : const Color(0xFFF9FAF8),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.zero,
         border: Border.all(
             color: theme.brightness == Brightness.dark
                 ? Colors.grey.shade800

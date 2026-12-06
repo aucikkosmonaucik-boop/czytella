@@ -74,7 +74,7 @@ class _NotificationsDialogState extends State<NotificationsDialog> {
 
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.zero),
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: 520,
@@ -86,13 +86,13 @@ class _NotificationsDialogState extends State<NotificationsDialog> {
             Container(
               padding: const EdgeInsets.fromLTRB(20, 16, 12, 14),
               decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF141914) : const Color(0xFF1E5128),
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                color: isDark ? const Color(0xFF141416) : const Color(0xFF0A0A0B),
+                borderRadius: BorderRadius.zero,
               ),
               child: Row(
                 children: [
                   const Icon(Icons.notifications_active_rounded,
-                      color: Color(0xFFFFC107), size: 22),
+                      color: Color(0xFFE4002B), size: 22),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
@@ -126,7 +126,7 @@ class _NotificationsDialogState extends State<NotificationsDialog> {
                       ),
                       child: const Text(
                         'Oznacz przeczytane',
-                        style: TextStyle(color: Color(0xFFFFC107), fontSize: 11.5),
+                        style: TextStyle(color: Color(0xFFE4002B), fontSize: 11.5),
                       ),
                     ),
                   IconButton(
@@ -172,7 +172,7 @@ class _NotificationsDialogState extends State<NotificationsDialog> {
                               provider.markNotificationAsRead(n.id);
                             }
                           },
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.zero,
                           child: Container(
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
@@ -181,7 +181,7 @@ class _NotificationsDialogState extends State<NotificationsDialog> {
                                   : (isDark
                                       ? color.withOpacity(0.14)
                                       : color.withOpacity(0.06)),
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: BorderRadius.zero,
                               border: Border.all(
                                 color: n.isRead
                                     ? (isDark ? Colors.grey.shade800 : Colors.grey.shade300)
@@ -196,7 +196,7 @@ class _NotificationsDialogState extends State<NotificationsDialog> {
                                   padding: const EdgeInsets.all(8),
                                   decoration: BoxDecoration(
                                     color: color.withOpacity(0.14),
-                                    borderRadius: BorderRadius.circular(10),
+                                    borderRadius: BorderRadius.zero,
                                   ),
                                   child: Icon(_typeIcon(n.type), color: color, size: 20),
                                 ),
@@ -260,7 +260,7 @@ class _NotificationsDialogState extends State<NotificationsDialog> {
                                                         .withOpacity(0.15)
                                                     : color.withOpacity(0.15),
                                                 borderRadius:
-                                                    BorderRadius.circular(6),
+                                                    BorderRadius.zero,
                                               ),
                                               child: Text(
                                                 n.isBroadcast

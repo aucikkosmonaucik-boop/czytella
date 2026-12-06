@@ -179,7 +179,7 @@ class _CartDialogState extends State<CartDialog>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(snackMsg),
-          backgroundColor: const Color(0xFF1E5128),
+          backgroundColor: const Color(0xFFE4002B),
           behavior: SnackBarBehavior.floating,
           duration: const Duration(seconds: 5),
         ),
@@ -213,11 +213,11 @@ class _CartDialogState extends State<CartDialog>
                 ? 'Nowy status dostawy: ${updated.statusLabel}. Sprawdź powiadomienia!'
                 : 'Zaktualizowano status dostawy.',
           ),
-          backgroundColor: const Color(0xFF1E5128),
+          backgroundColor: const Color(0xFFE4002B),
           behavior: SnackBarBehavior.floating,
           action: SnackBarAction(
             label: 'Powiadomienia',
-            textColor: const Color(0xFFFFC107),
+            textColor: const Color(0xFFE4002B),
             onPressed: () {
               if (mounted) NotificationsDialog.show(context);
             },
@@ -237,7 +237,7 @@ class _CartDialogState extends State<CartDialog>
 
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.zero),
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: 620,
@@ -250,16 +250,16 @@ class _CartDialogState extends State<CartDialog>
             Container(
               padding: const EdgeInsets.fromLTRB(20, 16, 12, 10),
               decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF141914) : const Color(0xFF1E5128),
+                color: isDark ? const Color(0xFF141416) : const Color(0xFF0A0A0B),
                 borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(20)),
+                    BorderRadius.zero,
               ),
               child: Column(
                 children: [
                   Row(
                     children: [
                       const Icon(Icons.shopping_bag_rounded,
-                          color: Color(0xFFFFC107), size: 22),
+                          color: Color(0xFFE4002B), size: 22),
                       const SizedBox(width: 10),
                       const Expanded(
                         child: Column(
@@ -292,7 +292,7 @@ class _CartDialogState extends State<CartDialog>
                   const SizedBox(height: 8),
                   TabBar(
                     controller: _tabController,
-                    indicatorColor: const Color(0xFFFFC107),
+                    indicatorColor: const Color(0xFFE4002B),
                     labelColor: Colors.white,
                     unselectedLabelColor: Colors.white70,
                     labelStyle: const TextStyle(
@@ -388,7 +388,7 @@ class _CartDialogState extends State<CartDialog>
                 color: isDark
                     ? Colors.white.withOpacity(0.04)
                     : const Color(0xFFF6F8F6),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.zero,
                 border: Border.all(
                   color: isDark ? Colors.grey.shade800 : Colors.grey.shade200,
                 ),
@@ -396,7 +396,7 @@ class _CartDialogState extends State<CartDialog>
               child: Row(
                 children: [
                   const Icon(Icons.menu_book_rounded,
-                      color: Color(0xFF2E7D32), size: 28),
+                      color: Color(0xFFE4002B), size: 28),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
@@ -426,8 +426,8 @@ class _CartDialogState extends State<CartDialog>
                       fontWeight: FontWeight.w800,
                       fontSize: 13.5,
                       color: isDark
-                          ? const Color(0xFF86E875)
-                          : const Color(0xFF1E5128),
+                          ? const Color(0xFFE4002B)
+                          : const Color(0xFFE4002B),
                     ),
                   ),
                   IconButton(
@@ -456,10 +456,10 @@ class _CartDialogState extends State<CartDialog>
                         ? const Color(0xFF1B341E)
                         : const Color(0xFFEAF5EA))
                     : Colors.transparent,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.zero,
                 border: Border.all(
                   color: isSelected
-                      ? const Color(0xFF2E7D32)
+                      ? const Color(0xFFE4002B)
                       : (isDark ? Colors.grey.shade800 : Colors.grey.shade300),
                   width: isSelected ? 1.5 : 1,
                 ),
@@ -468,7 +468,7 @@ class _CartDialogState extends State<CartDialog>
                 value: opt,
                 groupValue: _selectedProvider,
                 dense: true,
-                activeColor: const Color(0xFF2E7D32),
+                activeColor: const Color(0xFFE4002B),
                 onChanged: (val) {
                   if (val != null) setState(() => _selectedProvider = val);
                 },
@@ -490,8 +490,8 @@ class _CartDialogState extends State<CartDialog>
                         fontWeight: FontWeight.bold,
                         fontSize: 12.5,
                         color: isDark
-                            ? const Color(0xFF86E875)
-                            : const Color(0xFF1E5128),
+                            ? const Color(0xFFE4002B)
+                            : const Color(0xFFE4002B),
                       ),
                     ),
                   ],
@@ -533,7 +533,7 @@ class _CartDialogState extends State<CartDialog>
               labelText: 'Imię i nazwisko (identyfikacja i realizacja transakcji)',
               prefixIcon: const Icon(Icons.person_outline),
               border:
-                  OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                  OutlineInputBorder(borderRadius: BorderRadius.zero),
             ),
           ),
           const SizedBox(height: 10),
@@ -547,7 +547,7 @@ class _CartDialogState extends State<CartDialog>
                     labelText: 'Adres e-mail (powiadomienia)',
                     prefixIcon: const Icon(Icons.email_outlined),
                     border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10)),
+                        borderRadius: BorderRadius.zero),
                   ),
                 ),
               ),
@@ -560,7 +560,7 @@ class _CartDialogState extends State<CartDialog>
                     labelText: 'Numer telefonu (opcjonalnie)',
                     prefixIcon: const Icon(Icons.phone_outlined),
                     border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10)),
+                        borderRadius: BorderRadius.zero),
                   ),
                 ),
               ),
@@ -573,7 +573,7 @@ class _CartDialogState extends State<CartDialog>
               labelText: 'Miasto lub kod pocztowy (wybór miejsca dostawy)',
               prefixIcon: const Icon(Icons.location_city_outlined),
               border:
-                  OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                  OutlineInputBorder(borderRadius: BorderRadius.zero),
             ),
           ),
           const SizedBox(height: 10),
@@ -589,7 +589,7 @@ class _CartDialogState extends State<CartDialog>
                       labelText: 'Kod Paczkomatu InPost (np. WAW01M, KRA12A)',
                       prefixIcon: const Icon(Icons.inventory_2_outlined),
                       border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10)),
+                          borderRadius: BorderRadius.zero),
                     ),
                   ),
                 ),
@@ -615,7 +615,7 @@ class _CartDialogState extends State<CartDialog>
                     : 'Adres dostawy (ulica, numer domu/mieszkania)',
                 prefixIcon: const Icon(Icons.location_on_outlined),
                 border:
-                    OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                    OutlineInputBorder(borderRadius: BorderRadius.zero),
               ),
             ),
             const SizedBox(height: 10),
@@ -626,7 +626,7 @@ class _CartDialogState extends State<CartDialog>
               labelText: 'Metoda płatności / dane płatnicze',
               prefixIcon: const Icon(Icons.payment_outlined),
               border:
-                  OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                  OutlineInputBorder(borderRadius: BorderRadius.zero),
             ),
             items: _paymentMethods
                 .map(
@@ -648,7 +648,7 @@ class _CartDialogState extends State<CartDialog>
               color: isDark
                   ? Colors.white.withOpacity(0.05)
                   : const Color(0xFFF3F7F3),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.zero,
               border: Border.all(
                 color: isDark ? Colors.grey.shade800 : Colors.green.shade200,
               ),
@@ -680,12 +680,12 @@ class _CartDialogState extends State<CartDialog>
             child: FilledButton.icon(
               style: FilledButton.styleFrom(
                 backgroundColor: isDark
-                    ? const Color(0xFF2E7D32)
-                    : const Color(0xFF1E5128),
+                    ? const Color(0xFFE4002B)
+                    : const Color(0xFFE4002B),
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 15),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.zero,
                 ),
               ),
               icon: _isSubmitting
@@ -833,7 +833,7 @@ class _CartDialogState extends State<CartDialog>
             color: isDark
                 ? Colors.white.withOpacity(0.04)
                 : const Color(0xFFF8FAF8),
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.zero,
             border: Border.all(
               color: isDelivered
                   ? Colors.green.shade400
@@ -862,7 +862,7 @@ class _CartDialogState extends State<CartDialog>
                       color: isDelivered
                           ? Colors.green.withOpacity(0.15)
                           : Colors.amber.withOpacity(0.2),
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.zero,
                     ),
                     child: Text(
                       order.statusLabel,
@@ -909,7 +909,7 @@ class _CartDialogState extends State<CartDialog>
                   if (order.isAwaitingPayment)
                     FilledButton.icon(
                       style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF1E5128),
+                        backgroundColor: const Color(0xFFE4002B),
                       ),
                       onPressed: isAdvancing
                           ? null
@@ -944,7 +944,7 @@ class _CartDialogState extends State<CartDialog>
                                     const SnackBar(
                                       content: Text(
                                           'Płatność Stripe zakończona pomyślnie!'),
-                                      backgroundColor: Color(0xFF1E5128),
+                                      backgroundColor: Color(0xFFE4002B),
                                       behavior: SnackBarBehavior.floating,
                                     ),
                                   );
@@ -1082,7 +1082,7 @@ class _CartDialogState extends State<CartDialog>
                 const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
             title: const Row(
               children: [
-                Icon(Icons.inventory_2_outlined, color: Color(0xFF1E5128)),
+                Icon(Icons.inventory_2_outlined, color: Color(0xFFE4002B)),
                 SizedBox(width: 8),
                 Expanded(child: Text('Wybierz Paczkomat InPost')),
               ],
@@ -1124,7 +1124,7 @@ class _CartDialogState extends State<CartDialog>
                   else if (showMap && geowidgetToken.isNotEmpty)
                     Expanded(
                       child: ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.zero,
                         child: InpostGeoWidgetView(
                           token: geowidgetToken,
                           onPointSelected: (point) {
@@ -1194,7 +1194,7 @@ class _CartDialogState extends State<CartDialog>
                                           dense: true,
                                           leading: const Icon(
                                             Icons.location_on_outlined,
-                                            color: Color(0xFF1E5128),
+                                            color: Color(0xFFE4002B),
                                           ),
                                           title: Text(
                                             code,

@@ -125,7 +125,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(successMsg),
-          backgroundColor: const Color(0xFF1E5128),
+          backgroundColor: const Color(0xFFE4002B),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -168,7 +168,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
 
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.zero),
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: 780,
@@ -205,15 +205,15 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 14, 12, 14),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF141914) : const Color(0xFF1E5128),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        color: isDark ? const Color(0xFF141416) : const Color(0xFF0A0A0B),
+        borderRadius: BorderRadius.zero,
       ),
       child: Column(
         children: [
           Row(
             children: [
               const Icon(Icons.storefront_rounded,
-                  color: Color(0xFFFFC107), size: 24),
+                  color: Color(0xFFE4002B), size: 24),
               const SizedBox(width: 10),
               const Expanded(
                 child: Column(
@@ -284,12 +284,12 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
   }) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.zero,
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 10),
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFFFFC107) : Colors.white12,
-          borderRadius: BorderRadius.circular(10),
+          color: selected ? const Color(0xFFE4002B) : Colors.white12,
+          borderRadius: BorderRadius.zero,
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -297,7 +297,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
             Icon(
               icon,
               size: 17,
-              color: selected ? const Color(0xFF142814) : Colors.white,
+              color: selected ? Colors.white : Colors.white,
             ),
             const SizedBox(width: 6),
             Flexible(
@@ -307,7 +307,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                 style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w800,
-                  color: selected ? const Color(0xFF142814) : Colors.white,
+                  color: selected ? Colors.white : Colors.white,
                 ),
               ),
             ),
@@ -317,7 +317,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                 decoration: BoxDecoration(
                   color: Colors.red.shade600,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.zero,
                 ),
                 child: Text(
                   '$badgeCount',
@@ -459,7 +459,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
     required VoidCallback onTap,
   }) {
     final activeColor =
-        isDark ? Colors.green.shade300 : const Color(0xFF1E5128);
+        isDark ? const Color(0xFFE4002B) : const Color(0xFFE4002B);
     final textColor = selected
         ? activeColor
         : (isDark ? Colors.grey.shade300 : Colors.grey.shade800);
@@ -467,19 +467,19 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.zero,
         onTap: onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
           decoration: BoxDecoration(
             color: selected
-                ? const Color(0xFF1E5128).withOpacity(isDark ? 0.30 : 0.12)
+                ? const Color(0xFFE4002B).withOpacity(isDark ? 0.30 : 0.12)
                 : (isDark ? Colors.white.withOpacity(0.04) : Colors.white),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.zero,
             border: Border.all(
               color: selected
-                  ? const Color(0xFF1E5128)
+                  ? const Color(0xFFE4002B)
                   : (isDark ? Colors.grey.shade800 : Colors.grey.shade300),
               width: selected ? 1.5 : 1,
             ),
@@ -507,11 +507,11 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                       const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   decoration: BoxDecoration(
                     color: selected
-                        ? const Color(0xFF1E5128)
+                        ? const Color(0xFFE4002B)
                         : (isDark
                             ? Colors.white.withOpacity(0.08)
                             : Colors.grey.shade200),
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.zero,
                   ),
                   child: Text(
                     '$count',
@@ -605,7 +605,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: isDark ? Colors.white.withOpacity(0.04) : Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.zero,
         border: Border.all(
           color: isDark ? Colors.grey.shade800 : Colors.grey.shade300,
         ),
@@ -644,7 +644,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                 color: isDark
                     ? Colors.amber.withOpacity(0.14)
                     : Colors.amber.shade50,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.zero,
                 border: Border.all(color: Colors.amber.shade600),
               ),
               child: const Row(
@@ -724,7 +724,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                 icon: Icons.receipt_long_outlined,
                 label:
                     'Razem: ${order.totalAmount.toStringAsFixed(2)} zł (w tym dostawa ${order.deliveryCost.toStringAsFixed(2)} zł)',
-                color: const Color(0xFF1E5128),
+                color: const Color(0xFFE4002B),
               ),
             ],
           ),
@@ -735,7 +735,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
               color: isDark
                   ? Colors.white.withOpacity(0.05)
                   : Colors.grey.shade100,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.zero,
             ),
             child: Row(
               children: [
@@ -778,7 +778,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
               if (order.isAwaitingPayment)
                 FilledButton.icon(
                   style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF1E5128),
+                    backgroundColor: const Color(0xFFE4002B),
                     padding: const EdgeInsets.symmetric(
                         horizontal: 12, vertical: 8),
                   ),
@@ -817,7 +817,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                                 const SnackBar(
                                   content: Text(
                                       'Płatność Stripe zakończona pomyślnie!'),
-                                  backgroundColor: Color(0xFF1E5128),
+                                  backgroundColor: Color(0xFFE4002B),
                                   behavior: SnackBarBehavior.floating,
                                 ),
                               );
@@ -841,7 +841,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
               if (canConfirm)
                 FilledButton.icon(
                   style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF1E5128),
+                    backgroundColor: const Color(0xFFE4002B),
                     padding: const EdgeInsets.symmetric(
                         horizontal: 12, vertical: 8),
                   ),
@@ -941,7 +941,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: isDark ? Colors.white.withOpacity(0.04) : Colors.white,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.zero,
             border: Border.all(
               color: isDark ? Colors.grey.shade800 : Colors.grey.shade300,
             ),
@@ -975,7 +975,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                           : listing.type.shortBadge,
                       style: const TextStyle(
                         fontWeight: FontWeight.w800,
-                        color: Color(0xFF1E5128),
+                        color: Color(0xFFE4002B),
                         fontSize: 12.5,
                       ),
                     ),
@@ -1073,7 +1073,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: isDark ? Colors.white.withOpacity(0.04) : Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.zero,
         border: Border.all(
           color: order.status == 'paid'
               ? Colors.amber.shade700
@@ -1138,7 +1138,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                 color: isDark
                     ? Colors.amber.withOpacity(0.14)
                     : Colors.amber.shade50,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.zero,
                 border: Border.all(color: Colors.amber.shade600),
               ),
               child: const Text(
@@ -1155,8 +1155,8 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                 color: isDark
                     ? Colors.green.withOpacity(0.10)
                     : const Color(0xFFF3F8F3),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.green.shade300),
+                borderRadius: BorderRadius.zero,
+                border: Border.all(color: const Color(0xFFE4002B)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1230,7 +1230,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                 if (order.status == 'paid')
                   FilledButton.icon(
                     style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFF1E5128),
+                      backgroundColor: const Color(0xFFE4002B),
                     ),
                     icon: const Icon(Icons.local_shipping_outlined, size: 16),
                     label: const Text('Nadaj paczkę',
@@ -1276,7 +1276,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                 ),
                 FilledButton.icon(
                   style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF1E5128),
+                    backgroundColor: const Color(0xFFE4002B),
                   ),
                   icon: const Icon(Icons.add, size: 16),
                   label: const Text('Dodaj ogłoszenie i zdjęcia'),
@@ -1308,7 +1308,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                         color: isDark
                             ? Colors.white.withOpacity(0.04)
                             : Colors.white,
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.zero,
                         border: Border.all(
                           color: isDark
                               ? Colors.grey.shade800
@@ -1336,7 +1336,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                                 Text(
                                   '${l.type.shortBadge} • ${l.price != null ? '${l.price!.toStringAsFixed(2)} zł' : 'Wymiana'}',
                                   style: const TextStyle(
-                                    color: Color(0xFF1E5128),
+                                    color: Color(0xFFE4002B),
                                     fontWeight: FontWeight.w700,
                                     fontSize: 12,
                                   ),
@@ -1424,7 +1424,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: isDark ? Colors.white.withOpacity(0.04) : Colors.white,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.zero,
             border: Border.all(color: Colors.orange.shade400),
           ),
           child: Column(
@@ -1455,7 +1455,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                   if (order.returnStatus == 'requested') ...[
                     FilledButton.icon(
                       style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFF1E5128)),
+                          backgroundColor: const Color(0xFFE4002B)),
                       icon: const Icon(Icons.check, size: 16),
                       label: const Text('Zaakceptuj zwrot'),
                       onPressed: isBusy
@@ -1542,7 +1542,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                 'Łączna sprzedaż',
                 '${totalRevenue.toStringAsFixed(2)} zł',
                 Icons.trending_up,
-                const Color(0xFF1E5128),
+                const Color(0xFFE4002B),
                 isDark,
               ),
               _kpiCard(
@@ -1611,7 +1611,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: isDark ? Colors.white.withOpacity(0.04) : Colors.white,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.zero,
                   border: Border.all(
                     color: isDark ? Colors.grey.shade800 : Colors.grey.shade300,
                   ),
@@ -1632,7 +1632,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                           '+${o.sellerPayout.toStringAsFixed(2)} zł',
                           style: const TextStyle(
                             fontWeight: FontWeight.w900,
-                            color: Color(0xFF1E5128),
+                            color: Color(0xFFE4002B),
                           ),
                         ),
                       ],
@@ -2029,7 +2029,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Zaktualizowano ogłoszenie.'),
-            backgroundColor: Color(0xFF1E5128),
+            backgroundColor: Color(0xFFE4002B),
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -2049,7 +2049,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
       builder: (ctx) => AlertDialog(
         title: const Row(
           children: [
-            Icon(Icons.qr_code_2_rounded, color: Color(0xFF1E5128)),
+            Icon(Icons.qr_code_2_rounded, color: Color(0xFFE4002B)),
             SizedBox(width: 8),
             Text('Etykieta nadawcza'),
           ],
@@ -2058,7 +2058,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             border: Border.all(color: Colors.black87, width: 1.5),
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.zero,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -2148,7 +2148,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
         color: isDark
             ? Colors.orange.withOpacity(0.14)
             : Colors.orange.shade50,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.zero,
         border: Border.all(color: Colors.orange.shade400),
       ),
       child: Text(
@@ -2176,7 +2176,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                 height: 4,
                 margin: const EdgeInsets.symmetric(horizontal: 2),
                 decoration: BoxDecoration(
-                  color: active ? const Color(0xFF1E5128) : Colors.grey.shade300,
+                  color: active ? const Color(0xFFE4002B) : Colors.grey.shade300,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -2188,7 +2188,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                 style: TextStyle(
                   fontSize: 9.5,
                   fontWeight: active ? FontWeight.bold : FontWeight.normal,
-                  color: active ? const Color(0xFF1E5128) : Colors.grey,
+                  color: active ? const Color(0xFFE4002B) : Colors.grey,
                 ),
               ),
             ],
@@ -2209,7 +2209,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
         color: isDark
             ? Colors.indigo.withOpacity(0.12)
             : const Color(0xFFF3F6FF),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.zero,
         border: Border.all(
           color: completed ? Colors.green.shade400 : Colors.indigo.shade200,
         ),
@@ -2287,7 +2287,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: isDark ? Colors.white.withOpacity(0.04) : Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.zero,
         border: Border.all(
           color: isDark ? Colors.grey.shade800 : Colors.grey.shade300,
         ),
@@ -2300,7 +2300,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
               Icon(
                 Icons.insights_rounded,
                 size: 18,
-                color: isDark ? Colors.green.shade400 : const Color(0xFF1E5128),
+                color: isDark ? Colors.green.shade400 : const Color(0xFFE4002B),
               ),
               const SizedBox(width: 8),
               const Text(
@@ -2361,7 +2361,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
         color: isDark
             ? Colors.white.withOpacity(0.03)
             : color.withOpacity(0.05),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.zero,
         border: Border.all(color: color.withOpacity(0.25)),
       ),
       child: Column(
@@ -2399,7 +2399,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: isDark ? Colors.white.withOpacity(0.05) : Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.zero,
         border: Border.all(color: color.withOpacity(0.35)),
       ),
       child: Column(
@@ -2433,7 +2433,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: color.withOpacity(0.14),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.zero,
         border: Border.all(color: color.withOpacity(0.45)),
       ),
       child: Text(
@@ -2456,7 +2456,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: color.withOpacity(0.08),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.zero,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
