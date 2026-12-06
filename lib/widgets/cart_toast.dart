@@ -153,6 +153,12 @@ class _CartToastOverlayState extends State<_CartToastOverlay>
   @override
   Widget build(BuildContext context) {
     final bottomPadding = MediaQuery.viewPaddingOf(context).bottom;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    const swissRed = Color(0xFFE4002B);
+    final bgColor =
+        isDark ? const Color(0xFF141416) : const Color(0xFF0A0A0B);
+    const borderColor = Color(0xFF27272B);
+    const mutedInk = Color(0xFFA1A1AA);
 
     return Positioned(
       left: 16,
@@ -178,15 +184,15 @@ class _CartToastOverlayState extends State<_CartToastOverlay>
                     color: Colors.transparent,
                     child: Container(
                       decoration: BoxDecoration(
-                        color: const Color(0xFF19271C),
-                        borderRadius: BorderRadius.circular(14),
+                        color: bgColor,
+                        borderRadius: BorderRadius.zero,
                         border: Border.all(
-                          color: const Color(0xFF3B6344),
+                          color: borderColor,
                           width: 1,
                         ),
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.28),
+                            color: Colors.black.withValues(alpha: 0.32),
                             blurRadius: 18,
                             offset: const Offset(0, 8),
                           ),
@@ -203,14 +209,13 @@ class _CartToastOverlayState extends State<_CartToastOverlay>
                                 Container(
                                   width: 30,
                                   height: 30,
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFE4002B)
-                                        .withValues(alpha: 0.3),
-                                    shape: BoxShape.circle,
+                                  decoration: const BoxDecoration(
+                                    color: swissRed,
+                                    shape: BoxShape.rectangle,
                                   ),
                                   child: const Icon(
                                     Icons.check_rounded,
-                                    color: Color(0xFF6EE787),
+                                    color: Colors.white,
                                     size: 18,
                                   ),
                                 ),
@@ -224,7 +229,7 @@ class _CartToastOverlayState extends State<_CartToastOverlay>
                                       const Text(
                                         'Dodano do koszyka',
                                         style: TextStyle(
-                                          color: Color(0xFF9EC5A6),
+                                          color: mutedInk,
                                           fontSize: 11.5,
                                           fontWeight: FontWeight.w600,
                                           height: 1.15,
@@ -247,10 +252,10 @@ class _CartToastOverlayState extends State<_CartToastOverlay>
                                 ),
                                 const SizedBox(width: 8),
                                 Material(
-                                  color: Colors.white.withValues(alpha: 0.1),
-                                  borderRadius: BorderRadius.circular(999),
+                                  color: swissRed,
+                                  borderRadius: BorderRadius.zero,
                                   child: InkWell(
-                                    borderRadius: BorderRadius.circular(999),
+                                    borderRadius: BorderRadius.zero,
                                     onTap: widget.onAction,
                                     child: Padding(
                                       padding: const EdgeInsets.symmetric(
@@ -263,7 +268,7 @@ class _CartToastOverlayState extends State<_CartToastOverlay>
                                           Text(
                                             widget.actionLabel,
                                             style: const TextStyle(
-                                              color: Color(0xFF6EE787),
+                                              color: Colors.white,
                                               fontSize: 12.5,
                                               fontWeight: FontWeight.w700,
                                             ),
@@ -271,7 +276,7 @@ class _CartToastOverlayState extends State<_CartToastOverlay>
                                           const SizedBox(width: 4),
                                           const Icon(
                                             Icons.arrow_forward_rounded,
-                                            color: Color(0xFF6EE787),
+                                            color: Colors.white,
                                             size: 14,
                                           ),
                                         ],
@@ -290,7 +295,7 @@ class _CartToastOverlayState extends State<_CartToastOverlay>
                                 minHeight: 2.5,
                                 backgroundColor: Colors.transparent,
                                 valueColor: const AlwaysStoppedAnimation<Color>(
-                                  Color(0xFF6EE787),
+                                  swissRed,
                                 ),
                               );
                             },
