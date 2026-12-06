@@ -505,22 +505,34 @@ class _CartDialogState extends State<CartDialog>
           }),
 
           const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'Dane kupującego i dostawa',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-              ),
-              TextButton.icon(
-                onPressed: () => TransactionDataInfoDialog.show(context),
-                icon: const Icon(Icons.privacy_tip_outlined, size: 15),
-                label: const Text(
-                  'Jakie dane i po co?',
-                  style: TextStyle(fontSize: 11.5),
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 2,
+              children: [
+                const Text(
+                  'Dane kupującego i dostawa',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                 ),
-              ),
-            ],
+                TextButton.icon(
+                  onPressed: () => TransactionDataInfoDialog.show(context),
+                  style: TextButton.styleFrom(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  icon: const Icon(Icons.privacy_tip_outlined, size: 15),
+                  label: const Text(
+                    'Jakie dane i po co?',
+                    style: TextStyle(fontSize: 11.5),
+                  ),
+                ),
+              ],
+            ),
           ),
           Text(
             'Nie wszystkie pola są wymagane w każdym zakupie.',
