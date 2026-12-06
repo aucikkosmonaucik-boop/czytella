@@ -13,6 +13,7 @@ import 'isbn_scanner_view.dart';
 import 'chat_list_view.dart';
 import 'create_listing_dialog.dart';
 import '../widgets/apk_download_dialog.dart';
+import '../widgets/cookie_consent_banner.dart';
 import 'auth_dialog.dart';
 import 'user_profile_dialog.dart';
 import 'admin_panel_dialog.dart';
@@ -697,13 +698,18 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             )
           : null,
-      body: Center(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: isDesktop ? 1580 : double.infinity,
+      body: Stack(
+        children: [
+          Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: isDesktop ? 1580 : double.infinity,
+              ),
+              child: _buildActiveView(),
+            ),
           ),
-          child: _buildActiveView(),
-        ),
+          const CookieConsentBanner(),
+        ],
       ),
       bottomNavigationBar: isDesktop
           ? null

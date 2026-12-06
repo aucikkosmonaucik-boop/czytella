@@ -1,0 +1,1 @@
+void setCookieConsentJs(bool granted) {}

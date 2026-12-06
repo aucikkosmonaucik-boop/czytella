@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../services/cookie_consent_service.dart';
 
 enum LegalDocumentType {
   privacyPolicy,
@@ -134,6 +136,17 @@ class LegalInfoDialog extends StatelessWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
+                    if (kIsWeb) ...[
+                      TextButton.icon(
+                        onPressed: () {
+                          Navigator.of(context).pop();
+                          CookieConsentService.instance.reopenBanner();
+                        },
+                        icon: const Icon(Icons.cookie_outlined, size: 17),
+                        label: const Text('Ustawienia cookies'),
+                      ),
+                      const Spacer(),
+                    ],
                     FilledButton(
                       style: FilledButton.styleFrom(
                         backgroundColor: isDark
@@ -519,10 +532,11 @@ POLITYKA COOKIES SERWISU CZYTELLA.PL
 Pliki cookies (tzw. „ciasteczka”) to niewielkie pliki tekstowe zapisywane w pamięci przeglądarki lub urządzenia Użytkownika podczas korzystania z Serwisu Czytella.pl. Serwis może wykorzystywać także zbliżone technologie pamięci lokalnej przeglądarki (np. localStorage) w celu zapewnienia prawidłowego działania aplikacji.
 
 § 2. Rodzaje wykorzystywanych plików cookies
-1. Niezbędne (techniczne) – konieczne do prawidłowego funkcjonowania Serwisu, w tym utrzymania sesji logowania, obsługi koszyka, formularzy oraz zapewnienia bezpieczeństwa.
+1. Niezbędne (techniczne) – konieczne do prawidłowego funkcjonowania Serwisu, w tym utrzymania sesji logowania, obsługi koszyka, formularzy oraz zapewnienia bezpieczeństwa. Są zawsze aktywne.
 2. Funkcjonalne – umożliwiające zapamiętanie preferencji Użytkownika (np. wybranego motywu jasnego/ciemnego czy ustawień wyszukiwania).
-3. Zewnętrznych dostawców – w trakcie korzystania z płatności Stripe lub mapy punktów odbioru InPost (Geowidget), zewnętrzni operatorzy mogą stosować własne pliki cookies niezbędne do realizacji płatności lub wyboru paczkomatu zgodnie z ich politykami prywatności.
+3. Analityczne (Google Tag Manager / Google Analytics 4) – wykorzystywane wyłącznie za wyraźną zgodą Użytkownika w celu tworzenia zanonimizowanych statystyk odwiedzin i ulepszania działania Serwisu (dostawca: Google Ireland Limited). Zgodę można w każdej chwili zmienić lub wycofać.
+4. Zewnętrznych dostawców – w trakcie korzystania z płatności Stripe lub mapy punktów odbioru InPost (Geowidget), zewnętrzni operatorzy mogą stosować własne pliki cookies niezbędne do realizacji płatności lub wyboru paczkomatu zgodnie z ich politykami prywatności.
 
 § 3. Zarządzanie plikami cookies
-Użytkownik może w każdej chwili zmienić ustawienia dotyczące plików cookies w swojej przeglądarce internetowej, w tym zablokować ich zapisywanie lub usunąć już zapisane pliki. Ograniczenie stosowania niezbędnych plików cookies może jednak wpłynąć na niektóre funkcjonalności Serwisu (np. logowanie lub finalizację płatności).
+Użytkownik może w każdej chwili zmienić ustawienia zgody na analityczne pliki cookies za pomocą przycisku „Ustawienia cookies” w Serwisie, a także zmienić ustawienia dotyczące plików cookies w swojej przeglądarce internetowej, w tym zablokować ich zapisywanie lub usunąć już zapisane pliki. Ograniczenie stosowania niezbędnych plików cookies może jednak wpłynąć na niektóre funkcjonalności Serwisu (np. logowanie lub finalizację płatności).
 ''';

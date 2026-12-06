@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../services/cookie_consent_service.dart';
 import '../services/url_launcher_service.dart';
 import 'apk_download_dialog.dart';
 import '../views/legal_info_dialog.dart';
@@ -105,6 +107,25 @@ class DesktopFooter extends StatelessWidget {
                         document: LegalDocumentType.cookies,
                         color: textMuted,
                       ),
+                      if (kIsWeb) ...[
+                        Text('•', style: TextStyle(fontSize: 12, color: textMuted)),
+                        InkWell(
+                          onTap: () => CookieConsentService.instance.reopenBanner(),
+                          borderRadius: BorderRadius.circular(4),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Text(
+                              'Ustawienia cookies',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: textMuted,
+                                decoration: TextDecoration.underline,
+                                decorationColor: textMuted.withOpacity(0.5),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                       const SizedBox(width: 6),
                       InkWell(
                         onTap: () => UrlLauncherService.openGithubRepo(),
