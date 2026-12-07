@@ -13,6 +13,7 @@ import '../providers/czytella_provider.dart';
 import '../services/api_service.dart';
 import '../services/content_filter_service.dart';
 import '../services/distance_service.dart';
+import '../services/isbn_lookup_service.dart';
 import '../widgets/book_cover_widget.dart';
 import '../widgets/cover_image_input.dart';
 import '../widgets/cart_toast.dart';
@@ -79,16 +80,9 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     return 'title:${book.title.trim().toLowerCase()}|${book.author.trim().toLowerCase()}';
   }
 
-  bool _needsDescriptionEnrichment(Book book) {
-    final desc = book.description.trim();
-    if (desc.isEmpty) return true;
-    if (desc.startsWith('Książka:') && desc.contains('autor:')) return true;
-    return desc.length < 40;
-  }
-
   Future<void> _maybeFetchDescription() async {
     final book = _currentListing.book;
-    if (!_needsDescriptionEnrichment(book)) return;
+    if (!IsbnLookupService.needsDescriptionEnrichment(book)) return;
 
     final key = _descriptionCacheKey(book);
     if (_descriptionCache.containsKey(key)) {
@@ -100,7 +94,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     }
 
     _isLoadingDescription = true;
-    final fetched = await _fetchAutomaticDescription(book);
+    final fetched = await IsbnLookupService.fetchBookDescription(book);
     _descriptionCache[key] = fetched;
     if (!mounted) return;
     setState(() {
@@ -109,115 +103,6 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
         _fetchedDescription = fetched;
       }
     });
-  }
-
-  static String _cleanQueryPart(String raw) {
-    return raw
-        .replaceAll(RegExp(r'[/]+$'), '')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-  }
-
-  static String _stripHtml(String raw) {
-    return raw
-        .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
-        .replaceAll(RegExp(r'<[^>]*>'), '')
-        .replaceAll(RegExp(r'\n{3,}'), '\n\n')
-        .trim();
-  }
-
-  static Future<String?> _fetchAutomaticDescription(Book book) async {
-    final cleanIsbn = book.isbn.replaceAll(RegExp(r'[^0-9Xx]'), '');
-    final cleanTitle = _cleanQueryPart(book.title);
-    final cleanAuthor = _cleanQueryPart(book.author);
-
-    // 1. Google Books API
-    try {
-      final query = cleanIsbn.length >= 10
-          ? 'isbn:$cleanIsbn'
-          : (cleanAuthor.isNotEmpty
-              ? 'intitle:${Uri.encodeQueryComponent(cleanTitle)}+inauthor:${Uri.encodeQueryComponent(cleanAuthor)}'
-              : 'intitle:${Uri.encodeQueryComponent(cleanTitle)}');
-      final gbUri = Uri.parse(
-        'https://www.googleapis.com/books/v1/volumes?q=$query&maxResults=1',
-      );
-      final res = await http.get(gbUri).timeout(const Duration(seconds: 4));
-      if (res.statusCode == 200) {
-        final data = jsonDecode(res.body) as Map<String, dynamic>;
-        final items = data['items'] as List<dynamic>?;
-        if (items != null && items.isNotEmpty) {
-          final volumeInfo =
-              (items.first as Map<String, dynamic>)['volumeInfo']
-                  as Map<String, dynamic>?;
-          final desc = volumeInfo?['description'] as String?;
-          if (desc != null && desc.trim().length >= 30) {
-            return _stripHtml(desc);
-          }
-        }
-      }
-    } catch (_) {}
-
-    // 2. OpenLibrary Works API
-    if (cleanTitle.isNotEmpty) {
-      try {
-        final olSearchUri = Uri.parse(
-          'https://openlibrary.org/search.json?title=${Uri.encodeQueryComponent(cleanTitle)}'
-          '${cleanAuthor.isNotEmpty ? '&author=${Uri.encodeQueryComponent(cleanAuthor)}' : ''}'
-          '&limit=1',
-        );
-        final res =
-            await http.get(olSearchUri).timeout(const Duration(seconds: 4));
-        if (res.statusCode == 200) {
-          final data = jsonDecode(res.body) as Map<String, dynamic>;
-          final docs = data['docs'] as List<dynamic>?;
-          if (docs != null && docs.isNotEmpty) {
-            final workKey =
-                (docs.first as Map<String, dynamic>)['key'] as String?;
-            if (workKey != null && workKey.startsWith('/works/')) {
-              final workRes = await http
-                  .get(Uri.parse('https://openlibrary.org$workKey.json'))
-                  .timeout(const Duration(seconds: 4));
-              if (workRes.statusCode == 200) {
-                final workData =
-                    jsonDecode(workRes.body) as Map<String, dynamic>;
-                final rawDesc = workData['description'];
-                String? parsed;
-                if (rawDesc is String) {
-                  parsed = rawDesc;
-                } else if (rawDesc is Map<String, dynamic>) {
-                  parsed = rawDesc['value'] as String?;
-                }
-                if (parsed != null && parsed.trim().length >= 30) {
-                  return _stripHtml(parsed);
-                }
-              }
-            }
-          }
-        }
-      } catch (_) {}
-    }
-
-    // 3. Polish Wikipedia summary fallback
-    if (cleanTitle.isNotEmpty) {
-      try {
-        final wikiUri = Uri.parse(
-          'https://pl.wikipedia.org/api/rest_v1/page/summary/${Uri.encodeComponent(cleanTitle.replaceAll(' ', '_'))}',
-        );
-        final res = await http.get(wikiUri).timeout(const Duration(seconds: 4));
-        if (res.statusCode == 200) {
-          final data = jsonDecode(res.body) as Map<String, dynamic>;
-          final type = data['type'] as String?;
-          final extract = data['extract'] as String?;
-          if (type == 'standard' &&
-              extract != null &&
-              extract.trim().length >= 60) {
-            return extract.trim();
-          }
-        }
-      } catch (_) {}
-    }
-
-    return null;
   }
 
   bool _isMyListing(CzytellaProvider provider) {

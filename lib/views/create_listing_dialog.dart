@@ -591,7 +591,7 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
                         author: author,
                         condition: _condition,
                         coverUrl: resolvedCover,
-                        description: prefs,
+                        description: '',
                       );
 
                       provider.createDirectListing(

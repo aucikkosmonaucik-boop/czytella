@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:czytella/models/book.dart';
 import 'package:czytella/services/isbn_lookup_service.dart';
 
 void main() {
@@ -121,6 +122,47 @@ void main() {
       expect(book.author, 'Olga Tokarczuk');
       expect(book.description, 'Monumentalna opowieść o Jakubie Franku.');
       expect(book.coverUrl, 'https://books.google.com/books/content?id=kj1');
+    });
+
+    test('fetchBookDescription ignores placeholder ISBN and falls back to title+author', () async {
+      final queriedUrls = <String>[];
+      IsbnLookupService.testHttpClient = MockClient((request) async {
+        queriedUrls.add(request.url.toString());
+        if (request.url.host == 'www.googleapis.com' &&
+            (request.url.queryParameters['q']?.contains('intitle:') ?? false)) {
+          return http.Response.bytes(
+            utf8.encode(json.encode({
+              'totalItems': 1,
+              'items': [
+                {
+                  'volumeInfo': {
+                    'description':
+                        '<p>Kultowa powieść science fiction o planecie Arrakis.</p>',
+                  },
+                }
+              ],
+            })),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+      addTearDown(() => IsbnLookupService.testHttpClient = null);
+
+      final book = Book(
+        id: 'b_test',
+        isbn: IsbnLookupService.placeholderIsbn,
+        title: 'Diuna',
+        author: 'Frank Herbert',
+      );
+      final desc = await IsbnLookupService.fetchBookDescription(book);
+
+      expect(desc, 'Kultowa powieść science fiction o planecie Arrakis.');
+      expect(
+        queriedUrls.any((u) => u.contains(IsbnLookupService.placeholderIsbn)),
+        isFalse,
+      );
     });
   });
 }
