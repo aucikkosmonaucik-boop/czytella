@@ -1767,7 +1767,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                                 ),
                               ],
                             ),
-                            backgroundColor: const Color(0xFFE4002B),
+                            backgroundColor: const Color(0xFF0A0A0B),
                             behavior: SnackBarBehavior.floating,
                             elevation: 8,
                             shape: RoundedRectangleBorder(
