@@ -30,6 +30,11 @@ void main() {
     });
 
     test('fallback book object returned for novel ISBNs', () async {
+      IsbnLookupService.testHttpClient = MockClient(
+        (_) async => http.Response('Not found', 404),
+      );
+      addTearDown(() => IsbnLookupService.testHttpClient = null);
+
       // 13-digit dummy ISBN that does not exist in any catalog
       const dummyIsbn = '9788390000000';
       final book = await IsbnLookupService.lookupIsbn(dummyIsbn);
