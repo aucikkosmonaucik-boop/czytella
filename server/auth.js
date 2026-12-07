@@ -76,6 +76,54 @@ async function _sendEmailViaResend({ to, subject, html, fallbackLog }) {
   return { sent: false, provider: 'console' };
 }
 
+function buildSwissEmailHtml({
+  eyebrow,
+  title,
+  introHtml,
+  code,
+  actionUrl = null,
+  actionLabel = null,
+  footerText,
+}) {
+  const safeEyebrow = escapeHtml(eyebrow);
+  const safeTitle = escapeHtml(title);
+  const safeCode = escapeHtml(code);
+  const safeFooter = escapeHtml(footerText);
+
+  const actionHtml = actionUrl && actionLabel
+    ? `
+      <div style="margin: 24px 0 8px;">
+        <a href="${escapeHtml(actionUrl)}" style="display: inline-block; background-color: #E4002B; color: #FFFFFF; text-decoration: none; font-size: 13px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; padding: 13px 24px; border-radius: 0;">${escapeHtml(actionLabel)}</a>
+      </div>
+      <p style="margin: 12px 0 0; font-size: 12px; line-height: 1.5; color: #52525B;">
+        Jeśli przycisk nie działa, otwórz ten link:<br>
+        <a href="${escapeHtml(actionUrl)}" style="color: #E4002B; word-break: break-all;">${escapeHtml(actionUrl)}</a>
+      </p>
+    `
+    : '';
+
+  return `
+    <div style="background-color: #F7F7F8; padding: 32px 16px; font-family: 'Helvetica Neue', Inter, Arial, sans-serif; color: #0A0A0B;">
+      <div style="max-width: 520px; margin: 0 auto; background-color: #FFFFFF; border: 1px solid #E2E2E6; border-top: 4px solid #E4002B; border-radius: 0; padding: 32px 28px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; padding-bottom: 16px; margin-bottom: 24px; border-bottom: 1px solid #E2E2E6;">
+          <span style="font-size: 13px; font-weight: 800; letter-spacing: 1.6px; text-transform: uppercase; color: #0A0A0B;">CZYTELLA</span>
+          <span style="font-size: 11px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: #E4002B;">${safeEyebrow}</span>
+        </div>
+        <h2 style="margin: 0 0 12px; font-size: 22px; font-weight: 800; line-height: 1.25; letter-spacing: -0.3px; color: #0A0A0B;">${safeTitle}</h2>
+        <div style="font-size: 14px; line-height: 1.55; color: #0A0A0B;">
+          ${introHtml}
+        </div>
+        <div style="background-color: #F7F7F8; border: 1px solid #E2E2E6; border-left: 4px solid #E4002B; border-radius: 0; padding: 20px 16px; text-align: center; margin: 24px 0;">
+          <div style="font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: #52525B; margin-bottom: 8px;">Kod jednorazowy</div>
+          <span style="font-size: 32px; font-weight: 800; letter-spacing: 8px; color: #0A0A0B;">${safeCode}</span>
+        </div>
+        ${actionHtml}
+        <p style="margin: 24px 0 0; padding-top: 16px; border-top: 1px solid #E2E2E6; font-size: 12px; line-height: 1.5; color: #52525B;">${safeFooter}</p>
+      </div>
+    </div>
+  `;
+}
+
 /**
  * Sends a verification email using Resend API if RESEND_API_KEY is configured.
  * Falls back to logging the code on the server console when no email provider is set.
@@ -86,17 +134,16 @@ async function sendVerificationEmail({ email, name, code, baseUrl }) {
     ? `${baseUrl.replace(/\/$/, '')}/api/auth/verify?email=${encodeURIComponent(cleanEmail)}&code=${encodeURIComponent(code)}`
     : null;
 
-  const html = `
-    <div style="font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; color: #222;">
-      <h2 style="color: #2E7D32; margin-bottom: 8px;">Witaj w Czytelli, ${escapeHtml(name || 'Czytelniku')}!</h2>
-      <p>Aby dokończyć rejestrację i uzyskać dostęp do panelu czytelnika, wpisz poniższy kod weryfikacyjny w aplikacji:</p>
-      <div style="background: #F1F8E9; border: 1px solid #AED581; border-radius: 10px; padding: 16px; text-align: center; margin: 20px 0;">
-        <span style="font-size: 32px; font-weight: bold; letter-spacing: 6px; color: #1B5E20;">${code}</span>
-      </div>
-      ${verifyLink ? `<p>Możesz też kliknąć poniższy link, aby od razu potwierdzić adres e-mail:<br><a href="${verifyLink}" style="color: #2E7D32;">Potwierdź adres e-mail</a></p>` : ''}
-      <p style="font-size: 12px; color: #666;">Kod jest ważny przez ${CODE_EXPIRY_MINUTES} minut. Jeśli to nie Ty zakładałeś konto, zignoruj tę wiadomość.</p>
-    </div>
-  `;
+  const html = buildSwissEmailHtml({
+    eyebrow: 'Rejestracja',
+    title: `Witaj w Czytelli, ${name || 'Czytelniku'}!`,
+    introHtml:
+      '<p style="margin: 0;">Aby dokończyć rejestrację i uzyskać dostęp do panelu czytelnika, wpisz poniższy kod weryfikacyjny w aplikacji:</p>',
+    code,
+    actionUrl: verifyLink,
+    actionLabel: 'Potwierdź adres e-mail',
+    footerText: `Kod jest ważny przez ${CODE_EXPIRY_MINUTES} minut. Jeśli to nie Ty zakładałeś konto, zignoruj tę wiadomość.`,
+  });
 
   return _sendEmailViaResend({
     to: cleanEmail,
@@ -114,17 +161,16 @@ async function sendVerificationEmail({ email, name, code, baseUrl }) {
  */
 async function sendPasswordResetEmail({ email, name, code }) {
   const cleanEmail = email.trim().toLowerCase();
-  const html = `
-    <div style="font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; color: #222;">
-      <h2 style="color: #2E7D32; margin-bottom: 8px;">Ustawienie nowego hasła w Czytelli</h2>
-      <p>Cześć ${escapeHtml(name || 'Czytelniku')}! Otrzymaliśmy prośbę o ustawienie nowego hasła dla Twojego konta.</p>
-      <p>Wpisz poniższy kod w aplikacji, aby ustawić nowe hasło:</p>
-      <div style="background: #F1F8E9; border: 1px solid #AED581; border-radius: 10px; padding: 16px; text-align: center; margin: 20px 0;">
-        <span style="font-size: 32px; font-weight: bold; letter-spacing: 6px; color: #1B5E20;">${code}</span>
-      </div>
-      <p style="font-size: 12px; color: #666;">Kod jest ważny przez ${CODE_EXPIRY_MINUTES} minut. Jeśli to nie Ty prosiłeś o zmianę hasła, zignoruj tę wiadomość.</p>
-    </div>
-  `;
+  const html = buildSwissEmailHtml({
+    eyebrow: 'Zmiana hasła',
+    title: 'Ustawienie nowego hasła w Czytelli',
+    introHtml: `
+      <p style="margin: 0 0 10px;">Cześć ${escapeHtml(name || 'Czytelniku')}! Otrzymaliśmy prośbę o ustawienie nowego hasła dla Twojego konta.</p>
+      <p style="margin: 0;">Wpisz poniższy kod w aplikacji, aby ustawić nowe hasło:</p>
+    `,
+    code,
+    footerText: `Kod jest ważny przez ${CODE_EXPIRY_MINUTES} minut. Jeśli to nie Ty prosiłeś o zmianę hasła, zignoruj tę wiadomość.`,
+  });
 
   return _sendEmailViaResend({
     to: cleanEmail,
@@ -164,6 +210,7 @@ module.exports = {
   generateVerificationCode,
   getVerificationExpiry,
   isValidEmail,
+  buildSwissEmailHtml,
   sendVerificationEmail,
   sendPasswordResetEmail,
   sanitizeUserProfile,

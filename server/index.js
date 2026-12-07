@@ -1747,9 +1747,12 @@ app.get('/api/auth/verify', async (req, res) => {
       <!doctype html>
       <html lang="pl">
       <head><meta charset="utf-8"><title>Czytella – E-mail zweryfikowany</title></head>
-      <body style="font-family: Arial, sans-serif; max-width: 520px; margin: 48px auto; padding: 24px; text-align: center; color: #222;">
-        <h2 style="color: #2E7D32;">Adres e-mail zweryfikowany!</h2>
-        <p>Twoje konto czytelnika w Czytelli jest już aktywne. Możesz wrócić do aplikacji i zalogować się.</p>
+      <body style="margin: 0; background-color: #F7F7F8; font-family: 'Helvetica Neue', Inter, Arial, sans-serif; color: #0A0A0B; padding: 48px 16px;">
+        <div style="max-width: 520px; margin: 0 auto; background-color: #FFFFFF; border: 1px solid #E2E2E6; border-top: 4px solid #E4002B; border-radius: 0; padding: 32px 28px; text-align: left;">
+          <div style="font-size: 11px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: #E4002B; margin-bottom: 12px;">CZYTELLA • WERYFIKACJA</div>
+          <h2 style="margin: 0 0 12px; font-size: 22px; font-weight: 800; color: #0A0A0B;">Adres e-mail zweryfikowany!</h2>
+          <p style="margin: 0; font-size: 14px; line-height: 1.55; color: #52525B;">Twoje konto czytelnika w Czytelli jest już aktywne. Możesz wrócić do aplikacji i zalogować się.</p>
+        </div>
       </body>
       </html>
     `);
@@ -1758,9 +1761,12 @@ app.get('/api/auth/verify', async (req, res) => {
     <!doctype html>
     <html lang="pl">
     <head><meta charset="utf-8"><title>Czytella – Błąd weryfikacji</title></head>
-    <body style="font-family: Arial, sans-serif; max-width: 520px; margin: 48px auto; padding: 24px; text-align: center; color: #222;">
-      <h2 style="color: #C62828;">Nie udało się zweryfikować konta</h2>
-      <p>${result.body.error || 'Wystąpił błąd.'}</p>
+    <body style="margin: 0; background-color: #F7F7F8; font-family: 'Helvetica Neue', Inter, Arial, sans-serif; color: #0A0A0B; padding: 48px 16px;">
+      <div style="max-width: 520px; margin: 0 auto; background-color: #FFFFFF; border: 1px solid #E2E2E6; border-top: 4px solid #E4002B; border-radius: 0; padding: 32px 28px; text-align: left;">
+        <div style="font-size: 11px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: #E4002B; margin-bottom: 12px;">CZYTELLA • BŁĄD</div>
+        <h2 style="margin: 0 0 12px; font-size: 22px; font-weight: 800; color: #E4002B;">Nie udało się zweryfikować konta</h2>
+        <p style="margin: 0; font-size: 14px; line-height: 1.55; color: #52525B;">${result.body.error || 'Wystąpił błąd.'}</p>
+      </div>
     </body>
     </html>
   `);
