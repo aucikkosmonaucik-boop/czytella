@@ -13,7 +13,6 @@ import '../models/order.dart';
 import '../services/api_service.dart';
 import '../services/content_filter_service.dart';
 import '../services/distance_service.dart';
-import '../services/isbn_lookup_service.dart';
 import '../services/sample_data.dart';
 
 class CzytellaProvider with ChangeNotifier {
@@ -678,9 +677,6 @@ class CzytellaProvider with ChangeNotifier {
     notifyListeners();
     _saveState();
     ApiService.createListing(newListing);
-    if (IsbnLookupService.needsDescriptionEnrichment(newListing.book)) {
-      unawaited(_enrichListingDescription(newListing));
-    }
   }
 
   void createDirectListing({
@@ -747,26 +743,6 @@ class CzytellaProvider with ChangeNotifier {
     notifyListeners();
     _saveState();
     ApiService.createListing(newListing);
-    if (IsbnLookupService.needsDescriptionEnrichment(newListing.book)) {
-      unawaited(_enrichListingDescription(newListing));
-    }
-  }
-
-  Future<void> _enrichListingDescription(Listing listing) async {
-    final fetched = await IsbnLookupService.fetchBookDescription(listing.book);
-    if (fetched == null || fetched.trim().isEmpty) return;
-
-    final idx = _listings.indexWhere((l) => l.id == listing.id);
-    if (idx == -1) return;
-
-    final current = _listings[idx];
-    if (!IsbnLookupService.needsDescriptionEnrichment(current.book)) return;
-
-    updateListing(
-      current.copyWith(
-        book: current.book.copyWith(description: fetched),
-      ),
-    );
   }
 
   void updateListing(Listing updatedListing) {

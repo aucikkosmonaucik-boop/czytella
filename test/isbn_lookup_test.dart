@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:czytella/models/book.dart';
 import 'package:czytella/services/isbn_lookup_service.dart';
 
 void main() {
@@ -43,7 +42,7 @@ void main() {
       expect(book.title, contains('ISBN: $dummyIsbn'));
     });
 
-    test('fetches cover and description automatically from backend /api/isbn/:isbn', () async {
+    test('fetches cover from backend /api/isbn/:isbn without auto-fetching description', () async {
       IsbnLookupService.testHttpClient = MockClient((request) async {
         if (request.url.path == '/api/isbn/9788324079841') {
           return http.Response.bytes(
@@ -70,11 +69,11 @@ void main() {
       expect(book, isNotNull);
       expect(book!.title, 'Empuzjon');
       expect(book.author, 'Olga Tokarczuk');
-      expect(book.description, contains('Görbersdorf'));
+      expect(book.description, isEmpty);
       expect(book.coverUrl, 'https://books.google.com/books/content?id=test123');
     });
 
-    test('enriches Biblioteka Narodowa result with Google Books cover and description when backend is unavailable', () async {
+    test('enriches Biblioteka Narodowa result with Google Books cover without description when backend is unavailable', () async {
       IsbnLookupService.testHttpClient = MockClient((request) async {
         if (request.url.path.startsWith('/api/isbn/')) {
           return http.Response('Server unavailable', 503);
@@ -125,196 +124,8 @@ void main() {
       expect(book, isNotNull);
       expect(book!.title, 'Księgi Jakubowe');
       expect(book.author, 'Olga Tokarczuk');
-      expect(book.description, 'Monumentalna opowieść o Jakubie Franku.');
+      expect(book.description, isEmpty);
       expect(book.coverUrl, 'https://books.google.com/books/content?id=kj1');
-    });
-
-    test('fetchBookDescription ignores placeholder ISBN and falls back to title+author', () async {
-      final queriedUrls = <String>[];
-      IsbnLookupService.testHttpClient = MockClient((request) async {
-        queriedUrls.add(request.url.toString());
-        if (request.url.host == 'www.googleapis.com' &&
-            (request.url.queryParameters['q']?.contains('intitle:') ?? false)) {
-          return http.Response.bytes(
-            utf8.encode(json.encode({
-              'totalItems': 1,
-              'items': [
-                {
-                  'volumeInfo': {
-                    'description':
-                        '<p>Kultowa powieść science fiction o planecie Arrakis.</p>',
-                  },
-                }
-              ],
-            })),
-            200,
-            headers: {'content-type': 'application/json; charset=utf-8'},
-          );
-        }
-        return http.Response('Not found', 404);
-      });
-      addTearDown(() => IsbnLookupService.testHttpClient = null);
-
-      final book = Book(
-        id: 'b_test',
-        isbn: IsbnLookupService.placeholderIsbn,
-        title: 'Diuna',
-        author: 'Frank Herbert',
-      );
-      final desc = await IsbnLookupService.fetchBookDescription(book);
-
-      expect(desc, 'Kultowa powieść science fiction o planecie Arrakis.');
-      expect(
-        queriedUrls.any((u) => u.contains(IsbnLookupService.placeholderIsbn)),
-        isFalse,
-      );
-    });
-
-    test('fetchBookDescription uses backend /api/books/description when available', () async {
-      IsbnLookupService.testHttpClient = MockClient((request) async {
-        if (request.url.path == '/api/books/description' &&
-            request.url.queryParameters['title'] == 'Zbrodnia i kara') {
-          return http.Response.bytes(
-            utf8.encode(json.encode({
-              'found': true,
-              'description': 'Powieść Fiodora Dostojewskiego o Rodionie Raskolnikowie.',
-              'source': 'wikipedia_pl',
-            })),
-            200,
-            headers: {'content-type': 'application/json; charset=utf-8'},
-          );
-        }
-        return http.Response('Not found', 404);
-      });
-      addTearDown(() => IsbnLookupService.testHttpClient = null);
-
-      final book = Book(
-        id: 'b_backend_desc',
-        isbn: IsbnLookupService.placeholderIsbn,
-        title: 'Zbrodnia i kara',
-        author: 'Fiodor Dostojewski',
-      );
-      final desc = await IsbnLookupService.fetchBookDescription(book);
-
-      expect(desc, 'Powieść Fiodora Dostojewskiego o Rodionie Raskolnikowie.');
-    });
-
-    test('fetchBookDescription falls back to Polish Wikipedia search on 429 + disambiguation', () async {
-      IsbnLookupService.testHttpClient = MockClient((request) async {
-        if (request.url.path == '/api/books/description') {
-          return http.Response('Unavailable', 503);
-        }
-        if (request.url.host == 'www.googleapis.com') {
-          return http.Response('Too Many Requests', 429);
-        }
-        if (request.url.host == 'openlibrary.org') {
-          return http.Response(json.encode({'docs': []}), 200);
-        }
-        if (request.url.host == 'pl.wikipedia.org' &&
-            request.url.path == '/api/rest_v1/page/summary/Diuna') {
-          return http.Response.bytes(
-            utf8.encode(json.encode({'type': 'disambiguation'})),
-            200,
-            headers: {'content-type': 'application/json; charset=utf-8'},
-          );
-        }
-        if (request.url.host == 'pl.wikipedia.org' &&
-            request.url.path == '/w/api.php') {
-          return http.Response.bytes(
-            utf8.encode(json.encode({
-              'query': {
-                'search': [
-                  {'title': 'Frank Herbert'},
-                  {'title': 'Diuna (powieść)'},
-                ],
-              },
-            })),
-            200,
-            headers: {'content-type': 'application/json; charset=utf-8'},
-          );
-        }
-        if (request.url.host == 'pl.wikipedia.org' &&
-            request.url.path == '/api/rest_v1/page/summary/Diuna_(powie%C5%9B%C4%87)') {
-          return http.Response.bytes(
-            utf8.encode(json.encode({
-              'type': 'standard',
-              'extract':
-                  'Diuna – powieść fantastycznonaukowa napisana przez Franka Herberta, uhonorowana nagrodą Nebula i Hugo.',
-            })),
-            200,
-            headers: {'content-type': 'application/json; charset=utf-8'},
-          );
-        }
-        return http.Response('Not found', 404);
-      });
-      addTearDown(() => IsbnLookupService.testHttpClient = null);
-
-      final book = Book(
-        id: 'b_wiki_search',
-        isbn: IsbnLookupService.placeholderIsbn,
-        title: 'Diuna',
-        author: 'Frank Herbert',
-      );
-      final desc = await IsbnLookupService.fetchBookDescription(book);
-
-      expect(desc, contains('powieść fantastycznonaukowa'));
-    });
-
-    test('fetchBookDescription translates English fallback description to Polish', () async {
-      IsbnLookupService.testHttpClient = MockClient((request) async {
-        if (request.url.host == 'openlibrary.org' &&
-            request.url.path == '/search.json') {
-          return http.Response.bytes(
-            utf8.encode(json.encode({
-              'docs': [
-                {'key': '/works/OL123W'},
-              ],
-            })),
-            200,
-            headers: {'content-type': 'application/json; charset=utf-8'},
-          );
-        }
-        if (request.url.host == 'openlibrary.org' &&
-            request.url.path == '/works/OL123W.json') {
-          return http.Response.bytes(
-            utf8.encode(json.encode({
-              'description':
-                  'A classic science fiction novel set on a desert planet.',
-            })),
-            200,
-            headers: {'content-type': 'application/json; charset=utf-8'},
-          );
-        }
-        if (request.url.host == 'translate.googleapis.com') {
-          return http.Response.bytes(
-            utf8.encode(json.encode([
-              [
-                [
-                  'Klasyczna powieść science fiction osadzona na pustynnej planecie.',
-                  'A classic science fiction novel set on a desert planet.',
-                ],
-              ],
-            ])),
-            200,
-            headers: {'content-type': 'application/json; charset=utf-8'},
-          );
-        }
-        return http.Response('Not found', 404);
-      });
-      addTearDown(() => IsbnLookupService.testHttpClient = null);
-
-      final book = Book(
-        id: 'b_translate_test',
-        isbn: IsbnLookupService.placeholderIsbn,
-        title: 'Unknown SciFi Book',
-        author: 'Jane Doe',
-      );
-      final desc = await IsbnLookupService.fetchBookDescription(book);
-
-      expect(
-        desc,
-        'Klasyczna powieść science fiction osadzona na pustynnej planecie.',
-      );
     });
   });
 }

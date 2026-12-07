@@ -13,7 +13,6 @@ import '../providers/czytella_provider.dart';
 import '../services/api_service.dart';
 import '../services/content_filter_service.dart';
 import '../services/distance_service.dart';
-import '../services/isbn_lookup_service.dart';
 import '../widgets/book_cover_widget.dart';
 import '../widgets/cover_image_input.dart';
 import '../widgets/cart_toast.dart';
@@ -31,11 +30,7 @@ class ListingDetailScreen extends StatefulWidget {
 }
 
 class _ListingDetailScreenState extends State<ListingDetailScreen> {
-  static final Map<String, String?> _descriptionCache = {};
-
   late Listing _currentListing;
-  String? _fetchedDescription;
-  bool _isLoadingDescription = false;
   List<SellerReview> _sellerReviews = [];
   int _sellerReviewCount = 0;
   bool _isLoadingReviews = false;
@@ -44,7 +39,6 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
   void initState() {
     super.initState();
     _currentListing = widget.listing;
-    _maybeFetchDescription();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         context.read<CzytellaProvider>().recordListingView(widget.listing.id);
@@ -70,41 +64,6 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
             sellerRating: (res['averageRating'] as num).toDouble(),
           );
         }
-      }
-    });
-  }
-
-  String _descriptionCacheKey(Book book) {
-    final isbn = IsbnLookupService.normalizeIsbn(book.isbn);
-    if (isbn.length >= 10 && isbn != IsbnLookupService.placeholderIsbn) {
-      return 'isbn:$isbn';
-    }
-    return 'title:${book.title.trim().toLowerCase()}|${book.author.trim().toLowerCase()}';
-  }
-
-  Future<void> _maybeFetchDescription() async {
-    final book = _currentListing.book;
-    if (!IsbnLookupService.needsDescriptionEnrichment(book)) return;
-
-    final key = _descriptionCacheKey(book);
-    if (_descriptionCache.containsKey(key)) {
-      final cached = _descriptionCache[key];
-      if (cached != null && cached.isNotEmpty) {
-        _fetchedDescription = cached;
-        return;
-      }
-    }
-
-    _isLoadingDescription = true;
-    final fetched = await IsbnLookupService.fetchBookDescription(book);
-    if (fetched != null && fetched.trim().isNotEmpty) {
-      _descriptionCache[key] = fetched;
-    }
-    if (!mounted) return;
-    setState(() {
-      _isLoadingDescription = false;
-      if (fetched != null && fetched.isNotEmpty) {
-        _fetchedDescription = fetched;
       }
     });
   }
@@ -1036,33 +995,16 @@ $shareUrl'''
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // Description
-                  if (_fetchedDescription != null ||
-                      _currentListing.book.description.isNotEmpty ||
-                      _isLoadingDescription) ...[
-                    Row(
-                      children: [
-                        Text(
-                          'O książce:',
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        if (_isLoadingDescription) ...[
-                          const SizedBox(width: 8),
-                          const SizedBox(
-                            width: 12,
-                            height: 12,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                        ],
-                      ],
+                  if (_currentListing.book.description.trim().isNotEmpty) ...[
+                    Text(
+                      'O książce:',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      _fetchedDescription ??
-                          (_currentListing.book.description.isNotEmpty
-                              ? _currentListing.book.description
-                              : 'Pobieranie opisu książki...'),
+                      _currentListing.book.description,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         height: 1.45,
                         color: isDark

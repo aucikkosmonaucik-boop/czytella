@@ -195,7 +195,7 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    'Zaloguj się lub załóż bezpłatne konto w Czytelli, aby skanować kody ISBN aparatem, automatycznie pobierać okładki i opisy książek oraz dodawać je na półkę lub giełdę.',
+                    'Zaloguj się lub załóż bezpłatne konto w Czytelli, aby skanować kody ISBN aparatem, automatycznie pobierać okładki i dane książek oraz dodawać je na półkę lub giełdę.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 13.5,

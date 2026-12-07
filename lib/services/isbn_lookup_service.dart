@@ -173,8 +173,7 @@ class IsbnLookupService {
         author: presetMatch.author,
         categories: [presetMatch.genre],
         coverUrl: presetMatch.coverUrl,
-        description: presetMatch.description ??
-            'Książka: ${presetMatch.title} autorstwa ${presetMatch.author}. Gatunek: ${presetMatch.genre}.',
+        description: '',
         condition: BookCondition.veryGood,
       );
     }
@@ -230,13 +229,10 @@ class IsbnLookupService {
       debugPrint('Biblioteka Narodowa lookup error: $e');
     }
 
-    // Query Google Books (by ISBN first, and by title+author if BN gave us title)
+    // Query Google Books (by ISBN first, and by title+author if BN gave us title and cover is missing)
     final gbIsbn = await _fetchGoogleBooksVolume('isbn:$isbn');
     Map<String, dynamic>? gbByTitle;
-    if (bnTitle != null &&
-        (gbIsbn == null ||
-            (gbIsbn['description'] as String? ?? '').isEmpty ||
-            gbIsbn['coverUrl'] == null)) {
+    if (bnTitle != null && (gbIsbn == null || gbIsbn['coverUrl'] == null)) {
       final cleanTitle = Uri.encodeComponent(bnTitle);
       final authorQuery = (bnAuthor != null &&
               bnAuthor.isNotEmpty &&
@@ -247,23 +243,16 @@ class IsbnLookupService {
     }
 
     final gbMerged = gbIsbn ?? gbByTitle;
-    final gbDescription = (gbIsbn?['description'] as String? ?? '').isNotEmpty
-        ? gbIsbn!['description'] as String
-        : (gbByTitle?['description'] as String? ?? '');
     final gbCover =
         (gbIsbn?['coverUrl'] as String?) ?? (gbByTitle?['coverUrl'] as String?);
 
-    // If Biblioteka Narodowa found the book, return it enriched with Google Books / Open Library cover & description
+    // If Biblioteka Narodowa found the book, return it enriched with Google Books / Open Library cover
     if (bnTitle != null) {
-      String description = gbDescription;
       String? coverUrl = gbCover;
 
-      if (description.isEmpty || coverUrl == null) {
+      if (coverUrl == null) {
         final olExtra = await _fetchOpenLibraryExtra(isbn);
-        if (description.isEmpty && (olExtra['description'] as String? ?? '').isNotEmpty) {
-          description = olExtra['description'] as String;
-        }
-        coverUrl ??= olExtra['coverUrl'] as String?;
+        coverUrl = olExtra['coverUrl'] as String?;
       }
 
       coverUrl ??= 'https://covers.openlibrary.org/b/isbn/$isbn-M.jpg?default=false';
@@ -277,9 +266,7 @@ class IsbnLookupService {
         publishYear: bnPublishYear ?? (gbMerged?['publishYear'] as int?),
         pageCount: gbMerged?['pageCount'] as int?,
         categories: [bnGenre ?? 'Literatura'],
-        description: description.isNotEmpty
-            ? description
-            : 'Książka: $bnTitle, autor: ${bnAuthor ?? 'Autor nieznany'}.',
+        description: '',
         coverUrl: coverUrl,
         condition: BookCondition.veryGood,
       );
@@ -287,14 +274,10 @@ class IsbnLookupService {
 
     // 4) If Google Books found the book directly
     if (gbMerged != null && (gbMerged['title'] as String? ?? '').isNotEmpty) {
-      String description = gbDescription;
       String? coverUrl = gbCover;
-      if (description.isEmpty || coverUrl == null) {
+      if (coverUrl == null) {
         final olExtra = await _fetchOpenLibraryExtra(isbn);
-        if (description.isEmpty && (olExtra['description'] as String? ?? '').isNotEmpty) {
-          description = olExtra['description'] as String;
-        }
-        coverUrl ??= olExtra['coverUrl'] as String?;
+        coverUrl = olExtra['coverUrl'] as String?;
       }
       coverUrl ??= 'https://covers.openlibrary.org/b/isbn/$isbn-M.jpg?default=false';
 
@@ -304,7 +287,7 @@ class IsbnLookupService {
         isbn: isbn,
         title: gbMerged['title'] as String,
         author: (gbMerged['author'] as String?) ?? 'Nieznany autor',
-        description: description,
+        description: '',
         coverUrl: coverUrl,
         publisher: gbMerged['publisher'] as String?,
         publishYear: gbMerged['publishYear'] as int?,
@@ -350,8 +333,10 @@ class IsbnLookupService {
               coverUrl = coverUrl.replaceFirst('http://', 'https://');
             }
           }
-          final olExtra = await _fetchOpenLibraryExtra(isbn);
-          final description = (olExtra['description'] as String?) ?? '';
+          if (coverUrl == null) {
+            final olExtra = await _fetchOpenLibraryExtra(isbn);
+            coverUrl = olExtra['coverUrl'] as String?;
+          }
           coverUrl ??= await _searchGoogleBooksCover(isbn: isbn, title: title, author: author);
           coverUrl ??= 'https://covers.openlibrary.org/b/isbn/$isbn-M.jpg?default=false';
 
@@ -360,7 +345,7 @@ class IsbnLookupService {
             isbn: isbn,
             title: title,
             author: author,
-            description: description,
+            description: '',
             coverUrl: coverUrl,
             pageCount: numberOfPages,
             publishYear: publishYear,
@@ -379,7 +364,7 @@ class IsbnLookupService {
       isbn: isbn,
       title: 'Książka ISBN: $isbn',
       author: 'Autor do uzupełnienia',
-      description: 'Zeskanowano kod ISBN: $isbn. Możesz edytować tytuł i dane książki.',
+      description: '',
       coverUrl: 'https://covers.openlibrary.org/b/isbn/$isbn-M.jpg?default=false',
       condition: BookCondition.veryGood,
     );
@@ -411,7 +396,7 @@ class IsbnLookupService {
             author: (b['author'] as String?)?.trim().isNotEmpty == true
                 ? (b['author'] as String).trim()
                 : 'Autor nieznany',
-            description: (b['description'] as String?)?.trim() ?? '',
+            description: '',
             coverUrl: b['coverUrl'] as String?,
             publisher: b['publisher'] as String?,
             publishYear: b['publishYear'] is int ? b['publishYear'] as int : null,
@@ -489,7 +474,6 @@ class IsbnLookupService {
   }
 
   static Future<Map<String, dynamic>> _fetchOpenLibraryExtra(String isbn) async {
-    String description = '';
     String? coverUrl;
     try {
       final editionRes = await _httpGet(
@@ -498,349 +482,18 @@ class IsbnLookupService {
       );
       if (editionRes.statusCode == 200) {
         final ed = json.decode(utf8.decode(editionRes.bodyBytes)) as Map<String, dynamic>;
-        final rawDesc = ed['description'];
-        if (rawDesc is String) {
-          description = rawDesc.trim();
-        } else if (rawDesc is Map && rawDesc['value'] is String) {
-          description = (rawDesc['value'] as String).trim();
-        }
         if (ed['covers'] is List && (ed['covers'] as List).isNotEmpty) {
           final coverId = (ed['covers'] as List).first;
           if (coverId != null) {
             coverUrl = 'https://covers.openlibrary.org/b/id/$coverId-L.jpg?default=false';
           }
         }
-        if (description.isEmpty && ed['works'] is List && (ed['works'] as List).isNotEmpty) {
-          final workKey = (ed['works'] as List).first['key'];
-          if (workKey is String && workKey.isNotEmpty) {
-            final workRes = await _httpGet(
-              Uri.parse('https://openlibrary.org$workKey.json'),
-              const Duration(seconds: 3),
-            );
-            if (workRes.statusCode == 200) {
-              final work = json.decode(utf8.decode(workRes.bodyBytes)) as Map<String, dynamic>;
-              final wDesc = work['description'];
-              if (wDesc is String) {
-                description = wDesc.trim();
-              } else if (wDesc is Map && wDesc['value'] is String) {
-                description = (wDesc['value'] as String).trim();
-              }
-            }
-          }
-        }
       }
     } catch (_) {}
-    return {'description': description, 'coverUrl': coverUrl};
+    return {'coverUrl': coverUrl};
   }
 
   static const String placeholderIsbn = '9788300000000';
-
-  static bool needsDescriptionEnrichment(Book book) {
-    final desc = book.description.trim();
-    if (desc.isEmpty) return true;
-    if (desc.startsWith('Książka:') && desc.contains('autor:')) return true;
-    return desc.length < 40;
-  }
-
-  static String _cleanDescriptionQueryPart(String raw) {
-    return raw
-        .replaceAll(RegExp(r'[/]+$'), '')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-  }
-
-  static String _stripHtml(String raw) {
-    return raw
-        .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
-        .replaceAll(RegExp(r'<[^>]*>'), '')
-        .replaceAll(RegExp(r'\n{3,}'), '\n\n')
-        .trim();
-  }
-
-  static bool isLikelyPolish(String text) {
-    final trimmed = text.trim();
-    if (trimmed.isEmpty) return false;
-    if (RegExp(r'[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]').hasMatch(trimmed)) return true;
-    return RegExp(
-      r'\b(jest|sie|przez|powiesc|ksiazka|ktory|ktora|ktore|oraz|jako|dla|jego|jej|swiata|historia|opowiesc|autorstwa)\b',
-      caseSensitive: false,
-    ).hasMatch(trimmed);
-  }
-
-  static Future<String?> _translateToPolish(String raw) async {
-    final cleaned = _stripHtml(raw);
-    if (cleaned.isEmpty) return null;
-    if (isLikelyPolish(cleaned)) return cleaned;
-
-    final truncated =
-        cleaned.length > 1800 ? '${cleaned.substring(0, 1800)}...' : cleaned;
-    try {
-      final uri = Uri.parse(
-        'https://translate.googleapis.com/translate_a/single'
-        '?client=gtx&sl=auto&tl=pl&dt=t&q=${Uri.encodeQueryComponent(truncated)}',
-      );
-      final res = await _httpGet(uri, const Duration(seconds: 5));
-      if (res.statusCode == 200) {
-        final data = jsonDecode(utf8.decode(res.bodyBytes));
-        if (data is List && data.isNotEmpty && data[0] is List) {
-          final translated = (data[0] as List)
-              .whereType<List>()
-              .map((part) => part.isNotEmpty && part[0] is String ? part[0] as String : '')
-              .join()
-              .trim();
-          if (translated.length >= 20) return translated;
-        }
-      }
-    } catch (_) {}
-    return null;
-  }
-
-  static Future<String?> _fetchGoogleBooksDescription(
-    String query, {
-    String? langRestrict,
-  }) async {
-    try {
-      final langParam = langRestrict != null ? '&langRestrict=$langRestrict' : '';
-      final gbUri = Uri.parse(
-        'https://www.googleapis.com/books/v1/volumes?q=$query&maxResults=1$langParam',
-      );
-      final res = await _httpGet(gbUri, const Duration(seconds: 4));
-      if (res.statusCode == 200) {
-        final data =
-            jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-        final items = data['items'] as List<dynamic>?;
-        if (items != null && items.isNotEmpty) {
-          final volumeInfo =
-              (items.first as Map<String, dynamic>)['volumeInfo']
-                  as Map<String, dynamic>?;
-          final desc = volumeInfo?['description'] as String?;
-          if (desc != null && desc.trim().length >= 30) {
-            return _stripHtml(desc);
-          }
-        }
-      }
-    } catch (_) {}
-    return null;
-  }
-
-  static Future<String?> _fetchDescriptionViaBackend({
-    required String isbn,
-    required bool hasRealIsbn,
-    required String title,
-    required String author,
-  }) async {
-    try {
-      final base = ApiService.baseUrl.endsWith('/')
-          ? ApiService.baseUrl.substring(0, ApiService.baseUrl.length - 1)
-          : ApiService.baseUrl;
-      final params = <String, String>{};
-      if (hasRealIsbn) params['isbn'] = isbn;
-      if (title.isNotEmpty) params['title'] = title;
-      if (author.isNotEmpty) params['author'] = author;
-      if (params.isEmpty) return null;
-
-      final uri = Uri.parse('$base/api/books/description')
-          .replace(queryParameters: params);
-      final res = await _httpGet(uri, const Duration(seconds: 6));
-      if (res.statusCode == 200) {
-        final data =
-            jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-        if (data['found'] == true) {
-          final desc = data['description'] as String?;
-          if (desc != null && desc.trim().length >= 30) {
-            return _stripHtml(desc);
-          }
-        }
-      }
-    } catch (_) {}
-    return null;
-  }
-
-  static Future<String?> _fetchPolishWikiSummary(String pageTitle) async {
-    try {
-      final wikiUri = Uri.parse(
-        'https://pl.wikipedia.org/api/rest_v1/page/summary/${Uri.encodeComponent(pageTitle.replaceAll(' ', '_'))}',
-      );
-      final res = await _httpGet(wikiUri, const Duration(seconds: 4));
-      if (res.statusCode == 200) {
-        final data =
-            jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-        final type = data['type'] as String?;
-        final extract = data['extract'] as String?;
-        if (type == 'standard' &&
-            extract != null &&
-            extract.trim().length >= 60) {
-          return extract.trim();
-        }
-      }
-    } catch (_) {}
-    return null;
-  }
-
-  /// Automatically fetches a book description using curated catalog, backend proxy,
-  /// Google Books, OpenLibrary, and Polish Wikipedia (with search fallback).
-  static Future<String?> fetchBookDescription(Book book) async {
-    final cleanIsbn = normalizeIsbn(book.isbn);
-    final hasRealIsbn = cleanIsbn.length >= 10 && cleanIsbn != placeholderIsbn;
-    final cleanTitle = _cleanDescriptionQueryPart(book.title);
-    final cleanAuthor = _cleanDescriptionQueryPart(book.author);
-
-    // 0. Instant match in curated preset catalog
-    for (final preset in demoIsbns) {
-      final presetDesc = preset.description?.trim() ?? '';
-      if (presetDesc.length < 30) continue;
-      if (hasRealIsbn && normalizeIsbn(preset.isbn) == cleanIsbn) {
-        return presetDesc;
-      }
-      if (cleanTitle.isNotEmpty &&
-          preset.title.toLowerCase() == cleanTitle.toLowerCase() &&
-          (cleanAuthor.isEmpty ||
-              preset.author.toLowerCase().contains(cleanAuthor.toLowerCase()) ||
-              cleanAuthor.toLowerCase().contains(preset.author.toLowerCase()))) {
-        return presetDesc;
-      }
-    }
-
-    // 1. Backend proxy (/api/books/description) - CORS-free and avoids client rate limits
-    final backendDesc = await _fetchDescriptionViaBackend(
-      isbn: cleanIsbn,
-      hasRealIsbn: hasRealIsbn,
-      title: cleanTitle,
-      author: cleanAuthor,
-    );
-    if (backendDesc != null) return backendDesc;
-
-    // 2. Native Polish Google Books (by real ISBN first, then title + author)
-    if (hasRealIsbn) {
-      final byIsbnPl = await _fetchGoogleBooksDescription(
-        'isbn:$cleanIsbn',
-        langRestrict: 'pl',
-      );
-      if (byIsbnPl != null && isLikelyPolish(byIsbnPl)) return byIsbnPl;
-    }
-
-    final hasAuthor = cleanAuthor.isNotEmpty &&
-        !cleanAuthor.toLowerCase().contains('nieznan');
-    final titleAuthorQuery = hasAuthor
-        ? 'intitle:${Uri.encodeQueryComponent(cleanTitle)}+inauthor:${Uri.encodeQueryComponent(cleanAuthor)}'
-        : 'intitle:${Uri.encodeQueryComponent(cleanTitle)}';
-
-    if (cleanTitle.isNotEmpty) {
-      final byTitlePl = await _fetchGoogleBooksDescription(
-        titleAuthorQuery,
-        langRestrict: 'pl',
-      );
-      if (byTitlePl != null && isLikelyPolish(byTitlePl)) return byTitlePl;
-    }
-
-    // 3. Native Polish Wikipedia summary + search fallback
-    if (cleanTitle.isNotEmpty) {
-      final directWiki = await _fetchPolishWikiSummary(cleanTitle);
-      if (directWiki != null) return directWiki;
-
-      try {
-        final searchQuery = [
-          cleanTitle,
-          if (hasAuthor) cleanAuthor,
-          'powieść',
-        ].join(' ');
-        final searchUri = Uri.parse(
-          'https://pl.wikipedia.org/w/api.php?action=query&list=search&srsearch=${Uri.encodeQueryComponent(searchQuery)}&format=json&origin=*&srlimit=5',
-        );
-        final res = await _httpGet(searchUri, const Duration(seconds: 4));
-        if (res.statusCode == 200) {
-          final data =
-              jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-          final queryMap = data['query'] as Map<String, dynamic>?;
-          final hits = queryMap?['search'] as List<dynamic>? ?? [];
-          final lowerTitle = cleanTitle.toLowerCase();
-          final lowerAuthor = cleanAuthor.toLowerCase();
-
-          final sortedHits = List<Map<String, dynamic>>.from(
-            hits.whereType<Map<String, dynamic>>(),
-          )..sort((a, b) {
-              final aTitle = (a['title'] as String? ?? '').toLowerCase();
-              final bTitle = (b['title'] as String? ?? '').toLowerCase();
-              final aMatch = aTitle.contains(lowerTitle) ? 1 : 0;
-              final bMatch = bTitle.contains(lowerTitle) ? 1 : 0;
-              return bMatch - aMatch;
-            });
-
-          for (final hit in sortedHits) {
-            final hitTitle = (hit['title'] as String? ?? '').trim();
-            if (hitTitle.isEmpty) continue;
-            if (lowerAuthor.isNotEmpty &&
-                hitTitle.toLowerCase() == lowerAuthor) {
-              continue;
-            }
-            final summary = await _fetchPolishWikiSummary(hitTitle);
-            if (summary != null) return summary;
-          }
-        }
-      } catch (_) {}
-    }
-
-    // 4. Fallback to any-language Google Books / OpenLibrary and translate to Polish
-    String? rawFallback;
-    if (hasRealIsbn) {
-      rawFallback = await _fetchGoogleBooksDescription('isbn:$cleanIsbn');
-    }
-    if (rawFallback == null && cleanTitle.isNotEmpty) {
-      rawFallback = await _fetchGoogleBooksDescription(titleAuthorQuery);
-    }
-    if (rawFallback == null && hasRealIsbn) {
-      final olExtra = await _fetchOpenLibraryExtra(cleanIsbn);
-      final olDesc = (olExtra['description'] as String? ?? '').trim();
-      if (olDesc.length >= 30) {
-        rawFallback = _stripHtml(olDesc);
-      }
-    }
-    if (rawFallback == null && cleanTitle.isNotEmpty) {
-      try {
-        final q = cleanAuthor.isNotEmpty ? '$cleanTitle $cleanAuthor' : cleanTitle;
-        final olSearchUri = Uri.parse(
-          'https://openlibrary.org/search.json?q=${Uri.encodeQueryComponent(q)}&limit=3',
-        );
-        final res = await _httpGet(olSearchUri, const Duration(seconds: 4));
-        if (res.statusCode == 200) {
-          final data =
-              jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-          final docs = data['docs'] as List<dynamic>?;
-          if (docs != null) {
-            for (final doc in docs) {
-              final workKey = (doc as Map<String, dynamic>)['key'] as String?;
-              if (workKey == null || !workKey.startsWith('/works/')) continue;
-              final workRes = await _httpGet(
-                Uri.parse('https://openlibrary.org$workKey.json'),
-                const Duration(seconds: 4),
-              );
-              if (workRes.statusCode == 200) {
-                final workData =
-                    jsonDecode(utf8.decode(workRes.bodyBytes)) as Map<String, dynamic>;
-                final rawDesc = workData['description'];
-                String? parsed;
-                if (rawDesc is String) {
-                  parsed = rawDesc;
-                } else if (rawDesc is Map<String, dynamic>) {
-                  parsed = rawDesc['value'] as String?;
-                }
-                if (parsed != null && parsed.trim().length >= 30) {
-                  rawFallback = _stripHtml(parsed);
-                  break;
-                }
-              }
-            }
-          }
-        }
-      } catch (_) {}
-    }
-
-    if (rawFallback != null) {
-      return await _translateToPolish(rawFallback);
-    }
-
-    return null;
-  }
 
   /// Helper to search Google Books for cover thumbnail by ISBN and by title+author
   static Future<String?> _searchGoogleBooksCover({

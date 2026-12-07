@@ -36,6 +36,7 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
   final _authorController = TextEditingController();
   final _isbnController = TextEditingController();
   final _coverUrlController = TextEditingController();
+  final _descriptionController = TextEditingController();
   final _priceController = TextEditingController();
   final _preferencesController = TextEditingController();
   final _cityController = TextEditingController();
@@ -64,6 +65,7 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
     _authorController.dispose();
     _isbnController.dispose();
     _coverUrlController.dispose();
+    _descriptionController.dispose();
     _priceController.dispose();
     _preferencesController.dispose();
     _cityController.dispose();
@@ -535,6 +537,21 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
               ),
               const SizedBox(height: 12),
 
+              // Book description (optional)
+              TextFormField(
+                controller: _descriptionController,
+                maxLines: 3,
+                minLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Opis książki (opcjonalnie)',
+                  hintText: 'Krótki opis treści, wydania lub stanu egzemplarza...',
+                  border: OutlineInputBorder(),
+                  alignLabelWithHint: true,
+                ),
+                validator: ContentFilterService.validateField,
+              ),
+              const SizedBox(height: 12),
+
               // Preferences description
               TextFormField(
                 controller: _preferencesController,
@@ -591,7 +608,7 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
                         author: author,
                         condition: _condition,
                         coverUrl: resolvedCover,
-                        description: '',
+                        description: _descriptionController.text.trim(),
                       );
 
                       provider.createDirectListing(

@@ -992,7 +992,6 @@ app.get('/api/isbn/:isbn', async (req, res) => {
 
     let title = bnInfo?.title || gbIsbnInfo?.title || olInfo?.title || null;
     let author = bnInfo?.author || gbIsbnInfo?.authors || olInfo?.author || null;
-    let description = gbIsbnInfo?.description || olInfo?.description || '';
     let coverUrl = gbIsbnInfo?.coverUrl || olInfo?.coverUrl || null;
     const publisher = bnInfo?.publisher || gbIsbnInfo?.publisher || null;
     const publishYear = bnInfo?.publishYear || gbIsbnInfo?.publishYear || olInfo?.publishYear || null;
@@ -1001,37 +1000,16 @@ app.get('/api/isbn/:isbn', async (req, res) => {
       ? gbIsbnInfo.categories
       : (bnInfo?.genre ? [bnInfo.genre] : ['Literatura']);
 
-    // If we have title/author (e.g. from BN) but are missing description or cover, search Google Books by title+author
-    if (title && (!description || !coverUrl)) {
+    // If we have title/author (e.g. from BN) but are missing cover, search Google Books by title+author
+    if (title && !coverUrl) {
       const authorPart = author && !author.toLowerCase().includes('nieznan')
         ? `+inauthor:${encodeURIComponent(author)}`
         : '';
       const gbTitleInfo = await fetchGoogleBooksInfo(
         `intitle:${encodeURIComponent(title)}${authorPart}`
       );
-      if (gbTitleInfo) {
-        if (!description && gbTitleInfo.description) {
-          description = gbTitleInfo.description;
-        }
-        if (!coverUrl && gbTitleInfo.coverUrl) {
-          coverUrl = gbTitleInfo.coverUrl;
-        }
-      }
-    }
-
-    if (title && !description) {
-      const wikiDesc = await fetchPolishWikipediaDescriptionServer({ title, author });
-      if (wikiDesc) {
-        description = wikiDesc;
-      }
-    }
-
-    if (description && !isLikelyPolishServer(description)) {
-      const translated = await translateToPolishServer(description);
-      if (translated) {
-        description = translated;
-      } else {
-        description = '';
+      if (gbTitleInfo && gbTitleInfo.coverUrl) {
+        coverUrl = gbTitleInfo.coverUrl;
       }
     }
 
@@ -1049,7 +1027,7 @@ app.get('/api/isbn/:isbn', async (req, res) => {
         isbn,
         title,
         author: author || 'Autor nieznany',
-        description,
+        description: '',
         coverUrl,
         publisher,
         publishYear,
