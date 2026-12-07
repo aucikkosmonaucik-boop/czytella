@@ -823,7 +823,9 @@ async function checkOpenLibraryCoverExists(isbn) {
 
 async function fetchGoogleBooksInfo(query) {
   try {
-    const url = `https://www.googleapis.com/books/v1/volumes?q=${query}&maxResults=3`;
+    const apiKey = (process.env.GOOGLE_BOOKS_API_KEY || '').trim();
+    const keyParam = apiKey ? `&key=${encodeURIComponent(apiKey)}` : '';
+    const url = `https://www.googleapis.com/books/v1/volumes?q=${query}&maxResults=3${keyParam}`;
     const data = await fetchJsonWithTimeout(url, 4500);
     if (!data || !Array.isArray(data.items) || data.items.length === 0) return null;
 
@@ -989,6 +991,13 @@ app.get('/api/isbn/:isbn', async (req, res) => {
       }
     }
 
+    if (title && !description) {
+      const wikiDesc = await fetchPolishWikipediaDescriptionServer({ title, author });
+      if (wikiDesc) {
+        description = wikiDesc;
+      }
+    }
+
     if (!coverUrl) {
       coverUrl = await checkOpenLibraryCoverExists(isbn);
     }
@@ -1021,6 +1030,184 @@ app.get('/api/isbn/:isbn', async (req, res) => {
   } catch (err) {
     console.error('ISBN lookup error:', err.message);
     return res.status(500).json({ error: 'ISBN lookup failed' });
+  }
+});
+
+const PLACEHOLDER_ISBN = '9788300000000';
+const descriptionLookupCache = new Map();
+
+function stripHtmlServer(raw) {
+  if (!raw || typeof raw !== 'string') return '';
+  return raw
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<[^>]*>/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function cleanQueryPartServer(raw) {
+  if (!raw || typeof raw !== 'string') return '';
+  return raw.replace(/[/]+$/g, '').replace(/\s+/g, ' ').trim();
+}
+
+async function fetchOpenLibraryDescriptionServer({ isbn, title, author }) {
+  if (isbn && isbn.length >= 10 && isbn !== PLACEHOLDER_ISBN) {
+    const ol = await fetchOpenLibraryInfo(isbn);
+    const cleaned = stripHtmlServer(ol?.description || '');
+    if (cleaned.length >= 30) return cleaned;
+  }
+
+  if (!title) return null;
+  try {
+    const q = author ? `${title} ${author}` : title;
+    const data = await fetchJsonWithTimeout(
+      `https://openlibrary.org/search.json?q=${encodeURIComponent(q)}&limit=3`,
+      4500
+    );
+    const docs = Array.isArray(data?.docs) ? data.docs : [];
+    for (const doc of docs) {
+      if (typeof doc?.key !== 'string' || !doc.key.startsWith('/works/')) continue;
+      const work = await fetchJsonWithTimeout(
+        `https://openlibrary.org${doc.key}.json`,
+        3500
+      );
+      if (!work) continue;
+      const rawDesc = typeof work.description === 'string'
+        ? work.description
+        : (work.description && typeof work.description.value === 'string' ? work.description.value : '');
+      const cleaned = stripHtmlServer(rawDesc);
+      if (cleaned.length >= 30) return cleaned;
+    }
+  } catch (_) {}
+  return null;
+}
+
+async function fetchPolishWikipediaDescriptionServer({ title, author }) {
+  if (!title) return null;
+
+  const trySummary = async (pageTitle) => {
+    try {
+      const slug = encodeURIComponent(pageTitle.replace(/\s+/g, '_'));
+      const data = await fetchJsonWithTimeout(
+        `https://pl.wikipedia.org/api/rest_v1/page/summary/${slug}`,
+        4000
+      );
+      if (data?.type === 'standard' && typeof data.extract === 'string') {
+        const text = data.extract.trim();
+        if (text.length >= 60) return text;
+      }
+    } catch (_) {}
+    return null;
+  };
+
+  const direct = await trySummary(title);
+  if (direct) return direct;
+
+  try {
+    const searchQuery = [title, author, 'powieść'].filter(Boolean).join(' ');
+    const searchData = await fetchJsonWithTimeout(
+      `https://pl.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(searchQuery)}&format=json&srlimit=5`,
+      4500
+    );
+    const hits = Array.isArray(searchData?.query?.search) ? searchData.query.search : [];
+    const lowerTitle = title.toLowerCase();
+    const lowerAuthor = (author || '').toLowerCase();
+
+    const ranked = [...hits].sort((a, b) => {
+      const aTitle = String(a?.title || '').toLowerCase();
+      const bTitle = String(b?.title || '').toLowerCase();
+      const aExact = aTitle.includes(lowerTitle) ? 1 : 0;
+      const bExact = bTitle.includes(lowerTitle) ? 1 : 0;
+      return bExact - aExact;
+    });
+
+    for (const hit of ranked) {
+      const hitTitle = String(hit?.title || '').trim();
+      if (!hitTitle) continue;
+      if (lowerAuthor && hitTitle.toLowerCase() === lowerAuthor) continue;
+      const summary = await trySummary(hitTitle);
+      if (summary) return summary;
+    }
+  } catch (_) {}
+
+  return null;
+}
+
+// GET /api/books/description?isbn=...&title=...&author=...
+app.get('/api/books/description', async (req, res) => {
+  const isbn = normalizeIsbnServer(req.query.isbn || '');
+  const title = cleanQueryPartServer(req.query.title || '');
+  const author = cleanQueryPartServer(req.query.author || '');
+
+  const hasRealIsbn = isbn.length >= 10 && isbn !== PLACEHOLDER_ISBN;
+  if (!hasRealIsbn && !title) {
+    return res.status(400).json({ error: 'Missing isbn or title' });
+  }
+
+  const cacheKey = hasRealIsbn
+    ? `isbn:${isbn}`
+    : `ta:${title.toLowerCase()}|${author.toLowerCase()}`;
+  if (descriptionLookupCache.has(cacheKey)) {
+    return res.json(descriptionLookupCache.get(cacheKey));
+  }
+
+  try {
+    let description = null;
+    let source = null;
+
+    if (hasRealIsbn) {
+      const gbIsbn = await fetchGoogleBooksInfo(`isbn:${encodeURIComponent(isbn)}`);
+      const cleaned = stripHtmlServer(gbIsbn?.description || '');
+      if (cleaned.length >= 30) {
+        description = cleaned;
+        source = 'google_books_isbn';
+      }
+    }
+
+    if (!description && title) {
+      const authorPart = author && !author.toLowerCase().includes('nieznan')
+        ? `+inauthor:${encodeURIComponent(author)}`
+        : '';
+      const gbTitle = await fetchGoogleBooksInfo(`intitle:${encodeURIComponent(title)}${authorPart}`);
+      const cleaned = stripHtmlServer(gbTitle?.description || '');
+      if (cleaned.length >= 30) {
+        description = cleaned;
+        source = 'google_books_title';
+      }
+    }
+
+    if (!description) {
+      const olDesc = await fetchOpenLibraryDescriptionServer({
+        isbn: hasRealIsbn ? isbn : '',
+        title,
+        author,
+      });
+      if (olDesc) {
+        description = olDesc;
+        source = 'openlibrary';
+      }
+    }
+
+    if (!description && title) {
+      const wikiDesc = await fetchPolishWikipediaDescriptionServer({ title, author });
+      if (wikiDesc) {
+        description = wikiDesc;
+        source = 'wikipedia_pl';
+      }
+    }
+
+    const payload = { found: Boolean(description), description: description || null, source };
+    if (description) {
+      if (descriptionLookupCache.size >= 500) {
+        const oldestKey = descriptionLookupCache.keys().next().value;
+        descriptionLookupCache.delete(oldestKey);
+      }
+      descriptionLookupCache.set(cacheKey, payload);
+    }
+    return res.json(payload);
+  } catch (err) {
+    console.error('Book description lookup error:', err.message);
+    return res.status(500).json({ error: 'Description lookup failed' });
   }
 });
 

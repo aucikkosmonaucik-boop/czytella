@@ -164,5 +164,95 @@ void main() {
         isFalse,
       );
     });
+
+    test('fetchBookDescription uses backend /api/books/description when available', () async {
+      IsbnLookupService.testHttpClient = MockClient((request) async {
+        if (request.url.path == '/api/books/description' &&
+            request.url.queryParameters['title'] == 'Zbrodnia i kara') {
+          return http.Response.bytes(
+            utf8.encode(json.encode({
+              'found': true,
+              'description': 'Powieść Fiodora Dostojewskiego o Rodionie Raskolnikowie.',
+              'source': 'wikipedia_pl',
+            })),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+      addTearDown(() => IsbnLookupService.testHttpClient = null);
+
+      final book = Book(
+        id: 'b_backend_desc',
+        isbn: IsbnLookupService.placeholderIsbn,
+        title: 'Zbrodnia i kara',
+        author: 'Fiodor Dostojewski',
+      );
+      final desc = await IsbnLookupService.fetchBookDescription(book);
+
+      expect(desc, 'Powieść Fiodora Dostojewskiego o Rodionie Raskolnikowie.');
+    });
+
+    test('fetchBookDescription falls back to Polish Wikipedia search on 429 + disambiguation', () async {
+      IsbnLookupService.testHttpClient = MockClient((request) async {
+        if (request.url.path == '/api/books/description') {
+          return http.Response('Unavailable', 503);
+        }
+        if (request.url.host == 'www.googleapis.com') {
+          return http.Response('Too Many Requests', 429);
+        }
+        if (request.url.host == 'openlibrary.org') {
+          return http.Response(json.encode({'docs': []}), 200);
+        }
+        if (request.url.host == 'pl.wikipedia.org' &&
+            request.url.path == '/api/rest_v1/page/summary/Diuna') {
+          return http.Response.bytes(
+            utf8.encode(json.encode({'type': 'disambiguation'})),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        if (request.url.host == 'pl.wikipedia.org' &&
+            request.url.path == '/w/api.php') {
+          return http.Response.bytes(
+            utf8.encode(json.encode({
+              'query': {
+                'search': [
+                  {'title': 'Frank Herbert'},
+                  {'title': 'Diuna (powieść)'},
+                ],
+              },
+            })),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        if (request.url.host == 'pl.wikipedia.org' &&
+            request.url.path == '/api/rest_v1/page/summary/Diuna_(powie%C5%9B%C4%87)') {
+          return http.Response.bytes(
+            utf8.encode(json.encode({
+              'type': 'standard',
+              'extract':
+                  'Diuna – powieść fantastycznonaukowa napisana przez Franka Herberta, uhonorowana nagrodą Nebula i Hugo.',
+            })),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+      addTearDown(() => IsbnLookupService.testHttpClient = null);
+
+      final book = Book(
+        id: 'b_wiki_search',
+        isbn: IsbnLookupService.placeholderIsbn,
+        title: 'Diuna',
+        author: 'Frank Herbert',
+      );
+      final desc = await IsbnLookupService.fetchBookDescription(book);
+
+      expect(desc, contains('powieść fantastycznonaukowa'));
+    });
   });
 }

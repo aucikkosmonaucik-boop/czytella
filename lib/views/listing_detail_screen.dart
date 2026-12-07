@@ -75,8 +75,10 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
   }
 
   String _descriptionCacheKey(Book book) {
-    final isbn = book.isbn.replaceAll(RegExp(r'[^0-9Xx]'), '');
-    if (isbn.isNotEmpty) return 'isbn:$isbn';
+    final isbn = IsbnLookupService.normalizeIsbn(book.isbn);
+    if (isbn.length >= 10 && isbn != IsbnLookupService.placeholderIsbn) {
+      return 'isbn:$isbn';
+    }
     return 'title:${book.title.trim().toLowerCase()}|${book.author.trim().toLowerCase()}';
   }
 
@@ -89,13 +91,15 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
       final cached = _descriptionCache[key];
       if (cached != null && cached.isNotEmpty) {
         _fetchedDescription = cached;
+        return;
       }
-      return;
     }
 
     _isLoadingDescription = true;
     final fetched = await IsbnLookupService.fetchBookDescription(book);
-    _descriptionCache[key] = fetched;
+    if (fetched != null && fetched.trim().isNotEmpty) {
+      _descriptionCache[key] = fetched;
+    }
     if (!mounted) return;
     setState(() {
       _isLoadingDescription = false;

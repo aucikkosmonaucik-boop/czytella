@@ -564,7 +564,8 @@ class IsbnLookupService {
       );
       final res = await _httpGet(gbUri, const Duration(seconds: 4));
       if (res.statusCode == 200) {
-        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        final data =
+            jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
         final items = data['items'] as List<dynamic>?;
         if (items != null && items.isNotEmpty) {
           final volumeInfo =
@@ -580,51 +581,140 @@ class IsbnLookupService {
     return null;
   }
 
-  /// Automatically fetches a book description using ISBN (ignoring placeholder ISBNs)
-  /// or title + author across Google Books, OpenLibrary, and Polish Wikipedia.
+  static Future<String?> _fetchDescriptionViaBackend({
+    required String isbn,
+    required bool hasRealIsbn,
+    required String title,
+    required String author,
+  }) async {
+    try {
+      final base = ApiService.baseUrl.endsWith('/')
+          ? ApiService.baseUrl.substring(0, ApiService.baseUrl.length - 1)
+          : ApiService.baseUrl;
+      final params = <String, String>{};
+      if (hasRealIsbn) params['isbn'] = isbn;
+      if (title.isNotEmpty) params['title'] = title;
+      if (author.isNotEmpty) params['author'] = author;
+      if (params.isEmpty) return null;
+
+      final uri = Uri.parse('$base/api/books/description')
+          .replace(queryParameters: params);
+      final res = await _httpGet(uri, const Duration(seconds: 6));
+      if (res.statusCode == 200) {
+        final data =
+            jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+        if (data['found'] == true) {
+          final desc = data['description'] as String?;
+          if (desc != null && desc.trim().length >= 30) {
+            return _stripHtml(desc);
+          }
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  static Future<String?> _fetchPolishWikiSummary(String pageTitle) async {
+    try {
+      final wikiUri = Uri.parse(
+        'https://pl.wikipedia.org/api/rest_v1/page/summary/${Uri.encodeComponent(pageTitle.replaceAll(' ', '_'))}',
+      );
+      final res = await _httpGet(wikiUri, const Duration(seconds: 4));
+      if (res.statusCode == 200) {
+        final data =
+            jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+        final type = data['type'] as String?;
+        final extract = data['extract'] as String?;
+        if (type == 'standard' &&
+            extract != null &&
+            extract.trim().length >= 60) {
+          return extract.trim();
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// Automatically fetches a book description using curated catalog, backend proxy,
+  /// Google Books, OpenLibrary, and Polish Wikipedia (with search fallback).
   static Future<String?> fetchBookDescription(Book book) async {
     final cleanIsbn = normalizeIsbn(book.isbn);
     final hasRealIsbn = cleanIsbn.length >= 10 && cleanIsbn != placeholderIsbn;
     final cleanTitle = _cleanDescriptionQueryPart(book.title);
     final cleanAuthor = _cleanDescriptionQueryPart(book.author);
 
-    // 1. Google Books API (by real ISBN first, then title + author)
+    // 0. Instant match in curated preset catalog
+    for (final preset in demoIsbns) {
+      final presetDesc = preset.description?.trim() ?? '';
+      if (presetDesc.length < 30) continue;
+      if (hasRealIsbn && normalizeIsbn(preset.isbn) == cleanIsbn) {
+        return presetDesc;
+      }
+      if (cleanTitle.isNotEmpty &&
+          preset.title.toLowerCase() == cleanTitle.toLowerCase() &&
+          (cleanAuthor.isEmpty ||
+              preset.author.toLowerCase().contains(cleanAuthor.toLowerCase()) ||
+              cleanAuthor.toLowerCase().contains(preset.author.toLowerCase()))) {
+        return presetDesc;
+      }
+    }
+
+    // 1. Backend proxy (/api/books/description) - CORS-free and avoids client rate limits
+    final backendDesc = await _fetchDescriptionViaBackend(
+      isbn: cleanIsbn,
+      hasRealIsbn: hasRealIsbn,
+      title: cleanTitle,
+      author: cleanAuthor,
+    );
+    if (backendDesc != null) return backendDesc;
+
+    // 2. Google Books API (by real ISBN first, then title + author)
     if (hasRealIsbn) {
       final byIsbn = await _fetchGoogleBooksDescription('isbn:$cleanIsbn');
       if (byIsbn != null) return byIsbn;
     }
 
     if (cleanTitle.isNotEmpty) {
-      final titleAuthorQuery = cleanAuthor.isNotEmpty
+      final hasAuthor = cleanAuthor.isNotEmpty &&
+          !cleanAuthor.toLowerCase().contains('nieznan');
+      final titleAuthorQuery = hasAuthor
           ? 'intitle:${Uri.encodeQueryComponent(cleanTitle)}+inauthor:${Uri.encodeQueryComponent(cleanAuthor)}'
           : 'intitle:${Uri.encodeQueryComponent(cleanTitle)}';
       final byTitle = await _fetchGoogleBooksDescription(titleAuthorQuery);
       if (byTitle != null) return byTitle;
     }
 
-    // 2. OpenLibrary Works API
+    // 3. OpenLibrary (by real ISBN first, then general search)
+    if (hasRealIsbn) {
+      final olExtra = await _fetchOpenLibraryExtra(cleanIsbn);
+      final olDesc = (olExtra['description'] as String? ?? '').trim();
+      if (olDesc.length >= 30) {
+        return _stripHtml(olDesc);
+      }
+    }
+
     if (cleanTitle.isNotEmpty) {
       try {
+        final q = cleanAuthor.isNotEmpty ? '$cleanTitle $cleanAuthor' : cleanTitle;
         final olSearchUri = Uri.parse(
-          'https://openlibrary.org/search.json?title=${Uri.encodeQueryComponent(cleanTitle)}'
-          '${cleanAuthor.isNotEmpty ? '&author=${Uri.encodeQueryComponent(cleanAuthor)}' : ''}'
-          '&limit=1',
+          'https://openlibrary.org/search.json?q=${Uri.encodeQueryComponent(q)}&limit=3',
         );
         final res = await _httpGet(olSearchUri, const Duration(seconds: 4));
         if (res.statusCode == 200) {
-          final data = jsonDecode(res.body) as Map<String, dynamic>;
+          final data =
+              jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
           final docs = data['docs'] as List<dynamic>?;
-          if (docs != null && docs.isNotEmpty) {
-            final workKey =
-                (docs.first as Map<String, dynamic>)['key'] as String?;
-            if (workKey != null && workKey.startsWith('/works/')) {
+          if (docs != null) {
+            for (final doc in docs) {
+              final workKey = (doc as Map<String, dynamic>)['key'] as String?;
+              if (workKey == null || !workKey.startsWith('/works/')) continue;
               final workRes = await _httpGet(
                 Uri.parse('https://openlibrary.org$workKey.json'),
                 const Duration(seconds: 4),
               );
               if (workRes.statusCode == 200) {
                 final workData =
-                    jsonDecode(workRes.body) as Map<String, dynamic>;
+                    jsonDecode(utf8.decode(workRes.bodyBytes)) as Map<String, dynamic>;
                 final rawDesc = workData['description'];
                 String? parsed;
                 if (rawDesc is String) {
@@ -642,21 +732,50 @@ class IsbnLookupService {
       } catch (_) {}
     }
 
-    // 3. Polish Wikipedia summary fallback
+    // 4. Polish Wikipedia summary + search fallback
     if (cleanTitle.isNotEmpty) {
+      final directWiki = await _fetchPolishWikiSummary(cleanTitle);
+      if (directWiki != null) return directWiki;
+
       try {
-        final wikiUri = Uri.parse(
-          'https://pl.wikipedia.org/api/rest_v1/page/summary/${Uri.encodeComponent(cleanTitle.replaceAll(' ', '_'))}',
+        final searchQuery = [
+          cleanTitle,
+          if (cleanAuthor.isNotEmpty &&
+              !cleanAuthor.toLowerCase().contains('nieznan'))
+            cleanAuthor,
+          'powieść',
+        ].join(' ');
+        final searchUri = Uri.parse(
+          'https://pl.wikipedia.org/w/api.php?action=query&list=search&srsearch=${Uri.encodeQueryComponent(searchQuery)}&format=json&origin=*&srlimit=5',
         );
-        final res = await _httpGet(wikiUri, const Duration(seconds: 4));
+        final res = await _httpGet(searchUri, const Duration(seconds: 4));
         if (res.statusCode == 200) {
-          final data = jsonDecode(res.body) as Map<String, dynamic>;
-          final type = data['type'] as String?;
-          final extract = data['extract'] as String?;
-          if (type == 'standard' &&
-              extract != null &&
-              extract.trim().length >= 60) {
-            return extract.trim();
+          final data =
+              jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+          final queryMap = data['query'] as Map<String, dynamic>?;
+          final hits = queryMap?['search'] as List<dynamic>? ?? [];
+          final lowerTitle = cleanTitle.toLowerCase();
+          final lowerAuthor = cleanAuthor.toLowerCase();
+
+          final sortedHits = List<Map<String, dynamic>>.from(
+            hits.whereType<Map<String, dynamic>>(),
+          )..sort((a, b) {
+              final aTitle = (a['title'] as String? ?? '').toLowerCase();
+              final bTitle = (b['title'] as String? ?? '').toLowerCase();
+              final aMatch = aTitle.contains(lowerTitle) ? 1 : 0;
+              final bMatch = bTitle.contains(lowerTitle) ? 1 : 0;
+              return bMatch - aMatch;
+            });
+
+          for (final hit in sortedHits) {
+            final hitTitle = (hit['title'] as String? ?? '').trim();
+            if (hitTitle.isEmpty) continue;
+            if (lowerAuthor.isNotEmpty &&
+                hitTitle.toLowerCase() == lowerAuthor) {
+              continue;
+            }
+            final summary = await _fetchPolishWikiSummary(hitTitle);
+            if (summary != null) return summary;
           }
         }
       } catch (_) {}
