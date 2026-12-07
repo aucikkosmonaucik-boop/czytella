@@ -1330,48 +1330,8 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                                 onToggle: () => setState(
                                     () => _section3Expanded = !_section3Expanded),
                                 children: [
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 8,
-                                    alignment: WrapAlignment.spaceBetween,
-                                    crossAxisAlignment:
-                                        WrapCrossAlignment.center,
-                                    children: [
-                                      Wrap(
-                                        spacing: 8,
-                                        runSpacing: 8,
-                                        children: [
-                                          ChoiceChip(
-                                            label: const Text(
-                                                'Sprzedawca prywatny',
-                                                style: TextStyle(fontSize: 12)),
-                                            selected: _sellerType != 'business',
-                                            onSelected: (_) => setState(
-                                                () => _sellerType = 'private'),
-                                          ),
-                                          ChoiceChip(
-                                            label: const Text(
-                                                'Sprzedawca firmowy',
-                                                style: TextStyle(fontSize: 12)),
-                                            selected: _sellerType == 'business',
-                                            onSelected: (_) => setState(
-                                                () => _sellerType = 'business'),
-                                          ),
-                                        ],
-                                      ),
-                                      TextButton(
-                                        onPressed: () =>
-                                            TransactionDataInfoDialog.show(
-                                                context),
-                                        child: const Text(
-                                          'Info o danych',
-                                          style: TextStyle(
-                                              fontSize: 12.5,
-                                              fontWeight: FontWeight.w600),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+                                  _buildSellerTypeHeader(
+                                      constraints.maxWidth < 480),
                                   const SizedBox(height: 10),
                                   if (_sellerType != 'business') ...[
                                     TextFormField(
@@ -1831,6 +1791,61 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
       ),
     ),
     ),
+    );
+  }
+
+  Widget _buildSellerTypeHeader(bool stackInfoButton) {
+    final chips = Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        ChoiceChip(
+          label: const Text(
+            'Sprzedawca prywatny',
+            style: TextStyle(fontSize: 12),
+          ),
+          selected: _sellerType != 'business',
+          onSelected: (_) => setState(() => _sellerType = 'private'),
+        ),
+        ChoiceChip(
+          label: const Text(
+            'Sprzedawca firmowy',
+            style: TextStyle(fontSize: 12),
+          ),
+          selected: _sellerType == 'business',
+          onSelected: (_) => setState(() => _sellerType = 'business'),
+        ),
+      ],
+    );
+    final infoButton = TextButton(
+      onPressed: () => TransactionDataInfoDialog.show(context),
+      child: const Text(
+        'Info o danych',
+        style: TextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+
+    if (stackInfoButton) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          chips,
+          const SizedBox(height: 4),
+          infoButton,
+        ],
+      );
+    }
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(child: chips),
+        const SizedBox(width: 8),
+        infoButton,
+      ],
     );
   }
 
