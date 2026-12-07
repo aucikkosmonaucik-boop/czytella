@@ -557,10 +557,52 @@ class IsbnLookupService {
         .trim();
   }
 
-  static Future<String?> _fetchGoogleBooksDescription(String query) async {
+  static bool isLikelyPolish(String text) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return false;
+    if (RegExp(r'[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]').hasMatch(trimmed)) return true;
+    return RegExp(
+      r'\b(jest|sie|przez|powiesc|ksiazka|ktory|ktora|ktore|oraz|jako|dla|jego|jej|swiata|historia|opowiesc|autorstwa)\b',
+      caseSensitive: false,
+    ).hasMatch(trimmed);
+  }
+
+  static Future<String?> _translateToPolish(String raw) async {
+    final cleaned = _stripHtml(raw);
+    if (cleaned.isEmpty) return null;
+    if (isLikelyPolish(cleaned)) return cleaned;
+
+    final truncated =
+        cleaned.length > 1800 ? '${cleaned.substring(0, 1800)}...' : cleaned;
     try {
+      final uri = Uri.parse(
+        'https://translate.googleapis.com/translate_a/single'
+        '?client=gtx&sl=auto&tl=pl&dt=t&q=${Uri.encodeQueryComponent(truncated)}',
+      );
+      final res = await _httpGet(uri, const Duration(seconds: 5));
+      if (res.statusCode == 200) {
+        final data = jsonDecode(utf8.decode(res.bodyBytes));
+        if (data is List && data.isNotEmpty && data[0] is List) {
+          final translated = (data[0] as List)
+              .whereType<List>()
+              .map((part) => part.isNotEmpty && part[0] is String ? part[0] as String : '')
+              .join()
+              .trim();
+          if (translated.length >= 20) return translated;
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  static Future<String?> _fetchGoogleBooksDescription(
+    String query, {
+    String? langRestrict,
+  }) async {
+    try {
+      final langParam = langRestrict != null ? '&langRestrict=$langRestrict' : '';
       final gbUri = Uri.parse(
-        'https://www.googleapis.com/books/v1/volumes?q=$query&maxResults=1',
+        'https://www.googleapis.com/books/v1/volumes?q=$query&maxResults=1$langParam',
       );
       final res = await _httpGet(gbUri, const Duration(seconds: 4));
       if (res.statusCode == 200) {
@@ -668,71 +710,30 @@ class IsbnLookupService {
     );
     if (backendDesc != null) return backendDesc;
 
-    // 2. Google Books API (by real ISBN first, then title + author)
+    // 2. Native Polish Google Books (by real ISBN first, then title + author)
     if (hasRealIsbn) {
-      final byIsbn = await _fetchGoogleBooksDescription('isbn:$cleanIsbn');
-      if (byIsbn != null) return byIsbn;
+      final byIsbnPl = await _fetchGoogleBooksDescription(
+        'isbn:$cleanIsbn',
+        langRestrict: 'pl',
+      );
+      if (byIsbnPl != null && isLikelyPolish(byIsbnPl)) return byIsbnPl;
     }
+
+    final hasAuthor = cleanAuthor.isNotEmpty &&
+        !cleanAuthor.toLowerCase().contains('nieznan');
+    final titleAuthorQuery = hasAuthor
+        ? 'intitle:${Uri.encodeQueryComponent(cleanTitle)}+inauthor:${Uri.encodeQueryComponent(cleanAuthor)}'
+        : 'intitle:${Uri.encodeQueryComponent(cleanTitle)}';
 
     if (cleanTitle.isNotEmpty) {
-      final hasAuthor = cleanAuthor.isNotEmpty &&
-          !cleanAuthor.toLowerCase().contains('nieznan');
-      final titleAuthorQuery = hasAuthor
-          ? 'intitle:${Uri.encodeQueryComponent(cleanTitle)}+inauthor:${Uri.encodeQueryComponent(cleanAuthor)}'
-          : 'intitle:${Uri.encodeQueryComponent(cleanTitle)}';
-      final byTitle = await _fetchGoogleBooksDescription(titleAuthorQuery);
-      if (byTitle != null) return byTitle;
+      final byTitlePl = await _fetchGoogleBooksDescription(
+        titleAuthorQuery,
+        langRestrict: 'pl',
+      );
+      if (byTitlePl != null && isLikelyPolish(byTitlePl)) return byTitlePl;
     }
 
-    // 3. OpenLibrary (by real ISBN first, then general search)
-    if (hasRealIsbn) {
-      final olExtra = await _fetchOpenLibraryExtra(cleanIsbn);
-      final olDesc = (olExtra['description'] as String? ?? '').trim();
-      if (olDesc.length >= 30) {
-        return _stripHtml(olDesc);
-      }
-    }
-
-    if (cleanTitle.isNotEmpty) {
-      try {
-        final q = cleanAuthor.isNotEmpty ? '$cleanTitle $cleanAuthor' : cleanTitle;
-        final olSearchUri = Uri.parse(
-          'https://openlibrary.org/search.json?q=${Uri.encodeQueryComponent(q)}&limit=3',
-        );
-        final res = await _httpGet(olSearchUri, const Duration(seconds: 4));
-        if (res.statusCode == 200) {
-          final data =
-              jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-          final docs = data['docs'] as List<dynamic>?;
-          if (docs != null) {
-            for (final doc in docs) {
-              final workKey = (doc as Map<String, dynamic>)['key'] as String?;
-              if (workKey == null || !workKey.startsWith('/works/')) continue;
-              final workRes = await _httpGet(
-                Uri.parse('https://openlibrary.org$workKey.json'),
-                const Duration(seconds: 4),
-              );
-              if (workRes.statusCode == 200) {
-                final workData =
-                    jsonDecode(utf8.decode(workRes.bodyBytes)) as Map<String, dynamic>;
-                final rawDesc = workData['description'];
-                String? parsed;
-                if (rawDesc is String) {
-                  parsed = rawDesc;
-                } else if (rawDesc is Map<String, dynamic>) {
-                  parsed = rawDesc['value'] as String?;
-                }
-                if (parsed != null && parsed.trim().length >= 30) {
-                  return _stripHtml(parsed);
-                }
-              }
-            }
-          }
-        }
-      } catch (_) {}
-    }
-
-    // 4. Polish Wikipedia summary + search fallback
+    // 3. Native Polish Wikipedia summary + search fallback
     if (cleanTitle.isNotEmpty) {
       final directWiki = await _fetchPolishWikiSummary(cleanTitle);
       if (directWiki != null) return directWiki;
@@ -740,9 +741,7 @@ class IsbnLookupService {
       try {
         final searchQuery = [
           cleanTitle,
-          if (cleanAuthor.isNotEmpty &&
-              !cleanAuthor.toLowerCase().contains('nieznan'))
-            cleanAuthor,
+          if (hasAuthor) cleanAuthor,
           'powieść',
         ].join(' ');
         final searchUri = Uri.parse(
@@ -779,6 +778,65 @@ class IsbnLookupService {
           }
         }
       } catch (_) {}
+    }
+
+    // 4. Fallback to any-language Google Books / OpenLibrary and translate to Polish
+    String? rawFallback;
+    if (hasRealIsbn) {
+      rawFallback = await _fetchGoogleBooksDescription('isbn:$cleanIsbn');
+    }
+    if (rawFallback == null && cleanTitle.isNotEmpty) {
+      rawFallback = await _fetchGoogleBooksDescription(titleAuthorQuery);
+    }
+    if (rawFallback == null && hasRealIsbn) {
+      final olExtra = await _fetchOpenLibraryExtra(cleanIsbn);
+      final olDesc = (olExtra['description'] as String? ?? '').trim();
+      if (olDesc.length >= 30) {
+        rawFallback = _stripHtml(olDesc);
+      }
+    }
+    if (rawFallback == null && cleanTitle.isNotEmpty) {
+      try {
+        final q = cleanAuthor.isNotEmpty ? '$cleanTitle $cleanAuthor' : cleanTitle;
+        final olSearchUri = Uri.parse(
+          'https://openlibrary.org/search.json?q=${Uri.encodeQueryComponent(q)}&limit=3',
+        );
+        final res = await _httpGet(olSearchUri, const Duration(seconds: 4));
+        if (res.statusCode == 200) {
+          final data =
+              jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+          final docs = data['docs'] as List<dynamic>?;
+          if (docs != null) {
+            for (final doc in docs) {
+              final workKey = (doc as Map<String, dynamic>)['key'] as String?;
+              if (workKey == null || !workKey.startsWith('/works/')) continue;
+              final workRes = await _httpGet(
+                Uri.parse('https://openlibrary.org$workKey.json'),
+                const Duration(seconds: 4),
+              );
+              if (workRes.statusCode == 200) {
+                final workData =
+                    jsonDecode(utf8.decode(workRes.bodyBytes)) as Map<String, dynamic>;
+                final rawDesc = workData['description'];
+                String? parsed;
+                if (rawDesc is String) {
+                  parsed = rawDesc;
+                } else if (rawDesc is Map<String, dynamic>) {
+                  parsed = rawDesc['value'] as String?;
+                }
+                if (parsed != null && parsed.trim().length >= 30) {
+                  rawFallback = _stripHtml(parsed);
+                  break;
+                }
+              }
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    if (rawFallback != null) {
+      return await _translateToPolish(rawFallback);
     }
 
     return null;

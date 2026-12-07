@@ -821,11 +821,38 @@ async function checkOpenLibraryCoverExists(isbn) {
   return null;
 }
 
-async function fetchGoogleBooksInfo(query) {
+function isLikelyPolishServer(text) {
+  if (!text || typeof text !== 'string') return false;
+  if (/[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/.test(text)) return true;
+  return /\b(jest|sie|przez|powiesc|ksiazka|ktory|ktora|ktore|oraz|jako|dla|jego|jej|swiata|historia|opowiesc|autorstwa)\b/i.test(text);
+}
+
+async function translateToPolishServer(text) {
+  const cleaned = stripHtmlServer(text);
+  if (!cleaned) return null;
+  if (isLikelyPolishServer(cleaned)) return cleaned;
+
+  const truncated = cleaned.length > 1800 ? `${cleaned.slice(0, 1800)}...` : cleaned;
+  try {
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=pl&dt=t&q=${encodeURIComponent(truncated)}`;
+    const data = await fetchJsonWithTimeout(url, 5000);
+    if (Array.isArray(data) && Array.isArray(data[0])) {
+      const translated = data[0]
+        .map((part) => (Array.isArray(part) && typeof part[0] === 'string' ? part[0] : ''))
+        .join('')
+        .trim();
+      if (translated.length >= 20) return translated;
+    }
+  } catch (_) {}
+  return null;
+}
+
+async function fetchGoogleBooksInfo(query, { langRestrict = null } = {}) {
   try {
     const apiKey = (process.env.GOOGLE_BOOKS_API_KEY || '').trim();
     const keyParam = apiKey ? `&key=${encodeURIComponent(apiKey)}` : '';
-    const url = `https://www.googleapis.com/books/v1/volumes?q=${query}&maxResults=3${keyParam}`;
+    const langParam = langRestrict ? `&langRestrict=${encodeURIComponent(langRestrict)}` : '';
+    const url = `https://www.googleapis.com/books/v1/volumes?q=${query}&maxResults=3${langParam}${keyParam}`;
     const data = await fetchJsonWithTimeout(url, 4500);
     if (!data || !Array.isArray(data.items) || data.items.length === 0) return null;
 
@@ -835,7 +862,8 @@ async function fetchGoogleBooksInfo(query) {
       const imageLinks = v.imageLinks || {};
       const cover = upgradeImageUrl(imageLinks.thumbnail || imageLinks.smallThumbnail);
       const description = typeof v.description === 'string' ? v.description.trim() : '';
-      const score = (description ? 2 : 0) + (cover ? 2 : 0) + (v.title ? 1 : 0);
+      const isPolish = v.language === 'pl' || isLikelyPolishServer(description);
+      const score = (description ? (isPolish ? 4 : 2) : 0) + (cover ? 2 : 0) + (v.title ? 1 : 0);
       if (!best || score > best.score) {
         best = {
           score,
@@ -998,6 +1026,15 @@ app.get('/api/isbn/:isbn', async (req, res) => {
       }
     }
 
+    if (description && !isLikelyPolishServer(description)) {
+      const translated = await translateToPolishServer(description);
+      if (translated) {
+        description = translated;
+      } else {
+        description = '';
+      }
+    }
+
     if (!coverUrl) {
       coverUrl = await checkOpenLibraryCoverExists(isbn);
     }
@@ -1155,44 +1192,87 @@ app.get('/api/books/description', async (req, res) => {
     let description = null;
     let source = null;
 
+    // 1. Native Polish Google Books (by ISBN, then title+author)
     if (hasRealIsbn) {
-      const gbIsbn = await fetchGoogleBooksInfo(`isbn:${encodeURIComponent(isbn)}`);
-      const cleaned = stripHtmlServer(gbIsbn?.description || '');
-      if (cleaned.length >= 30) {
+      const gbPlIsbn = await fetchGoogleBooksInfo(
+        `isbn:${encodeURIComponent(isbn)}`,
+        { langRestrict: 'pl' }
+      );
+      const cleaned = stripHtmlServer(gbPlIsbn?.description || '');
+      if (cleaned.length >= 30 && isLikelyPolishServer(cleaned)) {
         description = cleaned;
-        source = 'google_books_isbn';
+        source = 'google_books_pl_isbn';
       }
     }
+
+    const authorPart = author && !author.toLowerCase().includes('nieznan')
+      ? `+inauthor:${encodeURIComponent(author)}`
+      : '';
 
     if (!description && title) {
-      const authorPart = author && !author.toLowerCase().includes('nieznan')
-        ? `+inauthor:${encodeURIComponent(author)}`
-        : '';
-      const gbTitle = await fetchGoogleBooksInfo(`intitle:${encodeURIComponent(title)}${authorPart}`);
-      const cleaned = stripHtmlServer(gbTitle?.description || '');
-      if (cleaned.length >= 30) {
+      const gbPlTitle = await fetchGoogleBooksInfo(
+        `intitle:${encodeURIComponent(title)}${authorPart}`,
+        { langRestrict: 'pl' }
+      );
+      const cleaned = stripHtmlServer(gbPlTitle?.description || '');
+      if (cleaned.length >= 30 && isLikelyPolishServer(cleaned)) {
         description = cleaned;
-        source = 'google_books_title';
+        source = 'google_books_pl_title';
       }
     }
 
-    if (!description) {
-      const olDesc = await fetchOpenLibraryDescriptionServer({
-        isbn: hasRealIsbn ? isbn : '',
-        title,
-        author,
-      });
-      if (olDesc) {
-        description = olDesc;
-        source = 'openlibrary';
-      }
-    }
-
+    // 2. Native Polish Wikipedia
     if (!description && title) {
       const wikiDesc = await fetchPolishWikipediaDescriptionServer({ title, author });
       if (wikiDesc) {
         description = wikiDesc;
         source = 'wikipedia_pl';
+      }
+    }
+
+    // 3. Fallback to any-language Google Books / OpenLibrary and translate to Polish
+    if (!description) {
+      let rawFallback = null;
+      let fallbackSource = null;
+
+      if (hasRealIsbn) {
+        const gbIsbn = await fetchGoogleBooksInfo(`isbn:${encodeURIComponent(isbn)}`);
+        const cleaned = stripHtmlServer(gbIsbn?.description || '');
+        if (cleaned.length >= 30) {
+          rawFallback = cleaned;
+          fallbackSource = 'google_books_isbn';
+        }
+      }
+
+      if (!rawFallback && title) {
+        const gbTitle = await fetchGoogleBooksInfo(`intitle:${encodeURIComponent(title)}${authorPart}`);
+        const cleaned = stripHtmlServer(gbTitle?.description || '');
+        if (cleaned.length >= 30) {
+          rawFallback = cleaned;
+          fallbackSource = 'google_books_title';
+        }
+      }
+
+      if (!rawFallback) {
+        const olDesc = await fetchOpenLibraryDescriptionServer({
+          isbn: hasRealIsbn ? isbn : '',
+          title,
+          author,
+        });
+        if (olDesc) {
+          rawFallback = olDesc;
+          fallbackSource = 'openlibrary';
+        }
+      }
+
+      if (rawFallback) {
+        const polishDesc = await translateToPolishServer(rawFallback);
+        if (polishDesc) {
+          description = polishDesc;
+          source = isLikelyPolishServer(rawFallback)
+            ? fallbackSource
+            : `${fallbackSource}_translated_pl`;
+        }
       }
     }
 

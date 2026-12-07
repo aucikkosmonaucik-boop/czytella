@@ -259,5 +259,62 @@ void main() {
 
       expect(desc, contains('powieść fantastycznonaukowa'));
     });
+
+    test('fetchBookDescription translates English fallback description to Polish', () async {
+      IsbnLookupService.testHttpClient = MockClient((request) async {
+        if (request.url.host == 'openlibrary.org' &&
+            request.url.path == '/search.json') {
+          return http.Response.bytes(
+            utf8.encode(json.encode({
+              'docs': [
+                {'key': '/works/OL123W'},
+              ],
+            })),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        if (request.url.host == 'openlibrary.org' &&
+            request.url.path == '/works/OL123W.json') {
+          return http.Response.bytes(
+            utf8.encode(json.encode({
+              'description':
+                  'A classic science fiction novel set on a desert planet.',
+            })),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        if (request.url.host == 'translate.googleapis.com') {
+          return http.Response.bytes(
+            utf8.encode(json.encode([
+              [
+                [
+                  'Klasyczna powieść science fiction osadzona na pustynnej planecie.',
+                  'A classic science fiction novel set on a desert planet.',
+                ],
+              ],
+            ])),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+      addTearDown(() => IsbnLookupService.testHttpClient = null);
+
+      final book = Book(
+        id: 'b_translate_test',
+        isbn: IsbnLookupService.placeholderIsbn,
+        title: 'Unknown SciFi Book',
+        author: 'Jane Doe',
+      );
+      final desc = await IsbnLookupService.fetchBookDescription(book);
+
+      expect(
+        desc,
+        'Klasyczna powieść science fiction osadzona na pustynnej planecie.',
+      );
+    });
   });
 }
