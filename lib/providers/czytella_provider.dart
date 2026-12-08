@@ -14,6 +14,7 @@ import '../models/login_history_entry.dart';
 import '../services/api_service.dart';
 import '../services/content_filter_service.dart';
 import '../services/distance_service.dart';
+import '../services/push_notification_service.dart';
 import '../services/sample_data.dart';
 
 class CzytellaProvider with ChangeNotifier {
@@ -88,6 +89,10 @@ class CzytellaProvider with ChangeNotifier {
     _loadInitialData();
     final shouldAutoSync = autoSync ?? !_isTestMode();
     if (shouldAutoSync) {
+      PushNotificationService.instance.onNotificationReceived = () {
+        loadNotifications();
+        loadOrders();
+      };
       _startAutoSync();
     }
   }
@@ -1106,6 +1111,7 @@ class CzytellaProvider with ChangeNotifier {
     _syncWithBackendListings();
     loadNotifications();
     loadOrders();
+    unawaited(PushNotificationService.instance.syncUserToken(profile.email));
   }
 
   Future<bool> register({
@@ -1402,6 +1408,10 @@ class CzytellaProvider with ChangeNotifier {
   }
 
   Future<void> logout() async {
+    final previousEmail = _currentUser?.email;
+    if (previousEmail != null && previousEmail.isNotEmpty) {
+      unawaited(PushNotificationService.instance.unregisterCurrentUser(previousEmail));
+    }
     _currentUser = null;
     _userBooks = [];
     _wishlist = [];
@@ -1731,6 +1741,9 @@ class CzytellaProvider with ChangeNotifier {
         }
       }
       if (_currentUser != null) {
+        unawaited(
+          PushNotificationService.instance.syncUserToken(_currentUser!.email),
+        );
         // Sync profile from PostgreSQL in background
         ApiService.fetchUserProfile(_currentUser!.email).then((remote) {
           if (remote != null) {

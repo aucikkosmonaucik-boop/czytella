@@ -3,11 +3,13 @@ import 'package:provider/provider.dart';
 import 'providers/czytella_provider.dart';
 import 'services/api_service.dart';
 import 'services/cookie_consent_service.dart';
+import 'services/push_notification_service.dart';
 import 'views/home_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await ApiService.initialize();
+  await PushNotificationService.instance.initialize();
   await CookieConsentService.instance.init();
   runApp(const CzytellaApp());
 }

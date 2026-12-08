@@ -1424,4 +1424,44 @@ class ApiService {
       };
     }
   }
+
+  static Future<bool> registerPushToken({
+    required String email,
+    required String token,
+    required String platform,
+  }) async {
+    try {
+      final res = await _postJson(
+        Uri.parse('$_baseUrl/api/push/register'),
+        {
+          'email': email.trim().toLowerCase(),
+          'token': token.trim(),
+          'platform': platform,
+        },
+      );
+      return res.statusCode == 200;
+    } catch (e) {
+      debugPrint('ApiService.registerPushToken error: $e');
+      return false;
+    }
+  }
+
+  static Future<bool> unregisterPushToken({
+    required String email,
+    required String token,
+  }) async {
+    try {
+      final res = await _postJson(
+        Uri.parse('$_baseUrl/api/push/unregister'),
+        {
+          'email': email.trim().toLowerCase(),
+          'token': token.trim(),
+        },
+      );
+      return res.statusCode == 200;
+    } catch (e) {
+      debugPrint('ApiService.unregisterPushToken error: $e');
+      return false;
+    }
+  }
 }

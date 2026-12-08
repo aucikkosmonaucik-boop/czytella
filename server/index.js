@@ -44,6 +44,10 @@ const {
   validateUploadFile,
   uploadCoverImage,
 } = require('./storage');
+const {
+  isPushConfigured,
+  sendPushToTokens,
+} = require('./push');
 
 const app = express();
 const port = process.env.PORT || 8080;
@@ -197,6 +201,7 @@ let inMemoryNotificationReads = {};
 let inMemoryOrders = [];
 let inMemorySellerReviews = [];
 let inMemoryLoginHistory = [];
+const inMemoryDeviceTokens = new Map();
 
 const SUPER_ADMIN_EMAILS = new Set([
   'aucikkosmonaucik@gmail.com',
@@ -318,6 +323,15 @@ async function initTables() {
       read_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (notification_id, user_email)
     );
+
+    CREATE TABLE IF NOT EXISTS device_tokens (
+      token TEXT PRIMARY KEY,
+      user_email VARCHAR(180) NOT NULL,
+      platform VARCHAR(20) NOT NULL DEFAULT 'android',
+      updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_device_tokens_email
+      ON device_tokens (LOWER(user_email));
 
     CREATE TABLE IF NOT EXISTS orders (
       id VARCHAR(64) PRIMARY KEY,
@@ -3055,6 +3069,13 @@ app.post('/api/admin/notifications', async (req, res) => {
         [id, cleanTarget, cleanTitle, cleanMessage, cleanType, cleanSender]
       );
       const r = rows[0];
+      dispatchPushNotification({
+        targetEmail: cleanTarget,
+        title: cleanTitle,
+        message: cleanMessage,
+        type: cleanType,
+        data: { notificationId: r.id },
+      });
       return res.status(201).json({
         success: true,
         notification: {
@@ -3088,6 +3109,13 @@ app.post('/api/admin/notifications', async (req, res) => {
     isRead: false,
   };
   inMemoryNotifications.unshift(notif);
+  dispatchPushNotification({
+    targetEmail: cleanTarget,
+    title: cleanTitle,
+    message: cleanMessage,
+    type: cleanType,
+    data: { notificationId: id },
+  });
   return res.status(201).json({ success: true, notification: notif });
 });
 
@@ -3261,6 +3289,139 @@ const DELIVERY_PROVIDERS = {
   odbior_osobisty: { name: 'Odbiór osobisty', cost: 0.00, prefix: 'ODB' },
 };
 
+// ── Push Notifications (FCM) ──────────────────────────────────────────────────
+
+async function getDeviceTokensForEmail(targetEmail) {
+  const cleanEmail = targetEmail ? String(targetEmail).trim().toLowerCase() : null;
+  if (pool) {
+    const query = cleanEmail
+      ? {
+          text: 'SELECT token FROM device_tokens WHERE LOWER(user_email) = $1',
+          values: [cleanEmail],
+        }
+      : {
+          text: 'SELECT token FROM device_tokens',
+          values: [],
+        };
+    const { rows } = await pool.query(query.text, query.values);
+    return rows.map((r) => r.token).filter(Boolean);
+  }
+
+  const tokens = [];
+  for (const entry of inMemoryDeviceTokens.values()) {
+    if (!cleanEmail || entry.userEmail === cleanEmail) {
+      tokens.push(entry.token);
+    }
+  }
+  return tokens;
+}
+
+async function removeDeviceTokens(tokens) {
+  if (!Array.isArray(tokens) || tokens.length === 0) return;
+  if (pool) {
+    await pool.query('DELETE FROM device_tokens WHERE token = ANY($1::text[])', [tokens]);
+    return;
+  }
+  for (const token of tokens) {
+    inMemoryDeviceTokens.delete(token);
+  }
+}
+
+async function dispatchPushNotification({
+  targetEmail,
+  title,
+  message,
+  type = 'info',
+  data = {},
+}) {
+  if (!isPushConfigured()) return;
+  try {
+    const tokens = await getDeviceTokensForEmail(targetEmail);
+    if (tokens.length === 0) return;
+    await sendPushToTokens({
+      tokens,
+      title,
+      body: message,
+      data: { type, ...data },
+      onInvalidTokens: removeDeviceTokens,
+    });
+  } catch (err) {
+    console.error('Push dispatch error:', err.message);
+  }
+}
+
+// POST /api/push/register
+app.post('/api/push/register', async (req, res) => {
+  const { email, token, platform } = req.body || {};
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanToken = String(token || '').trim();
+  const cleanPlatform = String(platform || 'android').trim().toLowerCase().slice(0, 20) || 'android';
+
+  if (!cleanEmail || !cleanToken) {
+    return res.status(400).json({ error: 'Wymagane pola: email i token.' });
+  }
+
+  if (pool) {
+    try {
+      await pool.query(
+        `INSERT INTO device_tokens (token, user_email, platform, updated_at)
+         VALUES ($1, $2, $3, NOW())
+         ON CONFLICT (token) DO UPDATE
+           SET user_email = EXCLUDED.user_email,
+               platform = EXCLUDED.platform,
+               updated_at = NOW()`,
+        [cleanToken, cleanEmail, cleanPlatform]
+      );
+      return res.json({ success: true });
+    } catch (err) {
+      console.error('Error registering push token:', err.message);
+      return res.status(500).json({ error: 'Nie udało się zapisać tokenu powiadomień.' });
+    }
+  }
+
+  inMemoryDeviceTokens.set(cleanToken, {
+    token: cleanToken,
+    userEmail: cleanEmail,
+    platform: cleanPlatform,
+    updatedAt: new Date().toISOString(),
+  });
+  return res.json({ success: true });
+});
+
+// POST /api/push/unregister
+app.post('/api/push/unregister', async (req, res) => {
+  const { token, email } = req.body || {};
+  const cleanToken = String(token || '').trim();
+  const cleanEmail = String(email || '').trim().toLowerCase();
+
+  if (!cleanToken) {
+    return res.status(400).json({ error: 'Wymagane pole: token.' });
+  }
+
+  if (pool) {
+    try {
+      if (cleanEmail) {
+        await pool.query(
+          'DELETE FROM device_tokens WHERE token = $1 AND LOWER(user_email) = $2',
+          [cleanToken, cleanEmail]
+        );
+      } else {
+        await pool.query('DELETE FROM device_tokens WHERE token = $1', [cleanToken]);
+      }
+      return res.json({ success: true });
+    } catch (err) {
+      console.error('Error unregistering push token:', err.message);
+      return res.status(500).json({ error: 'Nie udało się usunąć tokenu powiadomień.' });
+    }
+  }
+
+  const existing = inMemoryDeviceTokens.get(cleanToken);
+  if (existing && (!cleanEmail || existing.userEmail === cleanEmail)) {
+    inMemoryDeviceTokens.delete(cleanToken);
+  }
+  return res.json({ success: true });
+});
+
 const ORDER_STATUS_FLOW = ['paid', 'shipped', 'in_transit', 'delivered', 'completed'];
 
 async function createSystemNotification({ targetEmail, title, message, type = 'success', senderEmail = 'targ@czytella.pl' }) {
@@ -3283,6 +3444,13 @@ async function createSystemNotification({ targetEmail, title, message, type = 's
       createdAt: new Date().toISOString(),
     });
   }
+  dispatchPushNotification({
+    targetEmail: cleanTarget,
+    title,
+    message,
+    type,
+    data: { notificationId: notifId },
+  });
   return notifId;
 }
 
@@ -5351,6 +5519,38 @@ app.post('/api/conversations/:id/messages', async (req, res) => {
         'UPDATE conversations SET updated_at = NOW() WHERE id = $1',
         [convId]
       );
+
+      // Dispatch push notification to the other participant in the conversation
+      try {
+        const convRes = await pool.query(
+          'SELECT buyer_id, seller_id, book_title FROM conversations WHERE id = $1 LIMIT 1',
+          [convId]
+        );
+        if (convRes.rows.length > 0) {
+          const convRow = convRes.rows[0];
+          const recipientId = convRow.buyer_id === senderId ? convRow.seller_id : convRow.buyer_id;
+          if (recipientId && recipientId !== senderId) {
+            const userRes = await pool.query(
+              'SELECT email FROM users WHERE id = $1 LIMIT 1',
+              [recipientId]
+            );
+            const recipientEmail = userRes.rows[0]?.email;
+            if (recipientEmail) {
+              const preview = String(text || '').trim() || 'Nowa propozycja wymiany';
+              dispatchPushNotification({
+                targetEmail: recipientEmail,
+                title: `💬 ${senderName || 'Czytelnik'} (${convRow.book_title || 'Wiadomość'})`,
+                message: preview,
+                type: 'chat',
+                data: { conversationId: convId, notificationId: msgId },
+              });
+            }
+          }
+        }
+      } catch (pushErr) {
+        console.error('Chat push lookup error:', pushErr.message);
+      }
+
       return res.status(201).json({
         id: msgId,
         senderId,
