@@ -491,9 +491,17 @@ class _MyShelfViewState extends State<MyShelfView>
       BuildContext context, CzytellaProvider provider, UserBook ub) async {
     final titleCtrl = TextEditingController(text: ub.book.title);
     final authorCtrl = TextEditingController(text: ub.book.author);
+    final double? initialPrice = ub.price;
+    final double? initialOriginalPrice = ub.originalPrice;
     final priceCtrl = TextEditingController(
-      text: ub.price != null ? ub.price!.toStringAsFixed(0) : '20',
+      text: initialPrice != null ? initialPrice.toStringAsFixed(0) : '20',
     );
+    final originalPriceCtrl = TextEditingController(
+      text: initialOriginalPrice != null
+          ? initialOriginalPrice.toStringAsFixed(0)
+          : '',
+    );
+    bool discountClearedManually = false;
     final coverCtrl = TextEditingController(text: ub.book.coverUrl ?? '');
 
     UserBookType selectedType = ub.type;
@@ -581,24 +589,141 @@ class _MyShelfViewState extends State<MyShelfView>
 
                 // Cena
                 if (selectedType != UserBookType.forExchange) ...[
-                  TextField(
-                    controller: priceCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Cena w złotych (PLN)',
-                      suffixText: 'zł',
-                      border: OutlineInputBorder(),
-                      prefixIcon: Icon(Icons.payments_outlined),
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: priceCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'Nowa cena (PLN)',
+                            suffixText: 'zł',
+                            border: OutlineInputBorder(),
+                            prefixIcon: Icon(Icons.payments_outlined),
+                          ),
+                          onChanged: (val) {
+                            final newVal = double.tryParse(val.trim());
+                            if (!discountClearedManually &&
+                                initialPrice != null &&
+                                newVal != null &&
+                                newVal > 0 &&
+                                newVal < initialPrice &&
+                                originalPriceCtrl.text.trim().isEmpty) {
+                              final baseOrig = (initialOriginalPrice != null &&
+                                      initialOriginalPrice > initialPrice)
+                                  ? initialOriginalPrice
+                                  : initialPrice;
+                              originalPriceCtrl.text =
+                                  baseOrig.toStringAsFixed(0);
+                            }
+                            setSheetState(() {});
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: originalPriceCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            labelText: 'Stara cena (opcj.)',
+                            suffixText: 'zł',
+                            border: const OutlineInputBorder(),
+                            suffixIcon: originalPriceCtrl.text.isNotEmpty
+                                ? IconButton(
+                                    icon: const Icon(Icons.clear, size: 18),
+                                    tooltip: 'Usuń starą cenę',
+                                    onPressed: () {
+                                      originalPriceCtrl.clear();
+                                      discountClearedManually = true;
+                                      setSheetState(() {});
+                                    },
+                                  )
+                                : null,
+                          ),
+                          onChanged: (_) => setSheetState(() {}),
+                        ),
+                      ),
+                    ],
                   ),
+                  Builder(builder: (_) {
+                    final newP = double.tryParse(priceCtrl.text.trim());
+                    final oldP = double.tryParse(originalPriceCtrl.text.trim());
+                    if (newP != null &&
+                        oldP != null &&
+                        oldP > newP &&
+                        newP > 0) {
+                      final pct =
+                          (((oldP - newP) / oldP) * 100).round().clamp(1, 99);
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Row(
+                          children: [
+                            const Text(
+                              'Podgląd: ',
+                              style:
+                                  TextStyle(fontSize: 12, color: Colors.grey),
+                            ),
+                            Text(
+                              '${oldP.toStringAsFixed(0)} zł',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: Colors.grey,
+                                decoration: TextDecoration.lineThrough,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 5, vertical: 1),
+                              color: Colors.green.shade700,
+                              child: Text(
+                                '-$pct%',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              '${newP.toStringAsFixed(0)} zł',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.green.shade700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }
+                    return const SizedBox.shrink();
+                  }),
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 6,
                     children: ['10', '15', '20', '25', '30', '50'].map((p) {
                       return ActionChip(
                         label: Text('$p zł'),
-                        onPressed: () =>
-                            setSheetState(() => priceCtrl.text = p),
+                        onPressed: () {
+                          priceCtrl.text = p;
+                          final newVal = double.tryParse(p);
+                          if (!discountClearedManually &&
+                              initialPrice != null &&
+                              newVal != null &&
+                              newVal < initialPrice &&
+                              originalPriceCtrl.text.trim().isEmpty) {
+                            final baseOrig = (initialOriginalPrice != null &&
+                                    initialOriginalPrice > initialPrice)
+                                ? initialOriginalPrice
+                                : initialPrice;
+                            originalPriceCtrl.text =
+                                baseOrig.toStringAsFixed(0);
+                          }
+                          setSheetState(() {});
+                        },
                       );
                     }).toList(),
                   ),
@@ -674,6 +799,15 @@ class _MyShelfViewState extends State<MyShelfView>
                           return;
                         }
                         final priceVal = double.tryParse(priceCtrl.text.trim());
+                        final origVal =
+                            double.tryParse(originalPriceCtrl.text.trim());
+                        final double? finalOriginalPrice =
+                            (selectedType == UserBookType.forExchange ||
+                                    origVal == null ||
+                                    priceVal == null ||
+                                    origVal <= priceVal)
+                                ? null
+                                : origVal;
                         final updatedBook = ub.book.copyWith(
                           title: titleCtrl.text.trim().isNotEmpty
                               ? titleCtrl.text.trim()
@@ -693,6 +827,9 @@ class _MyShelfViewState extends State<MyShelfView>
                           price: selectedType == UserBookType.forExchange
                               ? null
                               : priceVal,
+                          clearPrice: selectedType == UserBookType.forExchange,
+                          originalPrice: finalOriginalPrice,
+                          clearOriginalPrice: finalOriginalPrice == null,
                           isListed: isListed,
                         );
 
@@ -783,14 +920,52 @@ class _MyShelfViewState extends State<MyShelfView>
                           ),
                         ),
                         if (ub.price != null && ub.type != UserBookType.forExchange)
-                          Text(
-                            '${ub.price!.toStringAsFixed(0)} zł',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFFE4002B),
+                          if (ub.hasDiscount)
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  '${ub.originalPrice!.toStringAsFixed(0)} zł',
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    color: Colors.grey,
+                                    decoration: TextDecoration.lineThrough,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 4, vertical: 1),
+                                  color: Colors.green.shade700,
+                                  child: Text(
+                                    '-${ub.discountPercent}%',
+                                    style: const TextStyle(
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  '${ub.price!.toStringAsFixed(0)} zł',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.green.shade700,
+                                  ),
+                                ),
+                              ],
+                            )
+                          else
+                            Text(
+                              '${ub.price!.toStringAsFixed(0)} zł',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFFE4002B),
+                              ),
                             ),
-                          ),
                         // Listed badge
                         Container(
                           padding: const EdgeInsets.symmetric(
@@ -1215,22 +1390,63 @@ class _MyShelfViewState extends State<MyShelfView>
                   children: [
                     Row(
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 7, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: Colors.green.shade50,
-                            borderRadius: BorderRadius.zero,
-                          ),
-                          child: Text(
-                            priceText,
-                            style: TextStyle(
+                        if (listing.hasDiscount) ...[
+                          Text(
+                            '${listing.originalPrice!.toStringAsFixed(0)} zł',
+                            style: const TextStyle(
                               fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.green.shade900,
+                              color: Colors.grey,
+                              decoration: TextDecoration.lineThrough,
                             ),
                           ),
-                        ),
+                          const SizedBox(width: 5),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 5, vertical: 1),
+                            color: Colors.green.shade700,
+                            child: Text(
+                              '-${listing.discountPercent}%',
+                              style: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 7, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: Colors.green.shade50,
+                              borderRadius: BorderRadius.zero,
+                            ),
+                            child: Text(
+                              '${listing.price!.toStringAsFixed(0)} zł',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.green.shade800,
+                              ),
+                            ),
+                          ),
+                        ] else
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 7, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: Colors.green.shade50,
+                              borderRadius: BorderRadius.zero,
+                            ),
+                            child: Text(
+                              priceText,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.green.shade900,
+                              ),
+                            ),
+                          ),
                         const Spacer(),
                         IconButton(
                           icon: const Icon(Icons.favorite,

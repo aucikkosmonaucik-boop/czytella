@@ -39,6 +39,7 @@ class UserBook {
   final Book book;
   final UserBookType type;
   final double? price; // Price in PLN if forSale or both
+  final double? originalPrice; // Price in PLN before discount
   final bool isListed;
   final DateTime addedAt;
   final String? preferredExchangeGenres;
@@ -48,16 +49,32 @@ class UserBook {
     required this.book,
     this.type = UserBookType.both,
     this.price,
+    this.originalPrice,
     this.isListed = false,
     DateTime? addedAt,
     this.preferredExchangeGenres,
   }) : addedAt = addedAt ?? DateTime.now();
+
+  bool get hasDiscount =>
+      originalPrice != null &&
+      price != null &&
+      originalPrice! > price! &&
+      originalPrice! > 0;
+
+  int get discountPercent => hasDiscount
+      ? (((originalPrice! - price!) / originalPrice!) * 100)
+          .round()
+          .clamp(1, 99)
+      : 0;
 
   UserBook copyWith({
     String? id,
     Book? book,
     UserBookType? type,
     double? price,
+    bool clearPrice = false,
+    double? originalPrice,
+    bool clearOriginalPrice = false,
     bool? isListed,
     DateTime? addedAt,
     String? preferredExchangeGenres,
@@ -66,7 +83,9 @@ class UserBook {
       id: id ?? this.id,
       book: book ?? this.book,
       type: type ?? this.type,
-      price: price ?? this.price,
+      price: clearPrice ? null : (price ?? this.price),
+      originalPrice:
+          clearOriginalPrice ? null : (originalPrice ?? this.originalPrice),
       isListed: isListed ?? this.isListed,
       addedAt: addedAt ?? this.addedAt,
       preferredExchangeGenres:
@@ -80,6 +99,7 @@ class UserBook {
       'book': book.toJson(),
       'type': type.name,
       'price': price,
+      'originalPrice': originalPrice,
       'isListed': isListed,
       'addedAt': addedAt.toIso8601String(),
       'preferredExchangeGenres': preferredExchangeGenres,
@@ -92,6 +112,7 @@ class UserBook {
       book: Book.fromJson(json['book'] ?? {}),
       type: UserBookTypeExtension.fromString(json['type']),
       price: (json['price'] as num?)?.toDouble(),
+      originalPrice: (json['originalPrice'] as num?)?.toDouble(),
       isListed: json['isListed'] ?? false,
       addedAt: json['addedAt'] != null
           ? DateTime.parse(json['addedAt'])

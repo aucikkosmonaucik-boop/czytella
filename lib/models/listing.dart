@@ -62,6 +62,7 @@ class Listing {
   final double longitude;
   final ListingType type;
   final double? price; // PLN
+  final double? originalPrice; // PLN before discount
   final String? exchangePreferences;
   final DateTime createdAt;
   final bool isUserListing;
@@ -83,6 +84,7 @@ class Listing {
     required this.longitude,
     this.type = ListingType.both,
     this.price,
+    this.originalPrice,
     this.exchangePreferences,
     DateTime? createdAt,
     this.isUserListing = false,
@@ -90,6 +92,18 @@ class Listing {
     this.favoritesCount = 0,
     this.isFavorited = false,
   }) : createdAt = createdAt ?? DateTime.now();
+
+  bool get hasDiscount =>
+      originalPrice != null &&
+      price != null &&
+      originalPrice! > price! &&
+      originalPrice! > 0;
+
+  int get discountPercent => hasDiscount
+      ? (((originalPrice! - price!) / originalPrice!) * 100)
+          .round()
+          .clamp(1, 99)
+      : 0;
 
   Listing copyWith({
     String? id,
@@ -105,6 +119,9 @@ class Listing {
     double? longitude,
     ListingType? type,
     double? price,
+    bool clearPrice = false,
+    double? originalPrice,
+    bool clearOriginalPrice = false,
     String? exchangePreferences,
     DateTime? createdAt,
     bool? isUserListing,
@@ -126,7 +143,9 @@ class Listing {
       latitude: latitude ?? this.latitude,
       longitude: longitude ?? this.longitude,
       type: type ?? this.type,
-      price: price ?? this.price,
+      price: clearPrice ? null : (price ?? this.price),
+      originalPrice:
+          clearOriginalPrice ? null : (originalPrice ?? this.originalPrice),
       exchangePreferences: exchangePreferences ?? this.exchangePreferences,
       createdAt: createdAt ?? this.createdAt,
       isUserListing: isUserListing ?? this.isUserListing,
@@ -151,6 +170,7 @@ class Listing {
       'longitude': longitude,
       'type': type.name,
       'price': price,
+      'originalPrice': originalPrice,
       'exchangePreferences': exchangePreferences,
       'createdAt': createdAt.toIso8601String(),
       'isUserListing': false,
@@ -175,6 +195,7 @@ class Listing {
       longitude: (json['longitude'] as num?)?.toDouble() ?? 21.0122,
       type: ListingTypeExtension.fromString(json['type']),
       price: (json['price'] as num?)?.toDouble(),
+      originalPrice: (json['originalPrice'] as num?)?.toDouble(),
       exchangePreferences: json['exchangePreferences'],
       createdAt: json['createdAt'] != null
           ? DateTime.parse(json['createdAt'])

@@ -675,6 +675,7 @@ class CzytellaProvider with ChangeNotifier {
       longitude: _userLongitude,
       type: type,
       price: price,
+      originalPrice: userBook.originalPrice,
       exchangePreferences: exchangePreferences,
       isUserListing: _currentUser != null,
     );
@@ -742,6 +743,7 @@ class CzytellaProvider with ChangeNotifier {
       longitude: lon,
       type: type,
       price: price,
+      originalPrice: userBook.originalPrice,
       exchangePreferences: exchangePreferences,
       isUserListing: _currentUser != null,
     );
@@ -775,6 +777,9 @@ class CzytellaProvider with ChangeNotifier {
         _userBooks[ubIndex] = _userBooks[ubIndex].copyWith(
           book: updatedListing.book,
           price: updatedListing.price,
+          clearPrice: updatedListing.price == null,
+          originalPrice: updatedListing.originalPrice,
+          clearOriginalPrice: updatedListing.originalPrice == null,
           type: updatedListing.type == ListingType.exchange
               ? UserBookType.forExchange
               : updatedListing.type == ListingType.sale
@@ -815,6 +820,9 @@ class CzytellaProvider with ChangeNotifier {
           final updatedListing = _listings[listingIndex].copyWith(
             book: updatedUserBook.book,
             price: updatedUserBook.price,
+            clearPrice: updatedUserBook.price == null,
+            originalPrice: updatedUserBook.originalPrice,
+            clearOriginalPrice: updatedUserBook.originalPrice == null,
             type: updatedUserBook.type == UserBookType.forExchange
                 ? ListingType.exchange
                 : updatedUserBook.type == UserBookType.forSale

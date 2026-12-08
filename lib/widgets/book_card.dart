@@ -391,6 +391,55 @@ class _ListingCardState extends State<ListingCard> {
         ),
       );
     } else if (listing.type == ListingType.sale) {
+      if (listing.hasDiscount) {
+        final isDark = theme.brightness == Brightness.dark;
+        final greenColor =
+            isDark ? const Color(0xFF4ADE80) : const Color(0xFF15803D);
+        return Wrap(
+          spacing: 5,
+          runSpacing: 2,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              '${listing.originalPrice!.toStringAsFixed(0)} ZŁ',
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                decoration: TextDecoration.lineThrough,
+                fontFeatures: const [FontFeature.tabularFigures()],
+                color: theme.colorScheme.onSurface.withOpacity(0.55),
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+              color: greenColor,
+              child: Text(
+                '-${listing.discountPercent}%',
+                style: TextStyle(
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w800,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  color: isDark ? Colors.black : Colors.white,
+                ),
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              color: greenColor.withOpacity(0.14),
+              child: Text(
+                '${listing.price!.toStringAsFixed(0)} ZŁ',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.4,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  color: greenColor,
+                ),
+              ),
+            ),
+          ],
+        );
+      }
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
         decoration: BoxDecoration(
@@ -408,6 +457,66 @@ class _ListingCardState extends State<ListingCard> {
         ),
       );
     } else {
+      if (listing.hasDiscount) {
+        final isDark = theme.brightness == Brightness.dark;
+        final greenColor =
+            isDark ? const Color(0xFF4ADE80) : const Color(0xFF15803D);
+        return Wrap(
+          spacing: 5,
+          runSpacing: 2,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                border: Border.all(color: hairline, width: 1),
+                color: theme.scaffoldBackgroundColor,
+              ),
+              child: Text(
+                'WYMIANA',
+                style: TextStyle(
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.4,
+                  color: onSurface,
+                ),
+              ),
+            ),
+            Text(
+              '${listing.originalPrice!.toStringAsFixed(0)} ZŁ',
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                decoration: TextDecoration.lineThrough,
+                fontFeatures: const [FontFeature.tabularFigures()],
+                color: theme.colorScheme.onSurface.withOpacity(0.55),
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+              color: greenColor,
+              child: Text(
+                '-${listing.discountPercent}%',
+                style: TextStyle(
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w800,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  color: isDark ? Colors.black : Colors.white,
+                ),
+              ),
+            ),
+            Text(
+              '${listing.price!.toStringAsFixed(0)} ZŁ',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                fontFeatures: const [FontFeature.tabularFigures()],
+                color: greenColor,
+              ),
+            ),
+          ],
+        );
+      }
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
         decoration: BoxDecoration(

@@ -308,11 +308,17 @@ $shareUrl'''
     }
     final titleCtrl = TextEditingController(text: _currentListing.book.title);
     final authorCtrl = TextEditingController(text: _currentListing.book.author);
+    final double? initialPrice = _currentListing.price;
+    final double? initialOriginalPrice = _currentListing.originalPrice;
     final priceCtrl = TextEditingController(
-      text: _currentListing.price != null
-          ? _currentListing.price!.toStringAsFixed(0)
-          : '20',
+      text: initialPrice != null ? initialPrice.toStringAsFixed(0) : '20',
     );
+    final originalPriceCtrl = TextEditingController(
+      text: initialOriginalPrice != null
+          ? initialOriginalPrice.toStringAsFixed(0)
+          : '',
+    );
+    bool discountClearedManually = false;
     final prefCtrl = TextEditingController(
       text: _currentListing.exchangePreferences ?? '',
     );
@@ -445,22 +451,135 @@ $shareUrl'''
                             controller: priceCtrl,
                             keyboardType: TextInputType.number,
                             decoration: const InputDecoration(
-                              labelText: 'Cena w złotych (PLN)',
+                              labelText: 'Nowa cena (PLN)',
                               suffixText: 'zł',
                               border: OutlineInputBorder(),
                               prefixIcon: Icon(Icons.payments_outlined),
                             ),
+                            onChanged: (val) {
+                              final newVal = double.tryParse(val.trim());
+                              if (!discountClearedManually &&
+                                  initialPrice != null &&
+                                  newVal != null &&
+                                  newVal > 0 &&
+                                  newVal < initialPrice &&
+                                  originalPriceCtrl.text.trim().isEmpty) {
+                                final baseOrig = (initialOriginalPrice != null &&
+                                        initialOriginalPrice > initialPrice)
+                                    ? initialOriginalPrice
+                                    : initialPrice;
+                                originalPriceCtrl.text =
+                                    baseOrig.toStringAsFixed(0);
+                              }
+                              setSheetState(() {});
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextField(
+                            controller: originalPriceCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: InputDecoration(
+                              labelText: 'Stara cena (opcj.)',
+                              suffixText: 'zł',
+                              border: const OutlineInputBorder(),
+                              suffixIcon: originalPriceCtrl.text.isNotEmpty
+                                  ? IconButton(
+                                      icon: const Icon(Icons.clear, size: 18),
+                                      tooltip: 'Usuń starą cenę',
+                                      onPressed: () {
+                                        originalPriceCtrl.clear();
+                                        discountClearedManually = true;
+                                        setSheetState(() {});
+                                      },
+                                    )
+                                  : null,
+                            ),
+                            onChanged: (_) => setSheetState(() {}),
                           ),
                         ),
                       ],
                     ),
+                    Builder(builder: (_) {
+                      final newP = double.tryParse(priceCtrl.text.trim());
+                      final oldP =
+                          double.tryParse(originalPriceCtrl.text.trim());
+                      if (newP != null &&
+                          oldP != null &&
+                          oldP > newP &&
+                          newP > 0) {
+                        final pct =
+                            (((oldP - newP) / oldP) * 100).round().clamp(1, 99);
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Row(
+                            children: [
+                              const Text(
+                                'Podgląd: ',
+                                style: TextStyle(
+                                    fontSize: 12, color: Colors.grey),
+                              ),
+                              Text(
+                                '${oldP.toStringAsFixed(0)} zł',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.grey,
+                                  decoration: TextDecoration.lineThrough,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 5, vertical: 1),
+                                color: Colors.green.shade700,
+                                child: Text(
+                                  '-$pct%',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                '${newP.toStringAsFixed(0)} zł',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.green.shade700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }
+                      return const SizedBox.shrink();
+                    }),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 6,
                       children: ['10', '15', '20', '25', '30', '50'].map((p) {
                         return ActionChip(
                           label: Text('$p zł'),
-                          onPressed: () => setSheetState(() => priceCtrl.text = p),
+                          onPressed: () {
+                            priceCtrl.text = p;
+                            final newVal = double.tryParse(p);
+                            if (!discountClearedManually &&
+                                initialPrice != null &&
+                                newVal != null &&
+                                newVal < initialPrice &&
+                                originalPriceCtrl.text.trim().isEmpty) {
+                              final baseOrig = (initialOriginalPrice != null &&
+                                      initialOriginalPrice > initialPrice)
+                                  ? initialOriginalPrice
+                                  : initialPrice;
+                              originalPriceCtrl.text =
+                                  baseOrig.toStringAsFixed(0);
+                            }
+                            setSheetState(() {});
+                          },
                         );
                       }).toList(),
                     ),
@@ -605,6 +724,15 @@ $shareUrl'''
                           return;
                         }
                         final priceVal = double.tryParse(priceCtrl.text.trim());
+                        final origVal =
+                            double.tryParse(originalPriceCtrl.text.trim());
+                        final double? finalOriginalPrice =
+                            (selectedType == ListingType.exchange ||
+                                    origVal == null ||
+                                    priceVal == null ||
+                                    origVal <= priceVal)
+                                ? null
+                                : origVal;
                         final updatedBook = _currentListing.book.copyWith(
                           title: titleCtrl.text.trim().isNotEmpty
                               ? titleCtrl.text.trim()
@@ -625,6 +753,9 @@ $shareUrl'''
                           price: selectedType == ListingType.exchange
                               ? null
                               : priceVal,
+                          clearPrice: selectedType == ListingType.exchange,
+                          originalPrice: finalOriginalPrice,
+                          clearOriginalPrice: finalOriginalPrice == null,
                           city: selectedCity,
                           exchangePreferences: prefCtrl.text.trim().isNotEmpty
                               ? prefCtrl.text.trim()
@@ -1332,6 +1463,61 @@ $shareUrl'''
         ),
       );
     } else if (listing.type == ListingType.sale) {
+      if (listing.hasDiscount) {
+        final greenColor =
+            isDark ? const Color(0xFF4ADE80) : const Color(0xFF15803D);
+        return Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF113834) : Colors.teal.shade100,
+                borderRadius: BorderRadius.zero,
+              ),
+              child: Text(
+                'Sprzedaż',
+                style: TextStyle(
+                  color:
+                      isDark ? const Color(0xFF80CBC4) : Colors.teal.shade900,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
+                ),
+              ),
+            ),
+            Text(
+              '${listing.originalPrice!.toStringAsFixed(0)} zł',
+              style: TextStyle(
+                fontSize: 13,
+                color: isDark ? Colors.grey.shade400 : Colors.grey.shade600,
+                decoration: TextDecoration.lineThrough,
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              color: greenColor,
+              child: Text(
+                '-${listing.discountPercent}%',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  color: isDark ? Colors.black : Colors.white,
+                ),
+              ),
+            ),
+            Text(
+              '${listing.price!.toStringAsFixed(0)} zł',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+                color: greenColor,
+              ),
+            ),
+          ],
+        );
+      }
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
@@ -1348,6 +1534,61 @@ $shareUrl'''
         ),
       );
     } else {
+      if (listing.hasDiscount) {
+        final greenColor =
+            isDark ? const Color(0xFF4ADE80) : const Color(0xFF15803D);
+        return Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF382A13) : Colors.amber.shade100,
+                borderRadius: BorderRadius.zero,
+              ),
+              child: Text(
+                'Wymiana lub sprzedaż',
+                style: TextStyle(
+                  color:
+                      isDark ? const Color(0xFFFFD54F) : Colors.brown.shade900,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
+                ),
+              ),
+            ),
+            Text(
+              '${listing.originalPrice!.toStringAsFixed(0)} zł',
+              style: TextStyle(
+                fontSize: 13,
+                color: isDark ? Colors.grey.shade400 : Colors.grey.shade600,
+                decoration: TextDecoration.lineThrough,
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              color: greenColor,
+              child: Text(
+                '-${listing.discountPercent}%',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  color: isDark ? Colors.black : Colors.white,
+                ),
+              ),
+            ),
+            Text(
+              '${listing.price!.toStringAsFixed(0)} zł',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+                color: greenColor,
+              ),
+            ),
+          ],
+        );
+      }
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
