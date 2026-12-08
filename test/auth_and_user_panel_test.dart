@@ -25,6 +25,7 @@ http.Response _jsonRes(Map<String, dynamic> data, int statusCode) {
 
 http.Client _createMockAuthClient() {
   final Map<String, Map<String, dynamic>> users = {};
+  final List<Map<String, dynamic>> loginHistory = [];
 
   return MockClient((request) async {
     final path = request.url.path;
@@ -78,6 +79,17 @@ http.Client _createMockAuthClient() {
       final password = body['password'] as String? ?? '';
       final user = users[email];
       if (user == null || user['password'] != password) {
+        if (user != null) {
+          loginHistory.insert(0, {
+            'id': 'lh_${loginHistory.length + 1}',
+            'email': email,
+            'ipAddress': '127.0.0.1',
+            'deviceLabel': 'Chrome • Windows',
+            'userAgent': 'Mozilla/5.0',
+            'status': 'failed',
+            'createdAt': DateTime.now().toIso8601String(),
+          });
+        }
         return _jsonRes({'error': 'Nieprawidłowy adres e-mail lub hasło.'}, 401);
       }
       if (user['isVerified'] != true) {
@@ -87,7 +99,46 @@ http.Client _createMockAuthClient() {
           'email': email,
         }, 403);
       }
+      loginHistory.insert(0, {
+        'id': 'lh_${loginHistory.length + 1}',
+        'email': email,
+        'ipAddress': '127.0.0.1',
+        'deviceLabel': 'Chrome • Windows',
+        'userAgent': 'Mozilla/5.0',
+        'status': 'success',
+        'createdAt': DateTime.now().toIso8601String(),
+      });
       return _jsonRes({'success': true, 'user': user}, 200);
+    }
+
+    if (path == '/api/auth/change-password') {
+      final email = (body['email'] as String).trim().toLowerCase();
+      final currentPassword = body['currentPassword'] as String? ?? '';
+      final newPassword = body['newPassword'] as String? ?? '';
+      final user = users[email];
+      if (user == null) {
+        return _jsonRes({'error': 'Nie znaleziono konta.'}, 404);
+      }
+      if (user['password'] != currentPassword) {
+        return _jsonRes({'error': 'Nieprawidłowe obecne hasło.'}, 401);
+      }
+      if (newPassword.length < 6) {
+        return _jsonRes(
+            {'error': 'Nowe hasło musi mieć minimum 6 znaków.'}, 400);
+      }
+      user['password'] = newPassword;
+      return _jsonRes({
+        'success': true,
+        'message': 'Hasło zostało pomyślnie zmienione.',
+      }, 200);
+    }
+
+    if (path == '/api/auth/login-history') {
+      final email =
+          (request.url.queryParameters['email'] ?? '').trim().toLowerCase();
+      final filtered =
+          loginHistory.where((e) => e['email'] == email).toList();
+      return _jsonRes({'success': true, 'history': filtered}, 200);
     }
 
     return _jsonRes({'error': 'Not found'}, 404);
@@ -262,6 +313,8 @@ void main() {
     expect(find.text('Twoja aktywność'), findsOneWidget);
     expect(find.text('Przejdź do Mojej Półki'), findsOneWidget);
     expect(find.text('Edytuj dane profilu'), findsOneWidget);
+    expect(find.text('Zmień hasło'), findsOneWidget);
+    expect(find.text('Historia logowania'), findsOneWidget);
     expect(find.text('Wyloguj się z Czytelli'), findsOneWidget);
   });
 
@@ -592,6 +645,111 @@ void main() {
     expect(provider.isAdmin, isTrue);
     expect(provider.currentUser?.isSuperAdmin, isTrue);
     expect(provider.currentUser?.isBlocked, isFalse);
+  });
+
+  test('CzytellaProvider changes password and fetches login history', () async {
+    final provider = CzytellaProvider();
+    await Future.delayed(const Duration(milliseconds: 50));
+
+    await provider.register(
+      name: 'Marek',
+      email: 'marek@czytella.pl',
+      password: 'stare_haslo_1',
+      city: 'Gdańsk',
+    );
+    await provider.verifyEmail(email: 'marek@czytella.pl', code: '123456');
+    await provider.logout();
+
+    // Failed login attempt + successful login attempt
+    final failed = await provider.login(
+      email: 'marek@czytella.pl',
+      password: 'zle_haslo',
+    );
+    expect(failed, isFalse);
+
+    final ok = await provider.login(
+      email: 'marek@czytella.pl',
+      password: 'stare_haslo_1',
+    );
+    expect(ok, isTrue);
+
+    // Fetch login history
+    final history = await provider.fetchLoginHistory();
+    expect(history.length, 2);
+    expect(history[0].isSuccess, isTrue);
+    expect(history[0].deviceLabel, 'Chrome • Windows');
+    expect(history[1].isSuccess, isFalse);
+
+    // Change password fails with wrong current password
+    final wrongCurrent = await provider.changePassword(
+      currentPassword: 'zle',
+      newPassword: 'nowe_haslo_2',
+    );
+    expect(wrongCurrent, isFalse);
+    expect(provider.lastAuthError, contains('Nieprawidłowe obecne hasło'));
+
+    // Change password succeeds with valid current password
+    final changed = await provider.changePassword(
+      currentPassword: 'stare_haslo_1',
+      newPassword: 'nowe_haslo_2',
+    );
+    expect(changed, isTrue);
+
+    // Logout and verify new password works
+    await provider.logout();
+    final relogin = await provider.login(
+      email: 'marek@czytella.pl',
+      password: 'nowe_haslo_2',
+    );
+    expect(relogin, isTrue);
+  });
+
+  testWidgets('UserProfileDialog opens Change Password and Login History dialogs',
+      (WidgetTester tester) async {
+    final provider = CzytellaProvider();
+    await provider.register(
+      name: 'Kasia',
+      email: 'kasia@czytella.pl',
+      password: 'password123',
+      city: 'Poznań',
+    );
+    await provider.verifyEmail(email: 'kasia@czytella.pl', code: '123456');
+    await provider.logout();
+    await provider.login(
+      email: 'kasia@czytella.pl',
+      password: 'password123',
+    );
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: provider,
+        child: const MaterialApp(
+          home: Scaffold(
+            body: UserProfileDialog(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    // Open Change Password dialog
+    await tester.ensureVisible(find.text('Zmień hasło'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Zmień hasło'));
+    await tester.pumpAndSettle();
+    expect(find.text('Zmiana hasła'), findsOneWidget);
+    expect(find.text('Zapisz nowe hasło'), findsOneWidget);
+    await tester.tap(find.text('Anuluj'));
+    await tester.pumpAndSettle();
+
+    // Open Login History dialog
+    await tester.ensureVisible(find.text('Historia logowania'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Historia logowania'));
+    await tester.pumpAndSettle();
+    expect(find.text('Udane logowanie'), findsOneWidget);
+    expect(find.text('Chrome • Windows'), findsOneWidget);
+    expect(find.text('IP: 127.0.0.1'), findsOneWidget);
   });
 }
 

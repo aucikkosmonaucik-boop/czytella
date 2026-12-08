@@ -10,6 +10,7 @@ import '../models/chat_message.dart';
 import '../models/user_profile.dart';
 import '../models/app_notification.dart';
 import '../models/order.dart';
+import '../models/login_history_entry.dart';
 import '../services/api_service.dart';
 import '../services/content_filter_service.dart';
 import '../services/distance_service.dart';
@@ -1226,6 +1227,53 @@ class CzytellaProvider with ChangeNotifier {
     _lastAuthError = res.error ?? 'Nie udało się zmienić hasła.';
     notifyListeners();
     return false;
+  }
+
+  Future<bool> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final user = _currentUser;
+    if (user == null) {
+      _lastAuthError = 'Musisz być zalogowany, aby zmienić hasło.';
+      notifyListeners();
+      return false;
+    }
+    if (currentPassword.isEmpty) {
+      _lastAuthError = 'Podaj obecne hasło.';
+      notifyListeners();
+      return false;
+    }
+    if (newPassword.length < 6) {
+      _lastAuthError = 'Nowe hasło musi mieć minimum 6 znaków.';
+      notifyListeners();
+      return false;
+    }
+    if (currentPassword == newPassword) {
+      _lastAuthError = 'Nowe hasło musi różnić się od obecnego.';
+      notifyListeners();
+      return false;
+    }
+
+    _lastAuthError = null;
+    final res = await ApiService.changePassword(
+      email: user.email,
+      currentPassword: currentPassword,
+      newPassword: newPassword,
+    );
+    if (!res.success) {
+      _lastAuthError = res.error ?? 'Nie udało się zmienić hasła.';
+      notifyListeners();
+      return false;
+    }
+    notifyListeners();
+    return true;
+  }
+
+  Future<List<LoginHistoryEntry>> fetchLoginHistory({int limit = 20}) async {
+    final user = _currentUser;
+    if (user == null) return const [];
+    return ApiService.fetchLoginHistory(user.email, limit: limit);
   }
 
   bool _isListingMine(Listing l, {String? previousName, String? previousId}) {

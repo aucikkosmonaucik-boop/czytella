@@ -9,6 +9,9 @@ const {
   sendVerificationEmail,
   sendPasswordResetEmail,
   sanitizeUserProfile,
+  extractClientIp,
+  parseDeviceLabel,
+  validatePasswordChangeInput,
 } = require('./auth');
 
 test('hashPassword and verifyPassword work for valid and invalid passwords', () => {
@@ -127,4 +130,36 @@ test('sendVerificationEmail and sendPasswordResetEmail send unified Swiss HTML',
     }
     global.fetch = originalFetch;
   }
+});
+
+test('extractClientIp parses x-forwarded-for and strips IPv6 prefix', () => {
+  assert.equal(
+    extractClientIp({ headers: { 'x-forwarded-for': '203.0.113.5, 10.0.0.1' } }),
+    '203.0.113.5'
+  );
+  assert.equal(
+    extractClientIp({ ip: '::ffff:192.168.1.10' }),
+    '192.168.1.10'
+  );
+  assert.equal(extractClientIp(null), 'Nieznane IP');
+});
+
+test('parseDeviceLabel detects browsers, OS and Dart client', () => {
+  assert.equal(
+    parseDeviceLabel('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0 Safari/537.36'),
+    'Chrome • Windows'
+  );
+  assert.equal(
+    parseDeviceLabel('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Safari/604.1'),
+    'Safari • iOS'
+  );
+  assert.equal(parseDeviceLabel('Dart/3.3 (dart:io)'), 'Aplikacja mobilna / desktop');
+  assert.equal(parseDeviceLabel(''), 'Nieznane urządzenie');
+});
+
+test('validatePasswordChangeInput validates current and new password', () => {
+  assert.equal(validatePasswordChangeInput({ currentPassword: '', newPassword: 'abcdef' }).valid, false);
+  assert.equal(validatePasswordChangeInput({ currentPassword: 'old123', newPassword: '123' }).valid, false);
+  assert.equal(validatePasswordChangeInput({ currentPassword: 'same123', newPassword: 'same123' }).valid, false);
+  assert.equal(validatePasswordChangeInput({ currentPassword: 'old123', newPassword: 'new1234' }).valid, true);
 });

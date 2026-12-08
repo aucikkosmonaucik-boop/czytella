@@ -26,6 +26,9 @@ const {
   sendVerificationEmail,
   sendPasswordResetEmail,
   sanitizeUserProfile,
+  extractClientIp,
+  parseDeviceLabel,
+  validatePasswordChangeInput,
 } = require('./auth');
 const {
   COMMISSION_RECIPIENT_URL,
@@ -193,6 +196,7 @@ let inMemoryNotifications = [];
 let inMemoryNotificationReads = {};
 let inMemoryOrders = [];
 let inMemorySellerReviews = [];
+let inMemoryLoginHistory = [];
 
 const SUPER_ADMIN_EMAILS = new Set([
   'aucikkosmonaucik@gmail.com',
@@ -347,6 +351,18 @@ async function initTables() {
       updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
       UNIQUE (seller_id, reviewer_id)
     );
+
+    CREATE TABLE IF NOT EXISTS login_history (
+      id VARCHAR(64) PRIMARY KEY,
+      user_id VARCHAR(64) NOT NULL,
+      user_email VARCHAR(180) NOT NULL,
+      ip_address VARCHAR(120),
+      user_agent TEXT,
+      device_label VARCHAR(160),
+      status VARCHAR(32) NOT NULL DEFAULT 'success',
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_login_history_email_created ON login_history (LOWER(user_email), created_at DESC);
   `;
   try {
     await pool.query(sql);
@@ -2092,6 +2108,44 @@ app.post('/api/auth/resend-code', async (req, res) => {
   });
 });
 
+// Helper to record login attempts in DB or in-memory
+async function recordLoginHistory({ userId, email, req, status = 'success' }) {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (!cleanEmail) return;
+  const id = `lh_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const ipAddress = extractClientIp(req);
+  const userAgent = String((req && req.headers && req.headers['user-agent']) || '').slice(0, 500);
+  const deviceLabel = parseDeviceLabel(userAgent);
+  const createdAt = new Date().toISOString();
+
+  if (pool) {
+    try {
+      await pool.query(
+        `INSERT INTO login_history (id, user_id, user_email, ip_address, user_agent, device_label, status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [id, String(userId || ''), cleanEmail, ipAddress, userAgent, deviceLabel, status]
+      );
+    } catch (err) {
+      console.error('Error recording login history:', err.message);
+    }
+    return;
+  }
+
+  inMemoryLoginHistory.unshift({
+    id,
+    userId: String(userId || ''),
+    email: cleanEmail,
+    ipAddress,
+    userAgent,
+    deviceLabel,
+    status,
+    createdAt,
+  });
+  if (inMemoryLoginHistory.length > 500) {
+    inMemoryLoginHistory.length = 500;
+  }
+}
+
 // POST /api/auth/login
 app.post('/api/auth/login', async (req, res) => {
   const { email, password } = req.body || {};
@@ -2117,6 +2171,7 @@ app.post('/api/auth/login', async (req, res) => {
 
       const row = rows[0];
       if (!row.password_hash || !verifyPassword(password, row.password_hash)) {
+        await recordLoginHistory({ userId: row.id, email: cleanEmail, req, status: 'failed' });
         return res.status(401).json({ error: 'Nieprawidłowy adres e-mail lub hasło.' });
       }
 
@@ -2153,6 +2208,8 @@ app.post('/api/auth/login', async (req, res) => {
         isVerified: true,
       });
 
+      await recordLoginHistory({ userId: row.id, email: cleanEmail, req, status: 'success' });
+
       return res.json({ success: true, user: userJson });
     } catch (err) {
       console.error('Error logging in user:', err.message);
@@ -2162,6 +2219,9 @@ app.post('/api/auth/login', async (req, res) => {
 
   const user = inMemoryUsers[cleanEmail];
   if (!user || !user.passwordHash || !verifyPassword(password, user.passwordHash)) {
+    if (user) {
+      await recordLoginHistory({ userId: user.id, email: cleanEmail, req, status: 'failed' });
+    }
     return res.status(401).json({ error: 'Nieprawidłowy adres e-mail lub hasło.' });
   }
   if (user.isBlocked && !isSuperAdminEmail) {
@@ -2177,6 +2237,8 @@ app.post('/api/auth/login', async (req, res) => {
       email: cleanEmail,
     });
   }
+
+  await recordLoginHistory({ userId: user.id, email: cleanEmail, req, status: 'success' });
 
   return res.json({
     success: true,
@@ -2388,6 +2450,120 @@ app.post('/api/auth/reset-password', async (req, res) => {
       isVerified: true,
     }),
   });
+});
+
+// POST /api/auth/change-password
+app.post('/api/auth/change-password', async (req, res) => {
+  const { email, currentPassword, newPassword } = req.body || {};
+  const cleanEmail = (email || '').trim().toLowerCase();
+
+  if (!isValidEmail(cleanEmail)) {
+    return res.status(400).json({ error: 'Podaj poprawny adres e-mail.' });
+  }
+  const validation = validatePasswordChangeInput({ currentPassword, newPassword });
+  if (!validation.valid) {
+    return res.status(400).json({ error: validation.error });
+  }
+
+  const newHash = hashPassword(newPassword);
+  const isSuperAdminEmail = checkIsSuperAdminEmail(cleanEmail);
+
+  if (pool) {
+    try {
+      const { rows } = await pool.query(
+        'SELECT id, password_hash, is_blocked FROM users WHERE LOWER(email) = $1 LIMIT 1',
+        [cleanEmail]
+      );
+      if (rows.length === 0) {
+        return res.status(404).json({ error: 'Nie znaleziono konta dla tego adresu e-mail.' });
+      }
+      const row = rows[0];
+      if (row.is_blocked && !isSuperAdminEmail) {
+        return res.status(403).json({
+          error: 'Twoje konto zostało zablokowane przez administratora.',
+          code: 'ACCOUNT_BLOCKED',
+        });
+      }
+      if (!row.password_hash || !verifyPassword(currentPassword, row.password_hash)) {
+        return res.status(401).json({ error: 'Nieprawidłowe obecne hasło.' });
+      }
+
+      await pool.query(
+        'UPDATE users SET password_hash = $1, updated_at = NOW() WHERE LOWER(email) = $2',
+        [newHash, cleanEmail]
+      );
+
+      return res.json({
+        success: true,
+        message: 'Hasło zostało pomyślnie zmienione.',
+      });
+    } catch (err) {
+      console.error('Error changing password:', err.message);
+      return res.status(500).json({ error: 'Błąd serwera podczas zmiany hasła.' });
+    }
+  }
+
+  const user = inMemoryUsers[cleanEmail];
+  if (!user) {
+    return res.status(404).json({ error: 'Nie znaleziono konta dla tego adresu e-mail.' });
+  }
+  if (user.isBlocked && !isSuperAdminEmail) {
+    return res.status(403).json({
+      error: 'Twoje konto zostało zablokowane przez administratora.',
+      code: 'ACCOUNT_BLOCKED',
+    });
+  }
+  if (!user.passwordHash || !verifyPassword(currentPassword, user.passwordHash)) {
+    return res.status(401).json({ error: 'Nieprawidłowe obecne hasło.' });
+  }
+
+  user.passwordHash = newHash;
+  return res.json({
+    success: true,
+    message: 'Hasło zostało pomyślnie zmienione.',
+  });
+});
+
+// GET /api/auth/login-history
+app.get('/api/auth/login-history', async (req, res) => {
+  const cleanEmail = String((req.query && req.query.email) || '').trim().toLowerCase();
+  if (!isValidEmail(cleanEmail)) {
+    return res.status(400).json({ error: 'Podaj poprawny adres e-mail.' });
+  }
+  const rawLimit = Number.parseInt(String((req.query && req.query.limit) || '20'), 10);
+  const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 50) : 20;
+
+  if (pool) {
+    try {
+      const { rows } = await pool.query(
+        `SELECT id, user_id, user_email, ip_address, user_agent, device_label, status, created_at
+         FROM login_history
+         WHERE LOWER(user_email) = $1
+         ORDER BY created_at DESC
+         LIMIT $2`,
+        [cleanEmail, limit]
+      );
+      const history = rows.map((r) => ({
+        id: r.id,
+        userId: r.user_id,
+        email: r.user_email,
+        ipAddress: r.ip_address || 'Nieznane IP',
+        userAgent: r.user_agent || '',
+        deviceLabel: r.device_label || 'Nieznane urządzenie',
+        status: r.status || 'success',
+        createdAt: r.created_at ? new Date(r.created_at).toISOString() : new Date().toISOString(),
+      }));
+      return res.json({ success: true, history });
+    } catch (err) {
+      console.error('Error fetching login history:', err.message);
+      return res.status(500).json({ error: 'Błąd serwera podczas pobierania historii logowania.' });
+    }
+  }
+
+  const history = inMemoryLoginHistory
+    .filter((entry) => entry.email === cleanEmail)
+    .slice(0, limit);
+  return res.json({ success: true, history });
 });
 
 // ── Users & Profiles API ───────────────────────────────────────────────────────

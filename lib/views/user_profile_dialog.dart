@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../models/user_profile.dart';
+import '../models/login_history_entry.dart';
 import '../providers/czytella_provider.dart';
 import '../services/api_service.dart';
 import '../services/content_filter_service.dart';
@@ -595,6 +596,442 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
     }
   }
 
+  Future<void> _showChangePasswordDialog(UserProfile profile) async {
+    final currentCtrl = TextEditingController();
+    final newCtrl = TextEditingController();
+    final confirmCtrl = TextEditingController();
+    bool obscureCurrent = true;
+    bool obscureNew = true;
+    bool obscureConfirm = true;
+    bool isSubmitting = false;
+    String? errorText;
+
+    final changed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dCtx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final theme = Theme.of(ctx);
+          return AlertDialog(
+            shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+            title: const Row(
+              children: [
+                Icon(Icons.lock_reset_outlined, color: Color(0xFFE4002B)),
+                SizedBox(width: 8),
+                Text(
+                  'Zmiana hasła',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+              ],
+            ),
+            content: SizedBox(
+              width: 400,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Konto: ${profile.email}',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: theme.brightness == Brightness.dark
+                            ? Colors.grey.shade400
+                            : Colors.grey.shade600,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: currentCtrl,
+                      obscureText: obscureCurrent,
+                      decoration: InputDecoration(
+                        labelText: 'Obecne hasło *',
+                        border: const OutlineInputBorder(
+                            borderRadius: BorderRadius.zero),
+                        isDense: true,
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            obscureCurrent
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
+                            size: 19,
+                          ),
+                          onPressed: () => setDialogState(
+                              () => obscureCurrent = !obscureCurrent),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: newCtrl,
+                      obscureText: obscureNew,
+                      decoration: InputDecoration(
+                        labelText: 'Nowe hasło (min. 6 znaków) *',
+                        border: const OutlineInputBorder(
+                            borderRadius: BorderRadius.zero),
+                        isDense: true,
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            obscureNew
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
+                            size: 19,
+                          ),
+                          onPressed: () =>
+                              setDialogState(() => obscureNew = !obscureNew),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: confirmCtrl,
+                      obscureText: obscureConfirm,
+                      decoration: InputDecoration(
+                        labelText: 'Powtórz nowe hasło *',
+                        border: const OutlineInputBorder(
+                            borderRadius: BorderRadius.zero),
+                        isDense: true,
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            obscureConfirm
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
+                            size: 19,
+                          ),
+                          onPressed: () => setDialogState(
+                              () => obscureConfirm = !obscureConfirm),
+                        ),
+                      ),
+                    ),
+                    if (errorText != null) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: Colors.red.withOpacity(0.08),
+                          border: Border.all(color: const Color(0xFFE4002B)),
+                        ),
+                        child: Text(
+                          errorText!,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            color: Color(0xFFE4002B),
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: isSubmitting ? null : () => Navigator.pop(dCtx, false),
+                child: const Text('Anuluj'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFE4002B),
+                  shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.zero),
+                ),
+                onPressed: isSubmitting
+                    ? null
+                    : () async {
+                        final cur = currentCtrl.text;
+                        final next = newCtrl.text;
+                        final confirm = confirmCtrl.text;
+                        if (cur.isEmpty) {
+                          setDialogState(
+                              () => errorText = 'Podaj obecne hasło.');
+                          return;
+                        }
+                        if (next.length < 6) {
+                          setDialogState(() => errorText =
+                              'Nowe hasło musi mieć minimum 6 znaków.');
+                          return;
+                        }
+                        if (next != confirm) {
+                          setDialogState(() => errorText =
+                              'Nowe hasła nie są identyczne.');
+                          return;
+                        }
+                        if (cur == next) {
+                          setDialogState(() => errorText =
+                              'Nowe hasło musi różnić się od obecnego.');
+                          return;
+                        }
+
+                        setDialogState(() {
+                          isSubmitting = true;
+                          errorText = null;
+                        });
+                        final provider = context.read<CzytellaProvider>();
+                        final ok = await provider.changePassword(
+                          currentPassword: cur,
+                          newPassword: next,
+                        );
+                        if (!dCtx.mounted) return;
+                        if (ok) {
+                          Navigator.pop(dCtx, true);
+                        } else {
+                          setDialogState(() {
+                            isSubmitting = false;
+                            errorText = provider.lastAuthError ??
+                                'Nie udało się zmienić hasła.';
+                          });
+                        }
+                      },
+                child: isSubmitting
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: Colors.white),
+                      )
+                    : const Text('Zapisz nowe hasło'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+
+    currentCtrl.dispose();
+    newCtrl.dispose();
+    confirmCtrl.dispose();
+
+    if (changed == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Hasło zostało pomyślnie zmienione.'),
+          backgroundColor: Color(0xFF0A0A0B),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  String _formatLoginTimestamp(DateTime dt) {
+    final d = dt.day.toString().padLeft(2, '0');
+    final m = dt.month.toString().padLeft(2, '0');
+    final y = dt.year.toString();
+    final hh = dt.hour.toString().padLeft(2, '0');
+    final mm = dt.minute.toString().padLeft(2, '0');
+    return '$d.$m.$y, $hh:$mm';
+  }
+
+  Future<void> _showLoginHistoryDialog(UserProfile profile) async {
+    final provider = context.read<CzytellaProvider>();
+    Future<List<LoginHistoryEntry>> historyFuture =
+        provider.fetchLoginHistory();
+
+    await showDialog<void>(
+      context: context,
+      builder: (dCtx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final theme = Theme.of(ctx);
+          final isDark = theme.brightness == Brightness.dark;
+          return Dialog(
+            shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: 480,
+                maxHeight: MediaQuery.of(ctx).size.height * 0.78,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    color: isDark
+                        ? const Color(0xFF141416)
+                        : const Color(0xFF0A0A0B),
+                    padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.history_rounded,
+                            color: Color(0xFFE4002B), size: 22),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text(
+                            'Historia logowania',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Odśwież',
+                          icon: const Icon(Icons.refresh, color: Colors.white),
+                          onPressed: () {
+                            setDialogState(() {
+                              historyFuture = provider.fetchLoginHistory();
+                            });
+                          },
+                        ),
+                        IconButton(
+                          tooltip: 'Zamknij',
+                          icon: const Icon(Icons.close, color: Colors.white),
+                          onPressed: () => Navigator.pop(dCtx),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Flexible(
+                    child: FutureBuilder<List<LoginHistoryEntry>>(
+                      future: historyFuture,
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState ==
+                            ConnectionState.waiting) {
+                          return const Padding(
+                            padding: EdgeInsets.all(32),
+                            child: Center(child: CircularProgressIndicator()),
+                          );
+                        }
+                        final items = snapshot.data ?? const [];
+                        if (items.isEmpty) {
+                          return Padding(
+                            padding: const EdgeInsets.all(28),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.security_outlined,
+                                    size: 40, color: Colors.grey.shade500),
+                                const SizedBox(height: 10),
+                                const Text(
+                                  'Brak zapisanych logowań dla tego konta.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(fontWeight: FontWeight.w600),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Kolejne logowania dla ${profile.email} pojawią się tutaj automatycznie.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.grey.shade600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }
+                        return ListView.separated(
+                          shrinkWrap: true,
+                          padding: const EdgeInsets.all(14),
+                          itemCount: items.length,
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(height: 8),
+                          itemBuilder: (_, index) {
+                            final entry = items[index];
+                            final ok = entry.isSuccess;
+                            final statusColor = ok
+                                ? (isDark
+                                    ? Colors.green.shade400
+                                    : Colors.green.shade800)
+                                : const Color(0xFFE4002B);
+                            return Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: isDark
+                                    ? theme.colorScheme.surfaceContainer
+                                    : const Color(0xFFF9FAF8),
+                                border: Border.all(
+                                  color: isDark
+                                      ? Colors.grey.shade800
+                                      : Colors.grey.shade300,
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 7, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: statusColor.withOpacity(0.12),
+                                          border: Border.all(
+                                              color:
+                                                  statusColor.withOpacity(0.5)),
+                                        ),
+                                        child: Text(
+                                          ok
+                                              ? 'Udane logowanie'
+                                              : 'Nieudana próba',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                            color: statusColor,
+                                          ),
+                                        ),
+                                      ),
+                                      const Spacer(),
+                                      Text(
+                                        _formatLoginTimestamp(entry.createdAt),
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          color: Colors.grey.shade600,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Row(
+                                    children: [
+                                      Icon(Icons.devices_outlined,
+                                          size: 15,
+                                          color: Colors.grey.shade600),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          entry.deviceLabel,
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Row(
+                                    children: [
+                                      Icon(Icons.public_outlined,
+                                          size: 14,
+                                          color: Colors.grey.shade500),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        'IP: ${entry.ipAddress}',
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          color: Colors.grey.shade600,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -1166,14 +1603,39 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                                     spacing: 12,
                                     runSpacing: 4,
                                     alignment: WrapAlignment.spaceBetween,
+                                    crossAxisAlignment: WrapCrossAlignment.center,
                                     children: [
-                                      Text(
-                                        'Hasło: •••••••• (ustawione przy rejestracji)',
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w500,
-                                          color: panelSubInk,
-                                        ),
+                                      Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            'Hasło: ••••••••',
+                                            style: TextStyle(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w500,
+                                              color: panelSubInk,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          TextButton(
+                                            style: TextButton.styleFrom(
+                                              padding: const EdgeInsets.symmetric(
+                                                  horizontal: 8, vertical: 2),
+                                              minimumSize: Size.zero,
+                                              tapTargetSize:
+                                                  MaterialTapTargetSize.shrinkWrap,
+                                            ),
+                                            onPressed: () =>
+                                                _showChangePasswordDialog(profile),
+                                            child: const Text(
+                                              'Zmień hasło',
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                       Text(
                                         'Rejestracja: ${profile.createdAt.day.toString().padLeft(2, '0')}.${profile.createdAt.month.toString().padLeft(2, '0')}.${profile.createdAt.year}',
@@ -1626,6 +2088,65 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                         _syncControllersFromProfile(provider.currentUser);
                         setState(() => _isEditing = true);
                       },
+                    ),
+                    const SizedBox(height: 10),
+                    ListTile(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.zero,
+                        side: BorderSide(
+                            color: theme.brightness == Brightness.dark
+                                ? Colors.grey.shade800
+                                : Colors.grey.shade200),
+                      ),
+                      leading: Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: theme.brightness == Brightness.dark
+                              ? Colors.red.shade900.withOpacity(0.28)
+                              : const Color(0xFFFCE8EC),
+                          borderRadius: BorderRadius.zero,
+                        ),
+                        child: const Icon(Icons.lock_reset_outlined,
+                            color: Color(0xFFE4002B)),
+                      ),
+                      title: const Text('Zmień hasło',
+                          style: TextStyle(fontWeight: FontWeight.bold)),
+                      subtitle: const Text('Ustaw nowe hasło do swojego konta',
+                          style: TextStyle(fontSize: 12)),
+                      trailing: const Icon(Icons.arrow_forward_ios_rounded,
+                          size: 14),
+                      onTap: () => _showChangePasswordDialog(profile),
+                    ),
+                    const SizedBox(height: 10),
+                    ListTile(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.zero,
+                        side: BorderSide(
+                            color: theme.brightness == Brightness.dark
+                                ? Colors.grey.shade800
+                                : Colors.grey.shade200),
+                      ),
+                      leading: Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: theme.brightness == Brightness.dark
+                              ? Colors.blueGrey.shade900.withOpacity(0.4)
+                              : Colors.grey.shade100,
+                          borderRadius: BorderRadius.zero,
+                        ),
+                        child: Icon(Icons.history_rounded,
+                            color: theme.brightness == Brightness.dark
+                                ? Colors.grey.shade300
+                                : const Color(0xFF0A0A0B)),
+                      ),
+                      title: const Text('Historia logowania',
+                          style: TextStyle(fontWeight: FontWeight.bold)),
+                      subtitle: const Text(
+                          'Sprawdź ostatnie logowania i urządzenia',
+                          style: TextStyle(fontSize: 12)),
+                      trailing: const Icon(Icons.arrow_forward_ios_rounded,
+                          size: 14),
+                      onTap: () => _showLoginHistoryDialog(profile),
                     ),
 
                   ],

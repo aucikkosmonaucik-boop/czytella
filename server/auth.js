@@ -203,6 +203,69 @@ function sanitizeUserProfile(profile) {
   return safe;
 }
 
+function extractClientIp(req) {
+  if (!req || typeof req !== 'object') return 'Nieznane IP';
+  const headers = req.headers || {};
+  const forwarded = headers['x-forwarded-for'] || headers['X-Forwarded-For'];
+  if (typeof forwarded === 'string' && forwarded.trim()) {
+    const first = forwarded.split(',')[0].trim();
+    if (first) return first.replace(/^::ffff:/, '');
+  }
+  const realIp = headers['x-real-ip'] || headers['X-Real-IP'];
+  if (typeof realIp === 'string' && realIp.trim()) {
+    return realIp.trim().replace(/^::ffff:/, '');
+  }
+  const rawIp = req.ip || (req.socket && req.socket.remoteAddress) || '';
+  if (typeof rawIp === 'string' && rawIp.trim()) {
+    return rawIp.trim().replace(/^::ffff:/, '');
+  }
+  return 'Nieznane IP';
+}
+
+function parseDeviceLabel(userAgent) {
+  const ua = String(userAgent || '').trim();
+  if (!ua) return 'Nieznane urządzenie';
+
+  if (ua.includes('Dart/') || ua.toLowerCase().includes('flutter')) {
+    if (ua.toLowerCase().includes('android')) return 'Aplikacja Czytella • Android';
+    if (ua.toLowerCase().includes('ios') || ua.toLowerCase().includes('iphone') || ua.toLowerCase().includes('ipad')) {
+      return 'Aplikacja Czytella • iOS';
+    }
+    if (ua.toLowerCase().includes('windows')) return 'Aplikacja Czytella • Windows';
+    if (ua.toLowerCase().includes('macos')) return 'Aplikacja Czytella • macOS';
+    return 'Aplikacja mobilna / desktop';
+  }
+
+  let browser = 'Przeglądarka';
+  if (ua.includes('Edg/')) browser = 'Edge';
+  else if (ua.includes('OPR/') || ua.includes('Opera')) browser = 'Opera';
+  else if (ua.includes('Chrome/') && !ua.includes('Chromium')) browser = 'Chrome';
+  else if (ua.includes('Firefox/')) browser = 'Firefox';
+  else if (ua.includes('Safari/') && !ua.includes('Chrome/')) browser = 'Safari';
+
+  let os = 'Nieznany system';
+  if (ua.includes('Windows')) os = 'Windows';
+  else if (ua.includes('Android')) os = 'Android';
+  else if (ua.includes('iPhone') || ua.includes('iPad') || ua.includes('iOS')) os = 'iOS';
+  else if (ua.includes('Mac OS X') || ua.includes('Macintosh')) os = 'macOS';
+  else if (ua.includes('Linux')) os = 'Linux';
+
+  return `${browser} • ${os}`;
+}
+
+function validatePasswordChangeInput({ currentPassword, newPassword }) {
+  if (!currentPassword || String(currentPassword).length === 0) {
+    return { valid: false, error: 'Podaj obecne hasło.' };
+  }
+  if (!newPassword || String(newPassword).length < 6) {
+    return { valid: false, error: 'Nowe hasło musi mieć minimum 6 znaków.' };
+  }
+  if (String(currentPassword) === String(newPassword)) {
+    return { valid: false, error: 'Nowe hasło musi różnić się od obecnego.' };
+  }
+  return { valid: true };
+}
+
 module.exports = {
   CODE_EXPIRY_MINUTES,
   hashPassword,
@@ -214,4 +277,7 @@ module.exports = {
   sendVerificationEmail,
   sendPasswordResetEmail,
   sanitizeUserProfile,
+  extractClientIp,
+  parseDeviceLabel,
+  validatePasswordChangeInput,
 };

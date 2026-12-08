@@ -8,6 +8,7 @@ import '../models/user_profile.dart';
 import '../models/chat_message.dart';
 import '../models/order.dart';
 import '../models/seller_review.dart';
+import '../models/login_history_entry.dart';
 
 class AuthApiResult {
   final bool success;
@@ -473,6 +474,68 @@ class ApiService {
         success: false,
         error: 'Brak połączenia z serwerem. Spróbuj ponownie za chwilę.',
       );
+    }
+  }
+
+  /// Change password for an authenticated user using their current password
+  static Future<AuthApiResult> changePassword({
+    required String email,
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    try {
+      final uri = _getUri('/api/auth/change-password');
+      final res = await _postJson(uri, {
+        'email': email,
+        'currentPassword': currentPassword,
+        'newPassword': newPassword,
+      });
+      final Map<String, dynamic> data =
+          json.decode(utf8.decode(res.bodyBytes));
+      if (res.statusCode == 200 && data['success'] == true) {
+        return AuthApiResult(
+          success: true,
+          message: data['message'] as String? ?? 'Hasło zostało pomyślnie zmienione.',
+        );
+      }
+      return AuthApiResult(
+        success: false,
+        error: data['error'] as String? ?? 'Nie udało się zmienić hasła.',
+        code: data['code'] as String?,
+      );
+    } catch (e) {
+      debugPrint('ApiService.changePassword error: $e');
+      return const AuthApiResult(
+        success: false,
+        error: 'Brak połączenia z serwerem. Spróbuj ponownie za chwilę.',
+      );
+    }
+  }
+
+  /// Fetch login history entries for a user email
+  static Future<List<LoginHistoryEntry>> fetchLoginHistory(
+    String email, {
+    int limit = 20,
+  }) async {
+    try {
+      final cleanEmail = Uri.encodeComponent(email.trim().toLowerCase());
+      final uri = _getUri('/api/auth/login-history?email=$cleanEmail&limit=$limit');
+      final client = testHttpClient;
+      final res = await (client != null ? client.get(uri) : http.get(uri))
+          .timeout(const Duration(seconds: 8));
+      if (res.statusCode == 200) {
+        final Map<String, dynamic> data =
+            json.decode(utf8.decode(res.bodyBytes));
+        final rawList = data['history'] as List<dynamic>? ?? const [];
+        return rawList
+            .whereType<Map>()
+            .map((e) => LoginHistoryEntry.fromJson(Map<String, dynamic>.from(e)))
+            .toList();
+      }
+      return const [];
+    } catch (e) {
+      debugPrint('ApiService.fetchLoginHistory error: $e');
+      return const [];
     }
   }
 
