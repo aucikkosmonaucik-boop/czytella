@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.example.czytella"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
