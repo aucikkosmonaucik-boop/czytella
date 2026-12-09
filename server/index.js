@@ -423,6 +423,9 @@ async function initTables() {
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS stripe_transfer_id VARCHAR(180);
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS stripe_refund_id VARCHAR(180);
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS inpost_shipment_id VARCHAR(64);
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS seller_order_cleared BOOLEAN DEFAULT false;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS seller_dispute_cleared BOOLEAN DEFAULT false;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS seller_settlement_cleared BOOLEAN DEFAULT false;
         UPDATE users SET is_admin = true, is_verified = true WHERE LOWER(email) IN ('aucikkosmonaucik@gmail.com', 'admin@czytella.pl');
       `);
 
@@ -3571,6 +3574,9 @@ function mapOrderRow(r) {
     stripeTransferId: r.stripe_transfer_id || null,
     stripeRefundId: r.stripe_refund_id || null,
     inpostShipmentId: r.inpost_shipment_id || null,
+    sellerOrderCleared: Boolean(r.seller_order_cleared),
+    sellerDisputeCleared: Boolean(r.seller_dispute_cleared),
+    sellerSettlementCleared: Boolean(r.seller_settlement_cleared),
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
@@ -4903,6 +4909,56 @@ app.post('/api/orders/:id/manage-return', async (req, res) => {
   } catch (err) {
     console.error('Error managing return:', err.message);
     return res.status(500).json({ error: 'Nie udało się zaktualizować zgłoszenia.' });
+  }
+});
+
+// POST /api/orders/clear-seller — ukrycie/wyczyszczenie sekcji w panelu sprzedawcy
+app.post('/api/orders/clear-seller', async (req, res) => {
+  const sellerId = String(req.body?.sellerId || '').trim();
+  const scope = String(req.body?.scope || '').trim();
+  if (!sellerId) {
+    return res.status(400).json({ error: 'Brak identyfikatora sprzedawcy.' });
+  }
+  const columnMap = {
+    orders: 'seller_order_cleared',
+    disputes: 'seller_dispute_cleared',
+    settlements: 'seller_settlement_cleared',
+  };
+  const fieldMap = {
+    orders: 'sellerOrderCleared',
+    disputes: 'sellerDisputeCleared',
+    settlements: 'sellerSettlementCleared',
+  };
+  const column = columnMap[scope];
+  const field = fieldMap[scope];
+  if (!column || !field) {
+    return res.status(400).json({ error: 'Nieprawidłowy zakres czyszczenia.' });
+  }
+
+  try {
+    if (pool) {
+      await pool.query(
+        `UPDATE orders
+         SET ${column} = true, updated_at = NOW()
+         WHERE EXISTS (
+           SELECT 1 FROM jsonb_array_elements(items_json) AS elem
+           WHERE elem->>'sellerId' = $1
+         )`,
+        [sellerId]
+      );
+    } else {
+      const nowIso = new Date().toISOString();
+      for (const order of inMemoryOrders) {
+        if (Array.isArray(order.items) && order.items.some(it => it.sellerId === sellerId)) {
+          order[field] = true;
+          order.updatedAt = nowIso;
+        }
+      }
+    }
+    return res.json({ success: true });
+  } catch (err) {
+    console.error('Error clearing seller section:', err.message);
+    return res.status(500).json({ error: 'Nie udało się wyczyścić danych sprzedawcy.' });
   }
 });
 

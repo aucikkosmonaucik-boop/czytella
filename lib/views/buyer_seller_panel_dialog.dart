@@ -45,7 +45,7 @@ class BuyerSellerPanelDialog extends StatefulWidget {
 class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
   late int _roleIndex; // 0 = Kupujący, 1 = Sprzedawca
   late int _buyerTab; // 0 = Historia zakupów, 1 = Obserwowane
-  late int _sellerTab; // 0 = Zamówienia, 1 = Ogłoszenia, 2 = Zwroty, 3 = Historia sprzedaży, 4 = Rozliczenia
+  late int _sellerTab; // 0 = Zamówienia, 1 = Ogłoszenia, 2 = Zwroty, 3 = Rozliczenia
   String _settlementFilter = 'all'; // 'all' | 'payments' | 'fees'
   String? _busyOrderId;
   Map<String, dynamic>? _stripeConnectStatus;
@@ -56,7 +56,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
     super.initState();
     _roleIndex = widget.initialRole.clamp(0, 1);
     _buyerTab = _roleIndex == 0 ? widget.initialSubTab.clamp(0, 1) : 0;
-    _sellerTab = _roleIndex == 1 ? widget.initialSubTab.clamp(0, 4) : 0;
+    _sellerTab = _roleIndex == 1 ? widget.initialSubTab.clamp(0, 3) : 0;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final provider = context.read<CzytellaProvider>();
@@ -450,12 +450,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
       (
         label: 'Zwroty i problemy',
         icon: Icons.report_problem_outlined,
-        count: _disputeOrders(provider).length,
-      ),
-      (
-        label: 'Historia sprzedaży',
-        icon: Icons.bar_chart_rounded,
-        count: null as int?,
+        count: provider.sellerDisputeOrders.length,
       ),
       (
         label: 'Rozliczenia',
@@ -1052,10 +1047,42 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
 
   // ── SELLER PANEL ────────────────────────────────────────────────────────────
 
-  List<MarketplaceOrder> _disputeOrders(CzytellaProvider provider) {
-    return provider.sellerOrders
-        .where((o) => o.returnStatus != null || o.issueStatus != null)
-        .toList();
+  Future<void> _confirmAndClearSellerSection(
+    BuildContext context,
+    CzytellaProvider provider, {
+    required String scope,
+    required String title,
+    required String message,
+  }) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Anuluj'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFE4002B),
+            ),
+            child: const Text('Wyczyść'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await provider.clearSellerSection(scope);
+    if (!mounted) return;
+    ScaffoldMessenger.of(this.context).showSnackBar(
+      const SnackBar(
+        content: Text('Sekcja została wyczyszczona.'),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   Widget _buildSellerTabBody(
@@ -1072,8 +1099,6 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
       case 2:
         return _buildSellerReturnsTab(context, provider, isDark);
       case 3:
-        return _buildSellerSalesHistoryTab(context, provider, isDark);
-      case 4:
       default:
         return _buildSellerSettlementsTab(context, provider, isDark);
     }
@@ -1096,10 +1121,40 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
 
     return ListView.separated(
       padding: const EdgeInsets.all(16),
-      itemCount: orders.length,
+      itemCount: orders.length + 1,
       separatorBuilder: (_, __) => const SizedBox(height: 12),
-      itemBuilder: (ctx, i) =>
-          _buildSellerOrderCard(context, provider, orders[i], isDark),
+      itemBuilder: (ctx, i) {
+        if (i == 0) {
+          return Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Zamówienia (${orders.length})',
+                  style: const TextStyle(
+                      fontWeight: FontWeight.bold, fontSize: 13.5),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: () => _confirmAndClearSellerSection(
+                  context,
+                  provider,
+                  scope: 'orders',
+                  title: 'Wyczyścić zamówienia i wysyłki?',
+                  message:
+                      'Obecna lista zamówień i wysyłek zostanie wyczyszczona. Nowe zamówienia pojawią się tutaj normalnie.',
+                ),
+                icon: const Icon(Icons.delete_sweep_outlined,
+                    size: 16, color: Color(0xFFE4002B)),
+                label: const Text(
+                  'Wyczyść',
+                  style: TextStyle(color: Color(0xFFE4002B), fontSize: 12.5),
+                ),
+              ),
+            ],
+          );
+        }
+        return _buildSellerOrderCard(context, provider, orders[i - 1], isDark);
+      },
     );
   }
 
@@ -1450,7 +1505,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
     CzytellaProvider provider,
     bool isDark,
   ) {
-    final disputes = _disputeOrders(provider);
+    final disputes = provider.sellerDisputeOrders;
     if (disputes.isEmpty) {
       return _emptyState(
         icon: Icons.verified_user_outlined,
@@ -1462,10 +1517,39 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
 
     return ListView.separated(
       padding: const EdgeInsets.all(16),
-      itemCount: disputes.length,
+      itemCount: disputes.length + 1,
       separatorBuilder: (_, __) => const SizedBox(height: 12),
       itemBuilder: (ctx, i) {
-        final order = disputes[i];
+        if (i == 0) {
+          return Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Zwroty i problemy (${disputes.length})',
+                  style: const TextStyle(
+                      fontWeight: FontWeight.bold, fontSize: 13.5),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: () => _confirmAndClearSellerSection(
+                  context,
+                  provider,
+                  scope: 'disputes',
+                  title: 'Wyczyścić zwroty i problemy?',
+                  message:
+                      'Obecna lista zwrotów i zgłoszeń zostanie wyczyszczona. Nowe zgłoszenia pojawią się tutaj normalnie.',
+                ),
+                icon: const Icon(Icons.delete_sweep_outlined,
+                    size: 16, color: Color(0xFFE4002B)),
+                label: const Text(
+                  'Wyczyść',
+                  style: TextStyle(color: Color(0xFFE4002B), fontSize: 12.5),
+                ),
+              ),
+            ],
+          );
+        }
+        final order = disputes[i - 1];
         final isBusy = _busyOrderId == order.id;
         return Container(
           padding: const EdgeInsets.all(14),
@@ -1548,182 +1632,12 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
     );
   }
 
-  Widget _buildSellerSalesHistoryTab(
-    BuildContext context,
-    CzytellaProvider provider,
-    bool isDark,
-  ) {
-    final orders = provider.sellerOrders;
-    final myListings = provider.userListings;
-    final totalViews =
-        myListings.fold<int>(0, (s, l) => s + l.viewsCount);
-    final totalFavorites =
-        myListings.fold<int>(0, (s, l) => s + l.favoritesCount);
-    final totalMessages = provider.conversations
-        .fold<int>(0, (s, c) => s + c.messages.length);
-    final totalRevenue =
-        orders.fold<double>(0.0, (s, o) => s + o.itemsTotal);
-    final settledSum = orders
-        .where((o) => o.settlementStatus == 'settled')
-        .fold<double>(0.0, (s, o) => s + o.sellerPayout);
-    final pendingSum = orders
-        .where((o) => o.settlementStatus == 'pending')
-        .fold<double>(0.0, (s, o) => s + o.sellerPayout);
-
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        _buildStripeConnectCard(provider, isDark),
-        const SizedBox(height: 12),
-        _buildSalesPerformanceCard(
-          totalViews: totalViews,
-          totalFavorites: totalFavorites,
-          totalMessages: totalMessages,
-          isDark: isDark,
-        ),
-        const SizedBox(height: 12),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final cards = [
-              _kpiCard(
-                'Łączna sprzedaż',
-                '${totalRevenue.toStringAsFixed(2)} zł',
-                Icons.trending_up,
-                const Color(0xFFE4002B),
-                isDark,
-              ),
-              _kpiCard(
-                'Sprzedane zamówienia',
-                '${orders.length}',
-                Icons.shopping_cart_checkout,
-                Colors.blue.shade700,
-                isDark,
-              ),
-              _kpiCard(
-                'Rozliczone do wypłaty',
-                '${settledSum.toStringAsFixed(2)} zł',
-                Icons.account_balance_wallet,
-                Colors.teal.shade700,
-                isDark,
-              ),
-              _kpiCard(
-                'Oczekujące na odbiór',
-                '${pendingSum.toStringAsFixed(2)} zł',
-                Icons.hourglass_bottom,
-                Colors.orange.shade700,
-                isDark,
-              ),
-            ];
-            if (constraints.maxWidth >= 600) {
-              return Row(
-                children: [
-                  for (int i = 0; i < cards.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 10),
-                    Expanded(child: cards[i]),
-                  ],
-                ],
-              );
-            }
-            return Column(
-              children: [
-                Row(
-                  children: [
-                    Expanded(child: cards[0]),
-                    const SizedBox(width: 10),
-                    Expanded(child: cards[1]),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(child: cards[2]),
-                    const SizedBox(width: 10),
-                    Expanded(child: cards[3]),
-                  ],
-                ),
-              ],
-            );
-          },
-        ),
-        const SizedBox(height: 16),
-        if (orders.isEmpty)
-          _emptyState(
-            icon: Icons.receipt_long_outlined,
-            title: 'Brak historii sprzedaży',
-            subtitle: 'Po pierwszej sprzedaży zobaczysz tutaj zestawienie wypłat i rozliczeń.',
-          )
-        else
-          ...orders.map((o) => Container(
-                margin: const EdgeInsets.only(bottom: 10),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: isDark ? Colors.white.withOpacity(0.04) : Colors.white,
-                  borderRadius: BorderRadius.zero,
-                  border: Border.all(
-                    color: isDark ? Colors.grey.shade800 : Colors.grey.shade300,
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            o.items.map((e) => e.title).join(', '),
-                            style: const TextStyle(
-                                fontWeight: FontWeight.bold, fontSize: 13.5),
-                          ),
-                        ),
-                        Text(
-                          '+${o.sellerPayout.toStringAsFixed(2)} zł',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w900,
-                            color: Color(0xFFE4002B),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${_formatDate(o.createdAt)} • Kupujący: ${o.buyerName} • ${o.paymentMethodLabel}',
-                      style:
-                          TextStyle(fontSize: 11.5, color: Colors.grey.shade600),
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        if (o.settlementStatus != 'pending')
-                          _statusBadge(
-                            o.settlementStatusLabel,
-                            o.settlementStatus == 'settled'
-                                ? Colors.green.shade700
-                                : (o.settlementStatus == 'refunded' ||
-                                        o.settlementStatus == 'on_hold'
-                                    ? Colors.orange.shade800
-                                    : Colors.blue.shade700),
-                          ),
-                        const Spacer(),
-                        Text(
-                          'Prowizja czytella.pl (5%): ${o.platformFee.toStringAsFixed(2)} zł',
-                          style: TextStyle(
-                              fontSize: 11, color: Colors.grey.shade600),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              )),
-      ],
-    );
-  }
-
   Widget _buildSellerSettlementsTab(
     BuildContext context,
     CzytellaProvider provider,
     bool isDark,
   ) {
-    final orders = List<MarketplaceOrder>.from(provider.sellerOrders)
+    final orders = List<MarketplaceOrder>.from(provider.sellerSettlementOrders)
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
     final activeOrders = orders
@@ -1873,6 +1787,23 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
               ),
             ),
+            if (orders.isNotEmpty)
+              TextButton.icon(
+                onPressed: () => _confirmAndClearSellerSection(
+                  context,
+                  provider,
+                  scope: 'settlements',
+                  title: 'Wyczyścić historię transakcji?',
+                  message:
+                      'Obecna historia transakcji w rozliczeniach zostanie wyczyszczona. Nowe transakcje pojawią się tutaj normalnie.',
+                ),
+                icon: const Icon(Icons.delete_sweep_outlined,
+                    size: 16, color: Color(0xFFE4002B)),
+                label: const Text(
+                  'Wyczyść',
+                  style: TextStyle(color: Color(0xFFE4002B), fontSize: 12.5),
+                ),
+              ),
           ],
         ),
         const SizedBox(height: 8),
@@ -2609,122 +2540,6 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                 ),
               ),
           ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSalesPerformanceCard({
-    required int totalViews,
-    required int totalFavorites,
-    required int totalMessages,
-    required bool isDark,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: isDark ? Colors.white.withOpacity(0.04) : Colors.white,
-        borderRadius: BorderRadius.zero,
-        border: Border.all(
-          color: isDark ? Colors.grey.shade800 : Colors.grey.shade300,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                Icons.insights_rounded,
-                size: 18,
-                color: isDark ? Colors.green.shade400 : const Color(0xFFE4002B),
-              ),
-              const SizedBox(width: 8),
-              const Text(
-                'Jak mi idzie sprzedaż?',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: _performanceStatTile(
-                  icon: Icons.visibility_outlined,
-                  color: Colors.blue.shade600,
-                  value: '$totalViews',
-                  label: 'Wyświetlenia',
-                  isDark: isDark,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _performanceStatTile(
-                  icon: Icons.favorite,
-                  color: Colors.red.shade500,
-                  value: '$totalFavorites',
-                  label: 'Obserwowane',
-                  isDark: isDark,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _performanceStatTile(
-                  icon: Icons.chat_bubble_outline,
-                  color: Colors.teal.shade600,
-                  value: '$totalMessages',
-                  label: 'Wiadomości',
-                  isDark: isDark,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _performanceStatTile({
-    required IconData icon,
-    required Color color,
-    required String value,
-    required String label,
-    required bool isDark,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-      decoration: BoxDecoration(
-        color: isDark
-            ? Colors.white.withOpacity(0.03)
-            : color.withOpacity(0.05),
-        borderRadius: BorderRadius.zero,
-        border: Border.all(color: color.withOpacity(0.25)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, color: color, size: 18),
-              const SizedBox(width: 6),
-              Text(
-                value,
-                style: TextStyle(
-                  fontWeight: FontWeight.w900,
-                  fontSize: 16,
-                  color: color,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
         ],
       ),
     );

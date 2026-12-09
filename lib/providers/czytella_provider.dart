@@ -593,12 +593,20 @@ class CzytellaProvider with ChangeNotifier {
   double get cartItemsTotal =>
       _cartItems.fold(0.0, (sum, item) => sum + item.price);
   List<MarketplaceOrder> get orders => List.unmodifiable(_orders);
-  List<MarketplaceOrder> get sellerOrders => List.unmodifiable(_sellerOrders);
+  List<MarketplaceOrder> get sellerOrders =>
+      List.unmodifiable(_sellerOrders.where((o) => !o.sellerOrderCleared));
+  List<MarketplaceOrder> get sellerDisputeOrders => List.unmodifiable(
+        _sellerOrders.where((o) =>
+            !o.sellerDisputeCleared &&
+            (o.issueStatus != null || o.returnStatus != null)),
+      );
+  List<MarketplaceOrder> get sellerSettlementOrders =>
+      List.unmodifiable(_sellerOrders.where((o) => !o.sellerSettlementCleared));
   int get pendingSellerActionsCount => _sellerOrders
       .where((o) =>
-          o.status == 'paid' ||
-          o.returnStatus == 'requested' ||
-          o.issueStatus == 'open')
+          (!o.sellerOrderCleared && o.status == 'paid') ||
+          (!o.sellerDisputeCleared &&
+              (o.returnStatus == 'requested' || o.issueStatus == 'open')))
       .length;
 
   bool isInCart(String listingId) =>
@@ -2376,6 +2384,25 @@ class CzytellaProvider with ChangeNotifier {
     _orders = results[0];
     _sellerOrders = results[1];
     notifyListeners();
+  }
+
+  Future<Map<String, dynamic>> clearSellerSection(String scope) async {
+    if (_currentUser == null) {
+      return {'success': false, 'error': 'Brak zalogowanego użytkownika.'};
+    }
+    final res = await ApiService.clearSellerSection(
+      sellerId: _currentUser!.id,
+      scope: scope,
+    );
+    _sellerOrders = _sellerOrders
+        .map((o) => o.withSellerCleared(
+              orderCleared: scope == 'orders' ? true : null,
+              disputeCleared: scope == 'disputes' ? true : null,
+              settlementCleared: scope == 'settlements' ? true : null,
+            ))
+        .toList();
+    notifyListeners();
+    return res;
   }
 
   Future<Map<String, dynamic>> checkoutCart({

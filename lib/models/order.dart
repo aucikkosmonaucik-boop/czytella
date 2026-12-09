@@ -179,6 +179,9 @@ class MarketplaceOrder {
   final String? returnResolutionNote;
   final DateTime? returnCreatedAt;
   final DateTime? returnUpdatedAt;
+  final bool sellerOrderCleared;
+  final bool sellerDisputeCleared;
+  final bool sellerSettlementCleared;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -219,6 +222,9 @@ class MarketplaceOrder {
     this.returnResolutionNote,
     this.returnCreatedAt,
     this.returnUpdatedAt,
+    this.sellerOrderCleared = false,
+    this.sellerDisputeCleared = false,
+    this.sellerSettlementCleared = false,
     required this.createdAt,
     required this.updatedAt,
   }) : sellerPayout = sellerPayout ?? itemsTotal;
@@ -394,12 +400,65 @@ class MarketplaceOrder {
       returnUpdatedAt: json['returnUpdatedAt'] != null
           ? DateTime.tryParse(json['returnUpdatedAt'].toString())
           : null,
+      sellerOrderCleared: json['sellerOrderCleared'] == true,
+      sellerDisputeCleared: json['sellerDisputeCleared'] == true,
+      sellerSettlementCleared: json['sellerSettlementCleared'] == true,
       createdAt: json['createdAt'] != null
           ? DateTime.tryParse(json['createdAt'].toString()) ?? DateTime.now()
           : DateTime.now(),
       updatedAt: json['updatedAt'] != null
           ? DateTime.tryParse(json['updatedAt'].toString()) ?? DateTime.now()
           : DateTime.now(),
+    );
+  }
+
+  MarketplaceOrder withSellerCleared({
+    bool? orderCleared,
+    bool? disputeCleared,
+    bool? settlementCleared,
+  }) {
+    return MarketplaceOrder(
+      id: id,
+      buyerId: buyerId,
+      buyerEmail: buyerEmail,
+      buyerName: buyerName,
+      buyerPhone: buyerPhone,
+      buyerPostalCity: buyerPostalCity,
+      paymentMethod: paymentMethod,
+      paymentStatus: paymentStatus,
+      settlementStatus: settlementStatus,
+      platformFee: platformFee,
+      sellerPayout: sellerPayout,
+      deliveryProvider: deliveryProvider,
+      deliveryProviderName: deliveryProviderName,
+      deliveryCost: deliveryCost,
+      deliveryAddress: deliveryAddress,
+      paczkomatCode: paczkomatCode,
+      items: items,
+      itemsTotal: itemsTotal,
+      totalAmount: totalAmount,
+      status: status,
+      trackingNumber: trackingNumber,
+      labelGenerated: labelGenerated,
+      labelGeneratedAt: labelGeneratedAt,
+      inpostShipmentId: inpostShipmentId,
+      buyerConfirmedAt: buyerConfirmedAt,
+      issueStatus: issueStatus,
+      issueReason: issueReason,
+      issueDescription: issueDescription,
+      issueCreatedAt: issueCreatedAt,
+      returnStatus: returnStatus,
+      returnType: returnType,
+      returnReason: returnReason,
+      returnDescription: returnDescription,
+      returnResolutionNote: returnResolutionNote,
+      returnCreatedAt: returnCreatedAt,
+      returnUpdatedAt: returnUpdatedAt,
+      sellerOrderCleared: orderCleared ?? sellerOrderCleared,
+      sellerDisputeCleared: disputeCleared ?? sellerDisputeCleared,
+      sellerSettlementCleared: settlementCleared ?? sellerSettlementCleared,
+      createdAt: createdAt,
+      updatedAt: updatedAt,
     );
   }
 
@@ -441,6 +500,9 @@ class MarketplaceOrder {
       'returnResolutionNote': returnResolutionNote,
       'returnCreatedAt': returnCreatedAt?.toIso8601String(),
       'returnUpdatedAt': returnUpdatedAt?.toIso8601String(),
+      'sellerOrderCleared': sellerOrderCleared,
+      'sellerDisputeCleared': sellerDisputeCleared,
+      'sellerSettlementCleared': sellerSettlementCleared,
       'createdAt': createdAt.toIso8601String(),
       'updatedAt': updatedAt.toIso8601String(),
     };

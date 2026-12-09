@@ -89,52 +89,70 @@ class _NotificationsDialogState extends State<NotificationsDialog> {
                 color: isDark ? const Color(0xFF141416) : const Color(0xFF0A0A0B),
                 borderRadius: BorderRadius.zero,
               ),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.notifications_active_rounded,
-                      color: Color(0xFFE4002B), size: 22),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Powiadomienia',
+                  Row(
+                    children: [
+                      const Icon(Icons.notifications_active_rounded,
+                          color: Color(0xFFE4002B), size: 22),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Powiadomienia',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 16,
+                              ),
+                            ),
+                            Text(
+                              unreadCount > 0
+                                  ? 'Nieprzeczytane: $unreadCount'
+                                  : 'Wszystkie powiadomienia przeczytane',
+                              style: const TextStyle(
+                                  color: Colors.white70, fontSize: 11),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close, color: Colors.white),
+                        padding: const EdgeInsets.all(6),
+                        constraints: const BoxConstraints(),
+                        onPressed: () => Navigator.of(context).pop(),
+                      ),
+                    ],
+                  ),
+                  if (unreadCount > 0) ...[
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        onPressed: () => provider.markAllNotificationsAsRead(),
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 6),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        icon: const Icon(Icons.done_all_rounded,
+                            size: 16, color: Color(0xFFE4002B)),
+                        label: const Text(
+                          'Oznacz jako przeczytane',
                           style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 16,
+                            color: Color(0xFFE4002B),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                        Text(
-                          unreadCount > 0
-                              ? 'Nieprzeczytane: $unreadCount'
-                              : 'Wszystkie powiadomienia przeczytane',
-                          style: const TextStyle(color: Colors.white70, fontSize: 11),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (unreadCount > 0)
-                    TextButton(
-                      onPressed: () => provider.markAllNotificationsAsRead(),
-                      style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 4),
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      child: const Text(
-                        'Oznacz przeczytane',
-                        style: TextStyle(color: Color(0xFFE4002B), fontSize: 11.5),
                       ),
                     ),
-                  IconButton(
-                    icon: const Icon(Icons.close, color: Colors.white),
-                    padding: const EdgeInsets.all(6),
-                    constraints: const BoxConstraints(),
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
+                  ],
                 ],
               ),
             ),

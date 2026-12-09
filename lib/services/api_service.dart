@@ -1015,6 +1015,17 @@ class ApiService {
     }
   }
 
+  static Future<Map<String, dynamic>> clearSellerSection({
+    required String sellerId,
+    required String scope,
+  }) async {
+    return _postOrderAction(
+      '/api/orders/clear-seller',
+      {'sellerId': sellerId, 'scope': scope},
+      'Nie udało się wyczyścić sekcji sprzedawcy.',
+    );
+  }
+
   static Future<Map<String, dynamic>> _postOrderAction(
     String path,
     Map<String, dynamic> body,
