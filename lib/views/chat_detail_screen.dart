@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
+import '../models/book.dart';
 import '../models/chat_message.dart';
 import '../models/user_book.dart';
 import '../providers/czytella_provider.dart';
 import '../services/content_filter_service.dart';
+import '../widgets/book_cover_widget.dart';
 import '../widgets/user_avatar.dart';
 import 'auth_dialog.dart';
 
@@ -146,6 +148,22 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
       (c) => c.id == widget.conversation.id,
       orElse: () => widget.conversation,
     );
+
+    Book? matchedBook;
+    for (final l in provider.allListings) {
+      if (l.id == liveConv.listingId) {
+        matchedBook = l.book;
+        break;
+      }
+    }
+    final contextBook = matchedBook ??
+        Book(
+          id: liveConv.listingId,
+          title: liveConv.bookTitle,
+          author: liveConv.bookAuthor,
+          isbn: '',
+          coverUrl: liveConv.bookCoverUrl,
+        );
 
     if (_lastConversationId != liveConv.id) {
       _lastConversationId = liveConv.id;
@@ -314,23 +332,23 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
             ),
             child: Row(
               children: [
-                if (liveConv.bookCoverUrl != null)
-                  Container(
-                    width: 26,
-                    height: 38,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(4),
-                      color: Colors.grey.shade300,
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: Image.network(
-                      liveConv.bookCoverUrl!,
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: SizedBox(
+                    width: 52,
+                    height: 76,
+                    child: FittedBox(
                       fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) =>
-                          const Icon(Icons.book, size: 16),
+                      child: BookCoverWidget(
+                        book: contextBook,
+                        width: 75,
+                        height: 110,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
                     ),
                   ),
-                const SizedBox(width: 10),
+                ),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
