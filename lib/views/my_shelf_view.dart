@@ -14,6 +14,7 @@ import 'auth_dialog.dart';
 import 'user_profile_dialog.dart';
 import '../widgets/book_cover_widget.dart';
 import '../widgets/cover_image_input.dart';
+import '../widgets/user_avatar.dart';
 
 class MyShelfView extends StatefulWidget {
   final int initialTabIndex;
@@ -83,17 +84,13 @@ class _MyShelfViewState extends State<MyShelfView>
             : [
                 IconButton(
                   icon: provider.isAuthenticated
-                      ? CircleAvatar(
+                      ? UserAvatar(
+                          avatarUrl: provider.currentUser?.avatarUrl,
+                          name: provider.currentUser!.name,
                           radius: 13,
                           backgroundColor: const Color(0xFFE4002B),
-                          child: Text(
-                            provider.currentUser!.initials,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
+                          textColor: Colors.white,
+                          fontSize: 10,
                         )
                       : const Icon(Icons.person_outline_rounded),
                   tooltip: provider.isAuthenticated
@@ -195,17 +192,13 @@ class _MyShelfViewState extends State<MyShelfView>
         ),
         child: Row(
           children: [
-            CircleAvatar(
+            UserAvatar(
+              avatarUrl: provider.currentUser?.avatarUrl,
+              name: provider.currentUser!.name,
               radius: 14,
               backgroundColor: theme.colorScheme.primary,
-              child: Text(
-                provider.currentUser!.initials,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
+              textColor: Colors.white,
+              fontSize: 11,
             ),
             const SizedBox(width: 10),
             Expanded(

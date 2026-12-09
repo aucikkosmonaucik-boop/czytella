@@ -1311,6 +1311,52 @@ const ALLOWED_COVER_HOSTS = new Set([
   'storage.googleapis.com',
 ]);
 
+const COVER_PROXY_MAX_ENTRIES = 200;
+const COVER_PROXY_MAX_BYTES = 32 * 1024 * 1024;
+const COVER_PROXY_TTL_MS = 60 * 60 * 1000;
+const coverProxyCache = new Map();
+const coverProxyInFlight = new Map();
+let coverProxyCacheBytes = 0;
+
+function getCachedCover(url) {
+  const entry = coverProxyCache.get(url);
+  if (!entry) return null;
+  if (Date.now() - entry.cachedAt > COVER_PROXY_TTL_MS) {
+    coverProxyCache.delete(url);
+    coverProxyCacheBytes -= entry.buffer.length;
+    return null;
+  }
+  // Refresh LRU order
+  coverProxyCache.delete(url);
+  coverProxyCache.set(url, entry);
+  return entry;
+}
+
+function setCachedCover(url, buffer, contentType) {
+  if (!buffer || buffer.length === 0 || buffer.length > 4 * 1024 * 1024) return;
+  const existing = coverProxyCache.get(url);
+  if (existing) {
+    coverProxyCache.delete(url);
+    coverProxyCacheBytes -= existing.buffer.length;
+  }
+  while (
+    coverProxyCache.size >= COVER_PROXY_MAX_ENTRIES ||
+    coverProxyCacheBytes + buffer.length > COVER_PROXY_MAX_BYTES
+  ) {
+    const oldestKey = coverProxyCache.keys().next().value;
+    if (!oldestKey) break;
+    const oldest = coverProxyCache.get(oldestKey);
+    coverProxyCache.delete(oldestKey);
+    if (oldest) coverProxyCacheBytes -= oldest.buffer.length;
+  }
+  coverProxyCache.set(url, {
+    buffer,
+    contentType,
+    cachedAt: Date.now(),
+  });
+  coverProxyCacheBytes += buffer.length;
+}
+
 // GET /api/cover-proxy?url=...
 app.get('/api/cover-proxy', async (req, res) => {
   try {
@@ -1324,20 +1370,47 @@ app.get('/api/cover-proxy', async (req, res) => {
       return res.status(403).send('Host not allowed');
     }
 
-    const upstream = await fetch(parsed.toString(), {
-      signal: AbortSignal.timeout(5000),
-      headers: { 'User-Agent': 'Czytella/1.0 (+https://czytella.pl)' },
-    });
-    if (!upstream.ok) {
-      return res.status(upstream.status).send('Upstream error');
+    const targetUrl = parsed.toString();
+    const cached = getCachedCover(targetUrl);
+    if (cached) {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Content-Type', cached.contentType);
+      res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400');
+      res.setHeader('X-Cover-Cache', 'HIT');
+      return res.send(cached.buffer);
     }
 
-    const contentType = upstream.headers.get('content-type') || 'image/jpeg';
-    const arrayBuffer = await upstream.arrayBuffer();
+    let pending = coverProxyInFlight.get(targetUrl);
+    if (!pending) {
+      pending = (async () => {
+        const upstream = await fetch(targetUrl, {
+          signal: AbortSignal.timeout(5000),
+          headers: { 'User-Agent': 'Czytella/1.0 (+https://czytella.pl)' },
+        });
+        if (!upstream.ok) {
+          return { status: upstream.status };
+        }
+        const contentType = upstream.headers.get('content-type') || 'image/jpeg';
+        const arrayBuffer = await upstream.arrayBuffer();
+        const buffer = Buffer.from(arrayBuffer);
+        setCachedCover(targetUrl, buffer, contentType);
+        return { status: 200, buffer, contentType };
+      })().finally(() => {
+        coverProxyInFlight.delete(targetUrl);
+      });
+      coverProxyInFlight.set(targetUrl, pending);
+    }
+
+    const result = await pending;
+    if (result.status !== 200) {
+      return res.status(result.status).send('Upstream error');
+    }
+
     res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Content-Type', contentType);
-    res.setHeader('Cache-Control', 'public, max-age=86400');
-    return res.send(Buffer.from(arrayBuffer));
+    res.setHeader('Content-Type', result.contentType);
+    res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400');
+    res.setHeader('X-Cover-Cache', 'MISS');
+    return res.send(result.buffer);
   } catch (err) {
     return res.status(502).send('Cover proxy failed');
   }

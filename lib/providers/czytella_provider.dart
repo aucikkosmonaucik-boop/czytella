@@ -858,6 +858,7 @@ class CzytellaProvider with ChangeNotifier {
       book: userBook.book,
       sellerId: _currentUser?.id ?? 'current_user',
       sellerName: _currentUser?.name ?? 'Ja (Moje konto)',
+      sellerAvatarUrl: _currentUser?.avatarUrl,
       sellerRating: _currentUser?.rating ?? 5.0,
       completedExchangesCount: _currentUser?.completedExchanges ?? 3,
       city: _currentCity,
@@ -926,6 +927,7 @@ class CzytellaProvider with ChangeNotifier {
       book: book,
       sellerId: _currentUser?.id ?? 'current_user',
       sellerName: _currentUser?.name ?? 'Ja (Moje konto)',
+      sellerAvatarUrl: _currentUser?.avatarUrl,
       sellerRating: _currentUser?.rating ?? 5.0,
       completedExchangesCount: _currentUser?.completedExchanges ?? 3,
       city: effectiveCity,
@@ -1564,6 +1566,9 @@ class CzytellaProvider with ChangeNotifier {
         isUserListing: isMine,
         sellerName: isMine ? _currentUser!.name : l.sellerName,
         sellerId: isMine ? _currentUser!.id : l.sellerId,
+        sellerAvatarUrl: isMine
+            ? (_currentUser?.avatarUrl ?? l.sellerAvatarUrl)
+            : l.sellerAvatarUrl,
         city: (isMine && _currentUser != null && _currentUser!.city.trim().isNotEmpty)
             ? _currentUser!.city
             : l.city,
@@ -1792,6 +1797,7 @@ class CzytellaProvider with ChangeNotifier {
         final updated = l.copyWith(
           sellerName: updatedProfile.name,
           sellerId: updatedProfile.id,
+          sellerAvatarUrl: updatedProfile.avatarUrl,
           city: updatedProfile.city,
           isUserListing: true,
         );
@@ -2077,6 +2083,9 @@ class CzytellaProvider with ChangeNotifier {
                 isUserListing: isMine,
                 sellerName: isMine ? _currentUser!.name : l.sellerName,
                 sellerId: isMine ? _currentUser!.id : l.sellerId,
+                sellerAvatarUrl: isMine
+                    ? (_currentUser?.avatarUrl ?? l.sellerAvatarUrl)
+                    : l.sellerAvatarUrl,
               );
             })
             .toList();
@@ -2236,6 +2245,9 @@ class CzytellaProvider with ChangeNotifier {
             isUserListing: isMine,
             sellerName: isMine ? _currentUser!.name : l.sellerName,
             sellerId: isMine ? _currentUser!.id : l.sellerId,
+            sellerAvatarUrl: isMine
+                ? (_currentUser?.avatarUrl ?? l.sellerAvatarUrl)
+                : l.sellerAvatarUrl,
           );
         }).toList();
 
@@ -2244,6 +2256,7 @@ class CzytellaProvider with ChangeNotifier {
                 u.id == existing.id &&
                 u.book.title == existing.book.title &&
                 u.sellerName == existing.sellerName &&
+                u.sellerAvatarUrl == existing.sellerAvatarUrl &&
                 u.viewsCount == existing.viewsCount &&
                 u.favoritesCount == existing.favoritesCount &&
                 u.isFavorited == existing.isFavorited));

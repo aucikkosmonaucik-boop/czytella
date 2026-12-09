@@ -92,12 +92,8 @@ class _BookCoverWidgetState extends State<BookCoverWidget> {
         .trim();
   }
 
-  static Future<String?> _fetchAutomaticCoverUrl(Book book) async {
-    final cleanIsbn = book.isbn.replaceAll(RegExp(r'[^0-9Xx]'), '');
-    final cleanTitle = _cleanQueryPart(book.title);
-    final cleanAuthor = _cleanQueryPart(book.author);
-
-    // 1. Try Google Books API (by ISBN first, then by title + author)
+  static Future<String?> _fetchFromGoogleBooks(
+      String cleanIsbn, String cleanTitle, String cleanAuthor) async {
     try {
       final query = cleanIsbn.length >= 10
           ? 'isbn:$cleanIsbn'
@@ -108,7 +104,7 @@ class _BookCoverWidgetState extends State<BookCoverWidget> {
       final gbUri = Uri.parse(
         'https://www.googleapis.com/books/v1/volumes?q=$query&maxResults=1',
       );
-      final res = await http.get(gbUri).timeout(const Duration(seconds: 4));
+      final res = await http.get(gbUri).timeout(const Duration(milliseconds: 2500));
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body) as Map<String, dynamic>;
         final items = data['items'] as List<dynamic>?;
@@ -125,35 +121,44 @@ class _BookCoverWidgetState extends State<BookCoverWidget> {
           }
         }
       }
-    } catch (_) {
-      // Fall through to OpenLibrary search
-    }
+    } catch (_) {}
+    return null;
+  }
 
-    // 2. Fallback: OpenLibrary Search API
-    if (cleanTitle.isNotEmpty) {
-      try {
-        final olUri = Uri.parse(
-          'https://openlibrary.org/search.json?title=${Uri.encodeQueryComponent(cleanTitle)}'
-          '${cleanAuthor.isNotEmpty ? '&author=${Uri.encodeQueryComponent(cleanAuthor)}' : ''}'
-          '&limit=1',
-        );
-        final res = await http.get(olUri).timeout(const Duration(seconds: 4));
-        if (res.statusCode == 200) {
-          final data = jsonDecode(res.body) as Map<String, dynamic>;
-          final docs = data['docs'] as List<dynamic>?;
-          if (docs != null && docs.isNotEmpty) {
-            final coverId = (docs.first as Map<String, dynamic>)['cover_i'];
-            if (coverId != null) {
-              return 'https://covers.openlibrary.org/b/id/$coverId-M.jpg?default=false';
-            }
+  static Future<String?> _fetchFromOpenLibrary(
+      String cleanTitle, String cleanAuthor) async {
+    if (cleanTitle.isEmpty) return null;
+    try {
+      final olUri = Uri.parse(
+        'https://openlibrary.org/search.json?title=${Uri.encodeQueryComponent(cleanTitle)}'
+        '${cleanAuthor.isNotEmpty ? '&author=${Uri.encodeQueryComponent(cleanAuthor)}' : ''}'
+        '&limit=1',
+      );
+      final res = await http.get(olUri).timeout(const Duration(milliseconds: 2500));
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        final docs = data['docs'] as List<dynamic>?;
+        if (docs != null && docs.isNotEmpty) {
+          final coverId = (docs.first as Map<String, dynamic>)['cover_i'];
+          if (coverId != null) {
+            return 'https://covers.openlibrary.org/b/id/$coverId-M.jpg?default=false';
           }
         }
-      } catch (_) {
-        // Ignore network errors and show stylized jacket
       }
-    }
-
+    } catch (_) {}
     return null;
+  }
+
+  static Future<String?> _fetchAutomaticCoverUrl(Book book) async {
+    final cleanIsbn = book.isbn.replaceAll(RegExp(r'[^0-9Xx]'), '');
+    final cleanTitle = _cleanQueryPart(book.title);
+    final cleanAuthor = _cleanQueryPart(book.author);
+
+    final results = await Future.wait<String?>([
+      _fetchFromGoogleBooks(cleanIsbn, cleanTitle, cleanAuthor),
+      _fetchFromOpenLibrary(cleanTitle, cleanAuthor),
+    ]);
+    return results[0] ?? results[1];
   }
 
   Color _getCoverThemeColor(String title) {
@@ -180,16 +185,26 @@ class _BookCoverWidgetState extends State<BookCoverWidget> {
     final radius = widget.borderRadius ?? BorderRadius.circular(8);
     final themeColor = _getCoverThemeColor(book.title);
 
-    // Normalize URL - add default=false to openlibrary to avoid transparent 43-byte gifs
+    // Normalize URL - add default=false to openlibrary to avoid transparent 43-byte gifs,
+    // downsize -L.jpg to -M.jpg for compact card thumbnails,
     // and route external cover hosts through CORS proxy on Web (desktop www & Android browser).
     String? normalizeDisplayUrl(String? raw) {
       if (raw == null || raw.trim().isEmpty) return null;
       var url = raw.trim();
-      if (url.contains('openlibrary.org') && !url.contains('default=false')) {
-        url = url.contains('?') ? '$url&default=false' : '$url?default=false';
+      if (url.contains('openlibrary.org')) {
+        if (width <= 160) {
+          url = url.replaceFirst(RegExp(r'-L\.jpg(?=\?|$)'), '-M.jpg');
+        }
+        if (!url.contains('default=false')) {
+          url = url.contains('?') ? '$url&default=false' : '$url?default=false';
+        }
       }
       return ApiService.resolveImageUrl(url);
     }
+
+    final dpr = MediaQuery.devicePixelRatioOf(context).clamp(1.0, 2.5);
+    final int? targetCacheWidth =
+        (width.isFinite && width > 0) ? (width * dpr).round() : null;
 
     final String? primaryUrl = normalizeDisplayUrl(book.coverUrl);
     final String? fallbackUrl = normalizeDisplayUrl(_fetchedUrl);
@@ -218,7 +233,10 @@ class _BookCoverWidgetState extends State<BookCoverWidget> {
               effectiveUrl,
               width: width,
               height: height,
+              cacheWidth: targetCacheWidth,
               fit: BoxFit.cover,
+              filterQuality: FilterQuality.medium,
+              gaplessPlayback: true,
               errorBuilder: (_, __, ___) {
                 if (!_primaryFailed &&
                     primaryUrl != null &&
@@ -243,18 +261,12 @@ class _BookCoverWidgetState extends State<BookCoverWidget> {
                 return Container(
                   width: width,
                   height: height,
-                  color: Colors.grey.shade200,
+                  color: themeColor.withOpacity(0.14),
                   child: Center(
-                    child: SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        value: loadingProgress.expectedTotalBytes != null
-                            ? loadingProgress.cumulativeBytesLoaded /
-                                loadingProgress.expectedTotalBytes!
-                            : null,
-                      ),
+                    child: Icon(
+                      Icons.menu_book_rounded,
+                      size: width > 90 ? 24 : 18,
+                      color: themeColor.withOpacity(0.35),
                     ),
                   ),
                 );

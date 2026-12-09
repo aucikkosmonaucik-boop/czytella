@@ -716,15 +716,35 @@ class _HomeScreenState extends State<HomeScreen> {
                                                 height: 24,
                                                 alignment: Alignment.center,
                                                 color: theme.colorScheme.primary,
-                                                child: Text(
-                                                  provider
-                                                      .currentUser!.initials,
-                                                  style: const TextStyle(
-                                                    color: Colors.white,
-                                                    fontSize: 10,
-                                                    fontWeight:
-                                                        FontWeight.w800,
-                                                  ),
+                                                child: Builder(
+                                                  builder: (_) {
+                                                    final avatarUrl =
+                                                        ApiService.resolveImageUrl(
+                                                            provider.currentUser
+                                                                ?.avatarUrl);
+                                                    final fallback = Text(
+                                                      provider
+                                                          .currentUser!.initials,
+                                                      style: const TextStyle(
+                                                        color: Colors.white,
+                                                        fontSize: 10,
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                      ),
+                                                    );
+                                                    if (avatarUrl == null) {
+                                                      return fallback;
+                                                    }
+                                                    return Image.network(
+                                                      avatarUrl,
+                                                      width: 24,
+                                                      height: 24,
+                                                      fit: BoxFit.cover,
+                                                      errorBuilder:
+                                                          (_, __, ___) =>
+                                                              fallback,
+                                                    );
+                                                  },
                                                 ),
                                               ),
                                               const SizedBox(width: 8),

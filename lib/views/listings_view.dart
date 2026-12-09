@@ -6,6 +6,7 @@ import '../services/url_launcher_service.dart';
 import '../widgets/book_card.dart';
 import '../widgets/desktop_footer.dart';
 import '../widgets/location_filter_sheet.dart';
+import '../widgets/user_avatar.dart';
 import 'create_listing_dialog.dart';
 import 'auth_dialog.dart';
 import 'user_profile_dialog.dart';
@@ -408,17 +409,13 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
                 IconButton(
                   visualDensity: VisualDensity.compact,
                   icon: provider.isAuthenticated
-                    ? CircleAvatar(
+                    ? UserAvatar(
+                        avatarUrl: provider.currentUser?.avatarUrl,
+                        name: provider.currentUser!.name,
                         radius: 13,
                         backgroundColor: const Color(0xFF0A0A0B),
-                        child: Text(
-                          provider.currentUser!.initials,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
+                        textColor: Colors.white,
+                        fontSize: 10,
                       )
                     : const Icon(Icons.person_outline_rounded),
                 tooltip: provider.isAuthenticated
