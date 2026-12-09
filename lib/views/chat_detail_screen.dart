@@ -41,7 +41,10 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
   void didUpdateWidget(covariant ChatDetailScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.conversation.id != widget.conversation.id) {
-      _provider?.setActiveConversationId(widget.conversation.id);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _provider?.setActiveConversationId(widget.conversation.id);
+      });
     }
   }
 

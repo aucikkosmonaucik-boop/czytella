@@ -5235,6 +5235,66 @@ app.get('/api/payments/connect/status', async (req, res) => {
 });
 
 // ── Chat & Messages API Endpoints ──────────────────────────────────────────────
+const chatSseClients = new Map(); // userId -> Set<res>
+
+function sendChatSseEvent(userIds, eventName, payload) {
+  if (!Array.isArray(userIds) || userIds.length === 0) return;
+  const serialized = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
+  const uniqueIds = new Set(userIds.filter(Boolean));
+  for (const uid of uniqueIds) {
+    const clients = chatSseClients.get(String(uid));
+    if (!clients || clients.size === 0) continue;
+    for (const clientRes of clients) {
+      try {
+        clientRes.write(serialized);
+      } catch (_) {
+        clients.delete(clientRes);
+      }
+    }
+  }
+}
+
+// GET /api/conversations/stream?userId=... (Server-Sent Events for real-time chat)
+app.get('/api/conversations/stream', (req, res) => {
+  const userId = String(req.query.userId || '').trim();
+  if (!userId) {
+    return res.status(400).json({ error: 'Missing userId query parameter' });
+  }
+
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  if (typeof res.flushHeaders === 'function') {
+    res.flushHeaders();
+  }
+
+  if (!chatSseClients.has(userId)) {
+    chatSseClients.set(userId, new Set());
+  }
+  chatSseClients.get(userId).add(res);
+
+  res.write(`event: connected\ndata: ${JSON.stringify({ userId })}\n\n`);
+
+  const heartbeat = setInterval(() => {
+    try {
+      res.write(': ping\n\n');
+    } catch (_) {
+      clearInterval(heartbeat);
+    }
+  }, 25000);
+
+  req.on('close', () => {
+    clearInterval(heartbeat);
+    const clients = chatSseClients.get(userId);
+    if (clients) {
+      clients.delete(res);
+      if (clients.size === 0) {
+        chatSseClients.delete(userId);
+      }
+    }
+  });
+});
 
 function formatConversationForUser(conv, messages, userId, avatarByUserId = {}) {
   const isBuyer = conv.buyer_id === userId;
@@ -5520,7 +5580,8 @@ app.post('/api/conversations/:id/messages', async (req, res) => {
         [convId]
       );
 
-      // Dispatch push notification to the other participant in the conversation
+      // Dispatch push notification & SSE event to conversation participants
+      let participantIds = [senderId];
       try {
         const convRes = await pool.query(
           'SELECT buyer_id, seller_id, book_title FROM conversations WHERE id = $1 LIMIT 1',
@@ -5528,6 +5589,7 @@ app.post('/api/conversations/:id/messages', async (req, res) => {
         );
         if (convRes.rows.length > 0) {
           const convRow = convRes.rows[0];
+          participantIds = [convRow.buyer_id, convRow.seller_id];
           const recipientId = convRow.buyer_id === senderId ? convRow.seller_id : convRow.buyer_id;
           if (recipientId && recipientId !== senderId) {
             const userRes = await pool.query(
@@ -5557,14 +5619,20 @@ app.post('/api/conversations/:id/messages', async (req, res) => {
         console.error('Chat push lookup error:', pushErr.message);
       }
 
-      return res.status(201).json({
+      const responseMsg = {
         id: msgId,
         senderId,
         senderName: senderName || 'Czytelnik',
         text: text || '',
         timestamp: createdAt,
         proposal: proposal || null,
+      };
+      sendChatSseEvent(participantIds, 'new_message', {
+        conversationId: convId,
+        message: responseMsg,
       });
+
+      return res.status(201).json(responseMsg);
     } catch (err) {
       console.error('Error sending message:', err.message);
       return res.status(500).json({ error: 'Failed to send message' });
@@ -5583,14 +5651,21 @@ app.post('/api/conversations/:id/messages', async (req, res) => {
   inMemoryMessages.push(msg);
   const conv = inMemoryConversations.find(c => c.id === convId);
   if (conv) conv.updated_at = createdAt;
-  return res.status(201).json({
+  const responseMsg = {
     id: msgId,
     senderId,
     senderName: msg.sender_name,
     text: msg.text,
     timestamp: createdAt,
     proposal: proposal || null,
-  });
+  };
+  if (conv) {
+    sendChatSseEvent([conv.buyer_id, conv.seller_id], 'new_message', {
+      conversationId: convId,
+      message: responseMsg,
+    });
+  }
+  return res.status(201).json(responseMsg);
 });
 
 // PATCH /api/conversations/:id/proposals/:proposalId
@@ -5611,6 +5686,17 @@ app.patch('/api/conversations/:id/proposals/:proposalId', async (req, res) => {
            AND proposal_data->>'id' = $3`,
         [status, convId, proposalId]
       );
+      const convRes = await pool.query(
+        'SELECT buyer_id, seller_id FROM conversations WHERE id = $1 LIMIT 1',
+        [convId]
+      );
+      if (convRes.rows.length > 0) {
+        sendChatSseEvent(
+          [convRes.rows[0].buyer_id, convRes.rows[0].seller_id],
+          'proposal_updated',
+          { conversationId: convId, proposalId, status }
+        );
+      }
       return res.json({ success: true, proposalId, status });
     } catch (err) {
       console.error('Error updating proposal status:', err.message);
@@ -5622,6 +5708,14 @@ app.patch('/api/conversations/:id/proposals/:proposalId', async (req, res) => {
     if (m.conversation_id === convId && m.proposal_data && m.proposal_data.id === proposalId) {
       m.proposal_data.status = status;
     }
+  }
+  const conv = inMemoryConversations.find(c => c.id === convId);
+  if (conv) {
+    sendChatSseEvent([conv.buyer_id, conv.seller_id], 'proposal_updated', {
+      conversationId: convId,
+      proposalId,
+      status,
+    });
   }
   return res.json({ success: true, proposalId, status });
 });

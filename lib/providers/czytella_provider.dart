@@ -12,6 +12,7 @@ import '../models/app_notification.dart';
 import '../models/order.dart';
 import '../models/login_history_entry.dart';
 import '../services/api_service.dart';
+import '../services/chat_sse_client.dart';
 import '../services/content_filter_service.dart';
 import '../services/distance_service.dart';
 import '../services/push_notification_service.dart';
@@ -64,6 +65,7 @@ class CzytellaProvider with ChangeNotifier {
   List<ChatConversation> _conversations = SampleData.getInitialConversations();
   List<AppNotification> _notifications = [];
   Set<String> _readNotificationIds = {};
+  Map<String, int> _readConversationIncomingCounts = {};
   List<CartItem> _cartItems = [];
   List<MarketplaceOrder> _orders = [];
   List<MarketplaceOrder> _sellerOrders = [];
@@ -82,6 +84,10 @@ class CzytellaProvider with ChangeNotifier {
   bool _hasCompletedInitialConversationSync = false;
   String? _activeConversationId;
   String? _selectedChatConversationId;
+  final Set<String> _syncedConversationIds = {};
+  ChatSseConnection? _chatSseConnection;
+  String? _chatSseUserId;
+  bool _isChatSseConnected = false;
   final StreamController<InAppNotificationItem> _inAppNotificationController =
       StreamController<InAppNotificationItem>.broadcast();
 
@@ -91,6 +97,9 @@ class CzytellaProvider with ChangeNotifier {
 
   void setActiveConversationId(String? id) {
     _activeConversationId = id;
+    if (id != null) {
+      markConversationAsRead(id);
+    }
   }
 
   void selectChatConversation(String? id) {
@@ -109,6 +118,7 @@ class CzytellaProvider with ChangeNotifier {
   String get _userBooksPrefKey => 'czytella_user_books_$_userScope';
   String get _wishlistPrefKey => 'czytella_wishlist_$_userScope';
   String get _readNotificationsPrefKey => 'czytella_read_notifications_$_userScope';
+  String get _readChatsPrefKey => 'czytella_read_chats_$_userScope';
   String get _cartPrefKey => 'czytella_cart_$_userScope';
 
   CzytellaProvider({bool? autoSync}) {
@@ -137,11 +147,14 @@ class CzytellaProvider with ChangeNotifier {
 
   void _startAutoSync() {
     _autoSyncTimer?.cancel();
-    // Poll backend chat every 10s and listings every 20s in the background
+    // Poll backend chat every 10s as fallback when SSE is disconnected (or every 60s as safety net),
+    // and listings every 20s in the background.
     _autoSyncTimer = Timer.periodic(const Duration(seconds: 10), (_) {
       _syncTick++;
       if (_currentUser != null) {
-        _syncConversationsWithBackend();
+        if (!_isChatSseConnected || _syncTick % 6 == 0) {
+          _syncConversationsWithBackend();
+        }
         loadOrders();
       }
       if (_syncTick % 2 == 0) {
@@ -153,9 +166,135 @@ class CzytellaProvider with ChangeNotifier {
     });
   }
 
+  void _startChatSse() {
+    if (_isTestMode()) return;
+    final user = _currentUser;
+    if (user == null) {
+      _stopChatSse();
+      return;
+    }
+    if (_chatSseConnection != null && _chatSseUserId == user.id) return;
+    _stopChatSse();
+    _chatSseUserId = user.id;
+    _chatSseConnection = createChatSseConnection(
+      ApiService.getChatStreamUri(user.id),
+      onEvent: _handleChatSseEvent,
+      onConnectionChange: (connected) {
+        _isChatSseConnected = connected;
+      },
+    );
+  }
+
+  void _stopChatSse() {
+    _chatSseConnection?.close();
+    _chatSseConnection = null;
+    _chatSseUserId = null;
+    _isChatSseConnected = false;
+  }
+
+  void _handleChatSseEvent(ChatSseEvent sseEvent) {
+    if (_currentUser == null) return;
+    if (sseEvent.event == 'new_message') {
+      final convId = sseEvent.data['conversationId']?.toString();
+      final rawMsg = sseEvent.data['message'];
+      if (convId == null || convId.isEmpty || rawMsg is! Map) return;
+
+      final convIdx = _conversations.indexWhere((c) => c.id == convId);
+      if (convIdx == -1) {
+        // Brand-new conversation started by another user — fetch full metadata
+        unawaited(_syncConversationsWithBackend());
+        return;
+      }
+
+      final msgMap = Map<String, dynamic>.from(rawMsg);
+      final incomingMsg = ChatMessage.fromJson({
+        ...msgMap,
+        'isMe': msgMap['senderId'] == _currentUser!.id,
+      });
+
+      final conv = _conversations[convIdx];
+      if (conv.messages.any((m) => m.id == incomingMsg.id)) {
+        return;
+      }
+
+      _syncedConversationIds.add(convId);
+      final updatedMessages = List<ChatMessage>.from(conv.messages)
+        ..add(incomingMsg);
+
+      final isActive = convId == _activeConversationId;
+      int nextUnread = conv.unreadCount;
+      if (!incomingMsg.isMe) {
+        if (isActive) {
+          nextUnread = 0;
+          final totalIncoming =
+              updatedMessages.where((m) => !m.isMe).length;
+          _readConversationIncomingCounts[convId] = totalIncoming;
+          unawaited(_saveReadConversationCounts());
+        } else {
+          nextUnread = conv.unreadCount + 1;
+          if (!_inAppNotificationController.isClosed) {
+            _inAppNotificationController.add(InAppNotificationItem(
+              id: incomingMsg.id.isNotEmpty
+                  ? incomingMsg.id
+                  : '${conv.id}_${updatedMessages.length}',
+              title: conv.otherUserName,
+              subtitle: conv.bookTitle.isNotEmpty ? conv.bookTitle : null,
+              body: incomingMsg.proposal != null
+                  ? 'Propozycja wymiany: ${incomingMsg.proposal!.offeredBookTitle}'
+                  : (incomingMsg.text.isNotEmpty
+                      ? incomingMsg.text
+                      : 'Nowa wiadomość'),
+              avatarUrl: conv.otherUserAvatarUrl,
+              conversationId: conv.id,
+              type: 'chat',
+            ));
+          }
+        }
+      }
+
+      _conversations[convIdx] = conv.copyWith(
+        messages: updatedMessages,
+        updatedAt: incomingMsg.timestamp,
+        unreadCount: nextUnread,
+      );
+      notifyListeners();
+    } else if (sseEvent.event == 'proposal_updated') {
+      final convId = sseEvent.data['conversationId']?.toString();
+      final proposalId = sseEvent.data['proposalId']?.toString();
+      final statusStr = sseEvent.data['status']?.toString();
+      if (convId == null || proposalId == null || statusStr == null) return;
+
+      final convIdx = _conversations.indexWhere((c) => c.id == convId);
+      if (convIdx == -1) return;
+
+      final newStatus = ProposalStatus.values.firstWhere(
+        (e) => e.name == statusStr,
+        orElse: () => ProposalStatus.pending,
+      );
+      final conv = _conversations[convIdx];
+      final updatedMessages = conv.messages.map((m) {
+        if (m.proposal != null && m.proposal!.id == proposalId) {
+          return ChatMessage(
+            id: m.id,
+            senderId: m.senderId,
+            senderName: m.senderName,
+            text: m.text,
+            timestamp: m.timestamp,
+            isMe: m.isMe,
+            proposal: m.proposal!.copyWith(status: newStatus),
+          );
+        }
+        return m;
+      }).toList();
+      _conversations[convIdx] = conv.copyWith(messages: updatedMessages);
+      notifyListeners();
+    }
+  }
+
   @override
   void dispose() {
     _autoSyncTimer?.cancel();
+    _stopChatSse();
     _inAppNotificationController.close();
     super.dispose();
   }
@@ -1009,7 +1148,11 @@ class CzytellaProvider with ChangeNotifier {
         sellerId: listing.sellerId,
         sellerName: listing.sellerName,
         sellerCity: sellerCity,
-      );
+      ).then((created) {
+        if (created != null) {
+          _syncedConversationIds.add(convId);
+        }
+      });
     }
 
     return newConv;
@@ -1017,8 +1160,16 @@ class CzytellaProvider with ChangeNotifier {
 
   void markConversationAsRead(String conversationId) {
     final idx = _conversations.indexWhere((c) => c.id == conversationId);
-    if (idx != -1 && _conversations[idx].unreadCount > 0) {
-      _conversations[idx] = _conversations[idx].copyWith(unreadCount: 0);
+    if (idx == -1) return;
+    final conv = _conversations[idx];
+    final incomingCount = conv.messages.where((m) => !m.isMe).length;
+    final prevRead = _readConversationIncomingCounts[conversationId] ?? 0;
+    if (incomingCount > prevRead) {
+      _readConversationIncomingCounts[conversationId] = incomingCount;
+      unawaited(_saveReadConversationCounts());
+    }
+    if (conv.unreadCount > 0) {
+      _conversations[idx] = conv.copyWith(unreadCount: 0);
       notifyListeners();
       _saveState();
     }
@@ -1057,6 +1208,7 @@ class CzytellaProvider with ChangeNotifier {
     );
 
     final conv = _conversations[idx];
+    final hadMessagesBefore = conv.messages.isNotEmpty;
     final currentMessages = List<ChatMessage>.from(conv.messages);
     currentMessages.add(userMessage);
 
@@ -1068,22 +1220,34 @@ class CzytellaProvider with ChangeNotifier {
     notifyListeners();
     _saveState();
 
-    // Ensure conversation exists on backend and send message
-    ApiService.createOrGetConversation(
-      id: conv.id,
-      listingId: conv.listingId,
-      bookTitle: conv.bookTitle,
-      bookAuthor: conv.bookAuthor,
-      bookCoverUrl: conv.bookCoverUrl,
-      buyerId: _currentUser!.id,
-      buyerName: _currentUser!.name,
-      buyerCity: _currentCity,
-      sellerId: conv.otherUserId,
-      sellerName: conv.otherUserName,
-      sellerCity: conv.otherUserCity,
-    ).then((_) {
-      ApiService.sendChatMessage(conv.id, userMessage);
-    });
+    Future<void> ensureAndSend() async {
+      await ApiService.createOrGetConversation(
+        id: conv.id,
+        listingId: conv.listingId,
+        bookTitle: conv.bookTitle,
+        bookAuthor: conv.bookAuthor,
+        bookCoverUrl: conv.bookCoverUrl,
+        buyerId: _currentUser!.id,
+        buyerName: _currentUser!.name,
+        buyerCity: _currentCity,
+        sellerId: conv.otherUserId,
+        sellerName: conv.otherUserName,
+        sellerCity: conv.otherUserCity,
+      );
+      _syncedConversationIds.add(conv.id);
+      await ApiService.sendChatMessage(conv.id, userMessage);
+    }
+
+    // Skip redundant createOrGetConversation when conversation is already synced on backend
+    if (_syncedConversationIds.contains(conv.id) || hadMessagesBefore) {
+      ApiService.sendChatMessage(conv.id, userMessage).then((ok) {
+        if (!ok) {
+          unawaited(ensureAndSend());
+        }
+      });
+    } else {
+      unawaited(ensureAndSend());
+    }
   }
 
   void updateProposalStatus(
@@ -1139,13 +1303,18 @@ class CzytellaProvider with ChangeNotifier {
     _pendingVerificationEmail = null;
     _loadUserScopedShelfAndWishlist(prefs);
     _loadReadNotificationIds(prefs);
+    _loadReadConversationCounts(prefs);
     _loadCart(prefs);
-    if (wasDifferentUser) _conversations = [];
+    if (wasDifferentUser) {
+      _conversations = [];
+      _syncedConversationIds.clear();
+    }
     _recalculateListingOwnership();
     _syncUserBooksWithListings();
     await _saveState();
     notifyListeners();
     _syncConversationsWithBackend();
+    _startChatSse();
     _syncWithBackendListings();
     loadNotifications();
     loadOrders();
@@ -1451,6 +1620,8 @@ class CzytellaProvider with ChangeNotifier {
       unawaited(PushNotificationService.instance.unregisterCurrentUser(previousEmail));
     }
     _currentUser = null;
+    _stopChatSse();
+    _syncedConversationIds.clear();
     _hasCompletedInitialConversationSync = false;
     _activeConversationId = null;
     _selectedChatConversationId = null;
@@ -1462,6 +1633,7 @@ class CzytellaProvider with ChangeNotifier {
     _sellerOrders = [];
     final prefs = await SharedPreferences.getInstance();
     _loadReadNotificationIds(prefs);
+    _loadReadConversationCounts(prefs);
     _loadCart(prefs);
     await prefs.remove('czytella_user_profile');
     await prefs.setBool('czytella_is_logged_in', false);
@@ -1641,6 +1813,32 @@ class CzytellaProvider with ChangeNotifier {
   void _loadReadNotificationIds(SharedPreferences prefs) {
     _readNotificationIds =
         (prefs.getStringList(_readNotificationsPrefKey) ?? []).toSet();
+  }
+
+  void _loadReadConversationCounts(SharedPreferences prefs) {
+    final raw = prefs.getString(_readChatsPrefKey);
+    if (raw == null || raw.isEmpty) {
+      _readConversationIncomingCounts = {};
+      return;
+    }
+    try {
+      final decoded = json.decode(raw) as Map<String, dynamic>;
+      _readConversationIncomingCounts = decoded.map(
+        (k, v) => MapEntry(k, (v as num).toInt()),
+      );
+    } catch (_) {
+      _readConversationIncomingCounts = {};
+    }
+  }
+
+  Future<void> _saveReadConversationCounts() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _readChatsPrefKey,
+        json.encode(_readConversationIncomingCounts),
+      );
+    } catch (_) {}
   }
 
   Future<void> _saveReadNotificationIds() async {
@@ -1827,6 +2025,7 @@ class CzytellaProvider with ChangeNotifier {
       // Load per-user shelf and wishlist
       _loadUserScopedShelfAndWishlist(prefs);
       _loadReadNotificationIds(prefs);
+      _loadReadConversationCounts(prefs);
       _loadCart(prefs);
 
       // Conversations
@@ -1846,6 +2045,7 @@ class CzytellaProvider with ChangeNotifier {
       _syncWithBackendListings();
       if (_currentUser != null) {
         _syncConversationsWithBackend();
+        _startChatSse();
         loadOrders();
       }
     }
@@ -1862,20 +2062,31 @@ class CzytellaProvider with ChangeNotifier {
 
       final merged = <ChatConversation>[];
       final pendingNotifications = <InAppNotificationItem>[];
+      bool readCountsUpdated = false;
       for (final rc in remoteConvs) {
+        _syncedConversationIds.add(rc.id);
         final existingIdx = _conversations.indexWhere((c) => c.id == rc.id);
+        final totalIncoming = rc.messages.where((m) => !m.isMe).length;
+        final isActive = rc.id == _activeConversationId;
+        if (isActive && (_readConversationIncomingCounts[rc.id] ?? 0) < totalIncoming) {
+          _readConversationIncomingCounts[rc.id] = totalIncoming;
+          readCountsUpdated = true;
+        }
+        final readIncoming = _readConversationIncomingCounts[rc.id] ?? 0;
+        final unread = isActive
+            ? 0
+            : (totalIncoming - readIncoming).clamp(0, totalIncoming);
+
         if (existingIdx != -1) {
           final existing = _conversations[existingIdx];
-          int unread = existing.unreadCount;
           if (rc.messages.length > existing.messages.length) {
             final newIncomingMsgs = rc.messages
                 .skip(existing.messages.length)
                 .where((m) => !m.isMe)
                 .toList();
-            unread += newIncomingMsgs.length;
             if (_hasCompletedInitialConversationSync &&
                 newIncomingMsgs.isNotEmpty &&
-                rc.id != _activeConversationId) {
+                !isActive) {
               final latest = newIncomingMsgs.last;
               pendingNotifications.add(InAppNotificationItem(
                 id: latest.id.isNotEmpty ? latest.id : '${rc.id}_${rc.messages.length}',
@@ -1895,7 +2106,8 @@ class CzytellaProvider with ChangeNotifier {
           final incomingMsgs = rc.messages.where((m) => !m.isMe).toList();
           if (_hasCompletedInitialConversationSync &&
               incomingMsgs.isNotEmpty &&
-              rc.id != _activeConversationId) {
+              !isActive &&
+              unread > 0) {
             final latest = incomingMsgs.last;
             pendingNotifications.add(InAppNotificationItem(
               id: latest.id.isNotEmpty ? latest.id : '${rc.id}_${rc.messages.length}',
@@ -1910,9 +2122,12 @@ class CzytellaProvider with ChangeNotifier {
             ));
           }
           merged.add(rc.copyWith(
-            unreadCount: incomingMsgs.length,
+            unreadCount: unread,
           ));
         }
+      }
+      if (readCountsUpdated) {
+        unawaited(_saveReadConversationCounts());
       }
       _hasCompletedInitialConversationSync = true;
 

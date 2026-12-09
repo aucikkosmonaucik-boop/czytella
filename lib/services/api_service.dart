@@ -765,6 +765,12 @@ class ApiService {
 
   // ── Chat & Messages API ────────────────────────────────────────────────────
 
+  /// Build SSE stream URI for real-time chat updates
+  static Uri getChatStreamUri(String userId) {
+    final cleanId = Uri.encodeQueryComponent(userId);
+    return _getUri('/api/conversations/stream?userId=$cleanId');
+  }
+
   /// Fetch all conversations and messages for the logged-in user
   static Future<List<ChatConversation>> fetchConversations(String userId) async {
     try {
