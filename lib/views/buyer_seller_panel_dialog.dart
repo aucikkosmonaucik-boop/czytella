@@ -180,17 +180,64 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
             _buildHeader(context, provider, isDark),
             if (!provider.isAuthenticated)
               Expanded(child: _buildUnauthenticated(context))
-            else ...[
+            else if (_roleIndex == 0) ...[
               _buildSubTabBar(provider, theme, isDark),
               Expanded(
-                child: _roleIndex == 0
-                    ? (_buyerTab == 0
-                        ? _buildBuyerOrdersTab(context, provider, theme, isDark)
-                        : _buildWatchedListingsTab(
-                            context, provider, theme, isDark))
-                    : _buildSellerTabBody(context, provider, theme, isDark),
+                child: _buyerTab == 0
+                    ? _buildBuyerOrdersTab(context, provider, theme, isDark)
+                    : _buildWatchedListingsTab(
+                        context, provider, theme, isDark),
               ),
-            ],
+            ] else
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final isWide = constraints.maxWidth >= 620;
+                    if (isWide) {
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SizedBox(
+                            width: 225,
+                            child: _buildSellerVerticalTabBar(
+                              provider,
+                              theme,
+                              isDark,
+                              isSidebar: true,
+                            ),
+                          ),
+                          Expanded(
+                            child: _buildSellerTabBody(
+                              context,
+                              provider,
+                              theme,
+                              isDark,
+                            ),
+                          ),
+                        ],
+                      );
+                    }
+                    return Column(
+                      children: [
+                        _buildSellerVerticalTabBar(
+                          provider,
+                          theme,
+                          isDark,
+                          isSidebar: false,
+                        ),
+                        Expanded(
+                          child: _buildSellerTabBody(
+                            context,
+                            provider,
+                            theme,
+                            isDark,
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
           ],
         ),
       ),
@@ -341,47 +388,18 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
     ThemeData theme,
     bool isDark,
   ) {
-    final activeIdx = _roleIndex == 0 ? _buyerTab : _sellerTab;
-    final items = _roleIndex == 0
-        ? [
-            (
-              label: 'Historia zakupów',
-              icon: Icons.shopping_bag_outlined,
-              count: provider.orders.length,
-            ),
-            (
-              label: 'Obserwowane',
-              icon: Icons.favorite_border_rounded,
-              count: provider.favoritedListings.length,
-            ),
-          ]
-        : [
-            (
-              label: 'Zamówienia i wysyłki',
-              icon: Icons.local_shipping_outlined,
-              count: provider.sellerOrders.length,
-            ),
-            (
-              label: 'Moje ogłoszenia',
-              icon: Icons.menu_book_outlined,
-              count: provider.userListings.length,
-            ),
-            (
-              label: 'Zwroty i problemy',
-              icon: Icons.report_problem_outlined,
-              count: _disputeOrders(provider).length,
-            ),
-            (
-              label: 'Historia sprzedaży',
-              icon: Icons.bar_chart_rounded,
-              count: null as int?,
-            ),
-            (
-              label: 'Rozliczenia',
-              icon: Icons.account_balance_wallet_outlined,
-              count: null as int?,
-            ),
-          ];
+    final items = [
+      (
+        label: 'Historia zakupów',
+        icon: Icons.shopping_bag_outlined,
+        count: provider.orders.length,
+      ),
+      (
+        label: 'Obserwowane',
+        icon: Icons.favorite_border_rounded,
+        count: provider.favoritedListings.length,
+      ),
+    ];
 
     Widget buildTile(int i) {
       final item = items[i];
@@ -389,17 +407,9 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
         label: item.label,
         icon: item.icon,
         count: item.count,
-        selected: activeIdx == i,
+        selected: _buyerTab == i,
         isDark: isDark,
-        onTap: () {
-          setState(() {
-            if (_roleIndex == 0) {
-              _buyerTab = i;
-            } else {
-              _sellerTab = i;
-            }
-          });
-        },
+        onTap: () => setState(() => _buyerTab = i),
       );
     }
 
@@ -410,55 +420,78 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
         color: isDark ? Colors.white.withOpacity(0.03) : Colors.grey.shade100,
         border: Border(bottom: BorderSide(color: theme.dividerColor)),
       ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          if (_roleIndex == 0) {
-            return Row(
-              children: [
-                Expanded(child: buildTile(0)),
-                const SizedBox(width: 8),
-                Expanded(child: buildTile(1)),
-              ],
-            );
-          }
-          final isWide = constraints.maxWidth >= 660;
-          if (isWide) {
-            return Row(
-              children: [
-                for (int i = 0; i < items.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 8),
-                  Expanded(child: buildTile(i)),
-                ],
-              ],
-            );
-          }
-          return Column(
-            children: [
-              Row(
-                children: [
-                  Expanded(child: buildTile(0)),
-                  const SizedBox(width: 8),
-                  Expanded(child: buildTile(1)),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(child: buildTile(2)),
-                  const SizedBox(width: 8),
-                  Expanded(child: buildTile(3)),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(child: buildTile(4)),
-                ],
-              ),
-            ],
-          );
-        },
+      child: Row(
+        children: [
+          Expanded(child: buildTile(0)),
+          const SizedBox(width: 8),
+          Expanded(child: buildTile(1)),
+        ],
       ),
+    );
+  }
+
+  Widget _buildSellerVerticalTabBar(
+    CzytellaProvider provider,
+    ThemeData theme,
+    bool isDark, {
+    required bool isSidebar,
+  }) {
+    final items = [
+      (
+        label: 'Zamówienia i wysyłki',
+        icon: Icons.local_shipping_outlined,
+        count: provider.sellerOrders.length,
+      ),
+      (
+        label: 'Moje ogłoszenia',
+        icon: Icons.menu_book_outlined,
+        count: provider.userListings.length,
+      ),
+      (
+        label: 'Zwroty i problemy',
+        icon: Icons.report_problem_outlined,
+        count: _disputeOrders(provider).length,
+      ),
+      (
+        label: 'Historia sprzedaży',
+        icon: Icons.bar_chart_rounded,
+        count: null as int?,
+      ),
+      (
+        label: 'Rozliczenia',
+        icon: Icons.account_balance_wallet_outlined,
+        count: null as int?,
+      ),
+    ];
+
+    final tilesColumn = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (int i = 0; i < items.length; i++) ...[
+          if (i > 0) const SizedBox(height: 6),
+          _subTabTile(
+            label: items[i].label,
+            icon: items[i].icon,
+            count: items[i].count,
+            selected: _sellerTab == i,
+            isDark: isDark,
+            onTap: () => setState(() => _sellerTab = i),
+          ),
+        ],
+      ],
+    );
+
+    return Container(
+      width: isSidebar ? null : double.infinity,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: isDark ? Colors.white.withOpacity(0.03) : Colors.grey.shade100,
+        border: isSidebar
+            ? Border(right: BorderSide(color: theme.dividerColor))
+            : Border(bottom: BorderSide(color: theme.dividerColor)),
+      ),
+      child: isSidebar ? SingleChildScrollView(child: tilesColumn) : tilesColumn,
     );
   }
 
