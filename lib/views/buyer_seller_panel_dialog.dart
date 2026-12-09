@@ -1707,10 +1707,24 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
       }
     }
 
+    final myListings = provider.userListings;
+    final totalViews = myListings.fold<int>(0, (s, l) => s + l.viewsCount);
+    final totalFavorites =
+        myListings.fold<int>(0, (s, l) => s + l.favoritesCount);
+    final totalMessages =
+        provider.conversations.fold<int>(0, (s, c) => s + c.messages.length);
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         _buildStripeConnectCard(provider, isDark),
+        const SizedBox(height: 12),
+        _buildSalesPerformanceCard(
+          totalViews: totalViews,
+          totalFavorites: totalFavorites,
+          totalMessages: totalMessages,
+          isDark: isDark,
+        ),
         const SizedBox(height: 12),
         LayoutBuilder(
           builder: (context, constraints) {
@@ -2540,6 +2554,122 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                 ),
               ),
           ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSalesPerformanceCard({
+    required int totalViews,
+    required int totalFavorites,
+    required int totalMessages,
+    required bool isDark,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isDark ? Colors.white.withOpacity(0.04) : Colors.white,
+        borderRadius: BorderRadius.zero,
+        border: Border.all(
+          color: isDark ? Colors.grey.shade800 : Colors.grey.shade300,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.insights_rounded,
+                size: 18,
+                color: isDark ? Colors.green.shade400 : const Color(0xFFE4002B),
+              ),
+              const SizedBox(width: 8),
+              const Text(
+                'Jak mi idzie sprzedaż?',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _performanceStatTile(
+                  icon: Icons.visibility_outlined,
+                  color: Colors.blue.shade600,
+                  value: '$totalViews',
+                  label: 'Wyświetlenia',
+                  isDark: isDark,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _performanceStatTile(
+                  icon: Icons.favorite,
+                  color: Colors.red.shade500,
+                  value: '$totalFavorites',
+                  label: 'Obserwowane',
+                  isDark: isDark,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _performanceStatTile(
+                  icon: Icons.chat_bubble_outline,
+                  color: Colors.teal.shade600,
+                  value: '$totalMessages',
+                  label: 'Wiadomości',
+                  isDark: isDark,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _performanceStatTile({
+    required IconData icon,
+    required Color color,
+    required String value,
+    required String label,
+    required bool isDark,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      decoration: BoxDecoration(
+        color: isDark
+            ? Colors.white.withOpacity(0.03)
+            : color.withOpacity(0.05),
+        borderRadius: BorderRadius.zero,
+        border: Border.all(color: color.withOpacity(0.25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, color: color, size: 18),
+              const SizedBox(width: 6),
+              Text(
+                value,
+                style: TextStyle(
+                  fontWeight: FontWeight.w900,
+                  fontSize: 16,
+                  color: color,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
         ],
       ),
     );
