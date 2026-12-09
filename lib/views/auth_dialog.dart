@@ -579,59 +579,26 @@ class _AuthDialogState extends State<AuthDialog>
                 return null;
               },
             ),
-            Row(
-              children: [
-                Expanded(
-                  child: InkWell(
-                    onTap: () => setState(() => _stayLoggedIn = !_stayLoggedIn),
-                    borderRadius: BorderRadius.circular(8),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: Checkbox(
-                              value: _stayLoggedIn,
-                              onChanged: (val) =>
-                                  setState(() => _stayLoggedIn = val ?? true),
-                              materialTapTargetSize:
-                                  MaterialTapTargetSize.shrinkWrap,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          const Flexible(
-                            child: Text(
-                              'Pozostań zalogowany',
-                              style: TextStyle(fontSize: 13),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () {
-                    setState(() {
-                      _awaitingPasswordReset = true;
-                      _resetCodeSent = false;
-                      _authErrorMessage = null;
-                      _resetCodeController.clear();
-                      _resetPasswordController.clear();
-                      if (_loginEmailController.text.trim().isNotEmpty) {
-                        _resetEmailController.text =
-                            _loginEmailController.text.trim();
-                      }
-                    });
-                  },
-                  child: const Text('Nie pamiętasz hasła?'),
-                ),
-              ],
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: () {
+                  setState(() {
+                    _awaitingPasswordReset = true;
+                    _resetCodeSent = false;
+                    _authErrorMessage = null;
+                    _resetCodeController.clear();
+                    _resetPasswordController.clear();
+                    if (_loginEmailController.text.trim().isNotEmpty) {
+                      _resetEmailController.text =
+                          _loginEmailController.text.trim();
+                    }
+                  });
+                },
+                child: const Text('Nie pamiętasz hasła?'),
+              ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 6),
 
             // Submit Button
             FilledButton.icon(
@@ -657,7 +624,43 @@ class _AuthDialogState extends State<AuthDialog>
               ),
               onPressed: _loginLoading ? null : _handleLogin,
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 10),
+
+            // Stay logged in
+            Center(
+              child: InkWell(
+                onTap: () => setState(() => _stayLoggedIn = !_stayLoggedIn),
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: Checkbox(
+                          value: _stayLoggedIn,
+                          onChanged: (val) =>
+                              setState(() => _stayLoggedIn = val ?? true),
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      const Text(
+                        'Pozostań zalogowany',
+                        style: TextStyle(fontSize: 13),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
 
             // Switch to register tab
             Center(
