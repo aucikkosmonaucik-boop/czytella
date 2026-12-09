@@ -48,17 +48,27 @@ test('sanitizeUserProfile strips sensitive auth fields', () => {
     verification_code: '123456',
     verificationExpiresAt: '2026-01-01',
     verification_expires_at: '2026-01-01',
+    twoFactorSecret: 'SECRET123',
+    two_factor_secret: 'SECRET123',
+    twoFactorPendingSecret: 'PENDING123',
+    two_factor_pending_secret: 'PENDING123',
+    twoFactorEnabled: true,
     isVerified: true,
   });
 
   assert.equal(clean.id, 'user_1');
   assert.equal(clean.isVerified, true);
+  assert.equal(clean.twoFactorEnabled, true);
   assert.equal('passwordHash' in clean, false);
   assert.equal('password_hash' in clean, false);
   assert.equal('verificationCode' in clean, false);
   assert.equal('verification_code' in clean, false);
   assert.equal('verificationExpiresAt' in clean, false);
   assert.equal('verification_expires_at' in clean, false);
+  assert.equal('twoFactorSecret' in clean, false);
+  assert.equal('two_factor_secret' in clean, false);
+  assert.equal('twoFactorPendingSecret' in clean, false);
+  assert.equal('two_factor_pending_secret' in clean, false);
 });
 
 test('buildSwissEmailHtml uses Swiss palette and escapes dynamic values', () => {

@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../models/user_profile.dart';
@@ -593,6 +595,498 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
           _savedAddresses.add(result);
         }
       });
+    }
+  }
+
+  Future<void> _showTwoFactorDialog(UserProfile profile) async {
+    if (profile.twoFactorEnabled) {
+      await _showDisableTwoFactorDialog(profile);
+    } else {
+      await _showEnableTwoFactorDialog(profile);
+    }
+  }
+
+  Future<void> _showEnableTwoFactorDialog(UserProfile profile) async {
+    final passwordCtrl = TextEditingController();
+    final codeCtrl = TextEditingController();
+    bool obscurePassword = true;
+    bool isLoading = false;
+    String? errorText;
+    String? secret;
+    String? qrCodeDataUrl;
+    bool secretCopied = false;
+
+    final enabled = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dCtx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final theme = Theme.of(ctx);
+          final isDark = theme.brightness == Brightness.dark;
+          Uint8List? qrBytes;
+          if (qrCodeDataUrl != null && qrCodeDataUrl!.contains(',')) {
+            try {
+              qrBytes = base64Decode(qrCodeDataUrl!.split(',').last);
+            } catch (_) {
+              qrBytes = null;
+            }
+          }
+
+          return AlertDialog(
+            shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+            title: const Row(
+              children: [
+                Icon(Icons.security_rounded, color: Color(0xFFE4002B)),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Weryfikacja dwuetapowa (2FA)',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+            content: SizedBox(
+              width: 420,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Zabezpiecz konto ${profile.email} kodami jednorazowymi z aplikacji Google Authenticator.',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: isDark
+                            ? Colors.grey.shade400
+                            : Colors.grey.shade700,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    if (secret == null) ...[
+                      TextField(
+                        controller: passwordCtrl,
+                        obscureText: obscurePassword,
+                        decoration: InputDecoration(
+                          labelText: 'Potwierdź obecne hasło *',
+                          border: const OutlineInputBorder(
+                              borderRadius: BorderRadius.zero),
+                          isDense: true,
+                          prefixIcon: const Icon(Icons.lock_outline),
+                          suffixIcon: IconButton(
+                            icon: Icon(obscurePassword
+                                ? Icons.visibility_off_outlined
+                                : Icons.visibility_outlined),
+                            onPressed: () => setDialogState(
+                                () => obscurePassword = !obscurePassword),
+                          ),
+                        ),
+                      ),
+                    ] else ...[
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? const Color(0xFF1A1A1D)
+                              : const Color(0xFFF7F7F8),
+                          border: Border.all(
+                            color: isDark
+                                ? Colors.grey.shade800
+                                : const Color(0xFFE2E2E6),
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            const Text(
+                              '1. Zeskanuj kod QR w aplikacji Google Authenticator:',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                  fontSize: 12.5, fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 12),
+                            if (qrBytes != null)
+                              Container(
+                                color: Colors.white,
+                                padding: const EdgeInsets.all(8),
+                                child: Image.memory(
+                                  qrBytes,
+                                  width: 180,
+                                  height: 180,
+                                  fit: BoxFit.contain,
+                                ),
+                              ),
+                            const SizedBox(height: 12),
+                            const Text(
+                              'Lub wpisz klucz ręcznie:',
+                              style: TextStyle(fontSize: 11.5),
+                            ),
+                            const SizedBox(height: 6),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Flexible(
+                                  child: SelectableText(
+                                    secret!,
+                                    style: const TextStyle(
+                                      fontFamily: 'monospace',
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.bold,
+                                      letterSpacing: 1.2,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                IconButton(
+                                  tooltip: 'Kopiuj klucz',
+                                  icon: Icon(
+                                    secretCopied
+                                        ? Icons.check_rounded
+                                        : Icons.copy_rounded,
+                                    size: 18,
+                                    color: secretCopied
+                                        ? Colors.green
+                                        : const Color(0xFFE4002B),
+                                  ),
+                                  onPressed: () async {
+                                    await Clipboard.setData(
+                                        ClipboardData(text: secret!));
+                                    setDialogState(() => secretCopied = true);
+                                  },
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      const Text(
+                        '2. Wpisz 6-cyfrowy kod wygenerowany w aplikacji:',
+                        style: TextStyle(
+                            fontSize: 12.5, fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: codeCtrl,
+                        keyboardType: TextInputType.number,
+                        maxLength: 6,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 6,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Kod z Google Authenticator *',
+                          hintText: '123456',
+                          counterText: '',
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.zero),
+                          isDense: true,
+                        ),
+                      ),
+                    ],
+                    if (errorText != null) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? Colors.red.shade900.withOpacity(0.25)
+                              : Colors.red.shade50,
+                          border: Border.all(color: Colors.red.shade300),
+                        ),
+                        child: Text(
+                          errorText!,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: isDark
+                                ? Colors.red.shade200
+                                : Colors.red.shade800,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: isLoading ? null : () => Navigator.of(dCtx).pop(false),
+                child: const Text('Anuluj'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFE4002B),
+                  foregroundColor: Colors.white,
+                  shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.zero),
+                ),
+                onPressed: isLoading
+                    ? null
+                    : () async {
+                        final provider = context.read<CzytellaProvider>();
+                        if (secret == null) {
+                          if (passwordCtrl.text.isEmpty) {
+                            setDialogState(
+                                () => errorText = 'Podaj obecne hasło.');
+                            return;
+                          }
+                          setDialogState(() {
+                            isLoading = true;
+                            errorText = null;
+                          });
+                          final setup = await provider.setupTwoFactor(
+                            password: passwordCtrl.text,
+                          );
+                          if (!ctx.mounted) return;
+                          if (setup.success && setup.secret != null) {
+                            setDialogState(() {
+                              isLoading = false;
+                              secret = setup.secret;
+                              qrCodeDataUrl = setup.qrCodeDataUrl;
+                            });
+                          } else {
+                            setDialogState(() {
+                              isLoading = false;
+                              errorText = setup.error ??
+                                  'Nie udało się wygenerować klucza 2FA.';
+                            });
+                          }
+                        } else {
+                          final code =
+                              codeCtrl.text.replaceAll(RegExp(r'\s+'), '');
+                          if (code.length != 6) {
+                            setDialogState(() => errorText =
+                                'Wpisz 6-cyfrowy kod z Google Authenticator.');
+                            return;
+                          }
+                          setDialogState(() {
+                            isLoading = true;
+                            errorText = null;
+                          });
+                          final ok = await provider.enableTwoFactor(code: code);
+                          if (!ctx.mounted) return;
+                          if (ok) {
+                            Navigator.of(dCtx).pop(true);
+                          } else {
+                            setDialogState(() {
+                              isLoading = false;
+                              errorText = provider.lastAuthError ??
+                                  'Nieprawidłowy kod z Google Authenticator.';
+                            });
+                          }
+                        }
+                      },
+                child: isLoading
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: Colors.white),
+                      )
+                    : Text(secret == null ? 'Dalej' : 'Aktywuj 2FA'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+
+    passwordCtrl.dispose();
+    codeCtrl.dispose();
+
+    if (enabled == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Weryfikacja dwuetapowa (Google Authenticator) została włączona.'),
+          backgroundColor: Color(0xFF0A0A0B),
+        ),
+      );
+    }
+  }
+
+  Future<void> _showDisableTwoFactorDialog(UserProfile profile) async {
+    final passwordCtrl = TextEditingController();
+    final codeCtrl = TextEditingController();
+    bool obscurePassword = true;
+    bool isLoading = false;
+    String? errorText;
+
+    final disabled = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dCtx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final theme = Theme.of(ctx);
+          final isDark = theme.brightness == Brightness.dark;
+          return AlertDialog(
+            shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+            title: const Row(
+              children: [
+                Icon(Icons.no_encryption_gmailerrorred_outlined,
+                    color: Color(0xFFE4002B)),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Wyłącz weryfikację 2FA',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+            content: SizedBox(
+              width: 400,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Aby wyłączyć Google Authenticator dla konta ${profile.email}, podaj obecne hasło oraz aktualny 6-cyfrowy kod z aplikacji.',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: isDark
+                            ? Colors.grey.shade400
+                            : Colors.grey.shade700,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: passwordCtrl,
+                      obscureText: obscurePassword,
+                      decoration: InputDecoration(
+                        labelText: 'Obecne hasło *',
+                        border: const OutlineInputBorder(
+                            borderRadius: BorderRadius.zero),
+                        isDense: true,
+                        prefixIcon: const Icon(Icons.lock_outline),
+                        suffixIcon: IconButton(
+                          icon: Icon(obscurePassword
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined),
+                          onPressed: () => setDialogState(
+                              () => obscurePassword = !obscurePassword),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: codeCtrl,
+                      keyboardType: TextInputType.number,
+                      maxLength: 6,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 6,
+                      ),
+                      decoration: const InputDecoration(
+                        labelText: 'Kod z Google Authenticator *',
+                        hintText: '123456',
+                        counterText: '',
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.zero),
+                        isDense: true,
+                      ),
+                    ),
+                    if (errorText != null) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? Colors.red.shade900.withOpacity(0.25)
+                              : Colors.red.shade50,
+                          border: Border.all(color: Colors.red.shade300),
+                        ),
+                        child: Text(
+                          errorText!,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: isDark
+                                ? Colors.red.shade200
+                                : Colors.red.shade800,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: isLoading ? null : () => Navigator.of(dCtx).pop(false),
+                child: const Text('Anuluj'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFE4002B),
+                  foregroundColor: Colors.white,
+                  shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.zero),
+                ),
+                onPressed: isLoading
+                    ? null
+                    : () async {
+                        if (passwordCtrl.text.isEmpty) {
+                          setDialogState(
+                              () => errorText = 'Podaj obecne hasło.');
+                          return;
+                        }
+                        final code =
+                            codeCtrl.text.replaceAll(RegExp(r'\s+'), '');
+                        if (code.length != 6) {
+                          setDialogState(() => errorText =
+                              'Wpisz 6-cyfrowy kod z Google Authenticator.');
+                          return;
+                        }
+                        setDialogState(() {
+                          isLoading = true;
+                          errorText = null;
+                        });
+                        final provider = context.read<CzytellaProvider>();
+                        final ok = await provider.disableTwoFactor(
+                          password: passwordCtrl.text,
+                          code: code,
+                        );
+                        if (!ctx.mounted) return;
+                        if (ok) {
+                          Navigator.of(dCtx).pop(true);
+                        } else {
+                          setDialogState(() {
+                            isLoading = false;
+                            errorText = provider.lastAuthError ??
+                                'Nie udało się wyłączyć 2FA.';
+                          });
+                        }
+                      },
+                child: isLoading
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: Colors.white),
+                      )
+                    : const Text('Wyłącz 2FA'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+
+    passwordCtrl.dispose();
+    codeCtrl.dispose();
+
+    if (disabled == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Weryfikacja dwuetapowa (2FA) została wyłączona.'),
+          backgroundColor: Color(0xFF0A0A0B),
+        ),
+      );
     }
   }
 
@@ -2116,6 +2610,47 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                       trailing: const Icon(Icons.arrow_forward_ios_rounded,
                           size: 14),
                       onTap: () => _showChangePasswordDialog(profile),
+                    ),
+                    const SizedBox(height: 10),
+                    ListTile(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.zero,
+                        side: BorderSide(
+                            color: theme.brightness == Brightness.dark
+                                ? Colors.grey.shade800
+                                : Colors.grey.shade200),
+                      ),
+                      leading: Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: profile.twoFactorEnabled
+                              ? (theme.brightness == Brightness.dark
+                                  ? Colors.green.shade900.withOpacity(0.35)
+                                  : Colors.green.shade50)
+                              : (theme.brightness == Brightness.dark
+                                  ? Colors.grey.shade900
+                                  : Colors.grey.shade100),
+                          borderRadius: BorderRadius.zero,
+                        ),
+                        child: Icon(
+                          profile.twoFactorEnabled
+                              ? Icons.verified_user_rounded
+                              : Icons.security_rounded,
+                          color: profile.twoFactorEnabled
+                              ? Colors.green.shade600
+                              : const Color(0xFFE4002B),
+                        ),
+                      ),
+                      title: const Text('Weryfikacja dwuetapowa (2FA)',
+                          style: TextStyle(fontWeight: FontWeight.bold)),
+                      subtitle: Text(
+                          profile.twoFactorEnabled
+                              ? 'Włączona • Google Authenticator'
+                              : 'Wyłączona • Zabezpiecz konto aplikacją Google Authenticator',
+                          style: const TextStyle(fontSize: 12)),
+                      trailing: const Icon(Icons.arrow_forward_ios_rounded,
+                          size: 14),
+                      onTap: () => _showTwoFactorDialog(profile),
                     ),
                     const SizedBox(height: 10),
                     ListTile(

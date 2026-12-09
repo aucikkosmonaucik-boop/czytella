@@ -108,6 +108,7 @@ class UserProfile {
   final bool isAdmin;
   final bool isBlocked;
   final bool isVerified;
+  final bool twoFactorEnabled;
   final String? phone;
   final String? shippingAddress;
   final String? bankAccountNumber;
@@ -151,6 +152,7 @@ class UserProfile {
     this.isAdmin = false,
     this.isBlocked = false,
     this.isVerified = false,
+    this.twoFactorEnabled = false,
     this.phone,
     this.shippingAddress,
     this.bankAccountNumber,
@@ -204,6 +206,7 @@ class UserProfile {
     bool? isAdmin,
     bool? isBlocked,
     bool? isVerified,
+    bool? twoFactorEnabled,
     String? phone,
     String? shippingAddress,
     String? bankAccountNumber,
@@ -241,6 +244,7 @@ class UserProfile {
       isAdmin: isAdmin ?? this.isAdmin,
       isBlocked: isBlocked ?? this.isBlocked,
       isVerified: isVerified ?? this.isVerified,
+      twoFactorEnabled: twoFactorEnabled ?? this.twoFactorEnabled,
       phone: phone ?? this.phone,
       shippingAddress: shippingAddress ?? this.shippingAddress,
       bankAccountNumber: bankAccountNumber ?? this.bankAccountNumber,
@@ -287,6 +291,7 @@ class UserProfile {
       'isAdmin': isSuperAdmin,
       'isBlocked': isBlocked,
       'isVerified': isVerified,
+      'twoFactorEnabled': twoFactorEnabled,
       'phone': phone,
       'shippingAddress': shippingAddress,
       'bankAccountNumber': bankAccountNumber,
@@ -332,6 +337,7 @@ class UserProfile {
       isAdmin: isSuper || (json['isAdmin'] as bool? ?? false),
       isBlocked: isSuper ? false : (json['isBlocked'] as bool? ?? false),
       isVerified: json['isVerified'] as bool? ?? false,
+      twoFactorEnabled: json['twoFactorEnabled'] as bool? ?? false,
       phone: json['phone'] as String?,
       shippingAddress: json['shippingAddress'] as String?,
       bankAccountNumber: json['bankAccountNumber'] as String?,

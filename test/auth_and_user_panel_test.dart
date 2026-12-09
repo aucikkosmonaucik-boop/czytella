@@ -99,6 +99,32 @@ http.Client _createMockAuthClient() {
           'email': email,
         }, 403);
       }
+      if (user['twoFactorEnabled'] == true) {
+        final totpCode = (body['totpCode'] as String? ?? '').trim();
+        if (totpCode.isEmpty) {
+          return _jsonRes({
+            'error': 'Wpisz 6-cyfrowy kod z aplikacji Google Authenticator.',
+            'code': 'TWO_FACTOR_REQUIRED',
+            'requiresTwoFactor': true,
+            'email': email,
+          }, 403);
+        }
+        if (totpCode != '654321') {
+          loginHistory.insert(0, {
+            'id': 'lh_${loginHistory.length + 1}',
+            'email': email,
+            'ipAddress': '127.0.0.1',
+            'deviceLabel': 'Chrome • Windows',
+            'userAgent': 'Mozilla/5.0',
+            'status': 'failed',
+            'createdAt': DateTime.now().toIso8601String(),
+          });
+          return _jsonRes({
+            'error': 'Nieprawidłowy kod z Google Authenticator.',
+            'code': 'INVALID_TOTP_CODE',
+          }, 401);
+        }
+      }
       loginHistory.insert(0, {
         'id': 'lh_${loginHistory.length + 1}',
         'email': email,
@@ -108,6 +134,56 @@ http.Client _createMockAuthClient() {
         'status': 'success',
         'createdAt': DateTime.now().toIso8601String(),
       });
+      return _jsonRes({'success': true, 'user': user}, 200);
+    }
+
+    if (path == '/api/auth/2fa/setup') {
+      final email = (body['email'] as String).trim().toLowerCase();
+      final password = body['password'] as String? ?? '';
+      final user = users[email];
+      if (user == null || user['password'] != password) {
+        return _jsonRes({'error': 'Nieprawidłowe obecne hasło.'}, 401);
+      }
+      return _jsonRes({
+        'success': true,
+        'secret': 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',
+        'otpauthUrl':
+            'otpauth://totp/Czytella:$email?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Czytella',
+        'qrCodeDataUrl':
+            'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      }, 200);
+    }
+
+    if (path == '/api/auth/2fa/enable') {
+      final email = (body['email'] as String).trim().toLowerCase();
+      final code = (body['code'] as String? ?? '').trim();
+      final user = users[email];
+      if (user == null) {
+        return _jsonRes({'error': 'Nie znaleziono konta.'}, 404);
+      }
+      if (code != '654321') {
+        return _jsonRes({
+          'error': 'Nieprawidłowy kod z Google Authenticator. Spróbuj ponownie.',
+        }, 401);
+      }
+      user['twoFactorEnabled'] = true;
+      return _jsonRes({'success': true, 'user': user}, 200);
+    }
+
+    if (path == '/api/auth/2fa/disable') {
+      final email = (body['email'] as String).trim().toLowerCase();
+      final password = body['password'] as String? ?? '';
+      final code = (body['code'] as String? ?? '').trim();
+      final user = users[email];
+      if (user == null || user['password'] != password) {
+        return _jsonRes({'error': 'Nieprawidłowe obecne hasło.'}, 401);
+      }
+      if (code != '654321') {
+        return _jsonRes({
+          'error': 'Podaj poprawny 6-cyfrowy kod z Google Authenticator.',
+        }, 401);
+      }
+      user['twoFactorEnabled'] = false;
       return _jsonRes({'success': true, 'user': user}, 200);
     }
 
@@ -750,6 +826,89 @@ void main() {
     expect(find.text('Udane logowanie'), findsOneWidget);
     expect(find.text('Chrome • Windows'), findsOneWidget);
     expect(find.text('IP: 127.0.0.1'), findsOneWidget);
+  });
+
+  testWidgets('2FA setup, login challenge in AuthDialog, and disable flow',
+      (WidgetTester tester) async {
+    final provider = CzytellaProvider();
+    await provider.register(
+      name: 'Tomek',
+      email: 'tomek@czytella.pl',
+      password: 'password123',
+      city: 'Kraków',
+    );
+    await provider.verifyEmail(email: 'tomek@czytella.pl', code: '123456');
+
+    expect(provider.currentUser?.twoFactorEnabled, isFalse);
+
+    // 1. Setup 2FA fails with wrong password
+    final badSetup = await provider.setupTwoFactor(password: 'wrong');
+    expect(badSetup.success, isFalse);
+
+    // 2. Setup 2FA succeeds with valid password
+    final setup = await provider.setupTwoFactor(password: 'password123');
+    expect(setup.success, isTrue);
+    expect(setup.secret, 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ');
+    expect(setup.qrCodeDataUrl, startsWith('data:image/png;base64,'));
+
+    // 3. Enable 2FA fails with wrong code, succeeds with valid code
+    expect(await provider.enableTwoFactor(code: '000000'), isFalse);
+    expect(await provider.enableTwoFactor(code: '654321'), isTrue);
+    expect(provider.currentUser?.twoFactorEnabled, isTrue);
+
+    // 4. Logout and test AuthDialog 2FA step
+    await provider.logout();
+    expect(provider.currentUser, isNull);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: provider,
+        child: const MaterialApp(
+          home: Scaffold(
+            body: AuthDialog(initialTabIndex: 0),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Adres e-mail'),
+      'tomek@czytella.pl',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Hasło'),
+      'password123',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Zaloguj się'));
+    await tester.pumpAndSettle();
+
+    // Should now show Google Authenticator 2FA step
+    expect(find.text('Weryfikacja dwuetapowa (2FA)'), findsOneWidget);
+    expect(
+      find.widgetWithText(TextFormField, 'Kod z Google Authenticator (6 cyfr)'),
+      findsOneWidget,
+    );
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Kod z Google Authenticator (6 cyfr)'),
+      '654321',
+    );
+    await tester.tap(
+      find.widgetWithText(FilledButton, 'Potwierdź i zaloguj się'),
+    );
+    await tester.pumpAndSettle();
+
+    expect(provider.currentUser, isNotNull);
+    expect(provider.currentUser?.email, 'tomek@czytella.pl');
+    expect(provider.currentUser?.twoFactorEnabled, isTrue);
+
+    // 5. Disable 2FA
+    expect(
+      await provider.disableTwoFactor(password: 'password123', code: '654321'),
+      isTrue,
+    );
+    expect(provider.currentUser?.twoFactorEnabled, isFalse);
   });
 }
 

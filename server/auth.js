@@ -198,9 +198,17 @@ function sanitizeUserProfile(profile) {
     verification_code,
     verificationExpiresAt,
     verification_expires_at,
+    twoFactorSecret,
+    two_factor_secret,
+    twoFactorPendingSecret,
+    two_factor_pending_secret,
+    two_factor_enabled,
     ...safe
   } = profile;
-  return safe;
+  return {
+    ...safe,
+    twoFactorEnabled: Boolean(safe.twoFactorEnabled ?? two_factor_enabled ?? false),
+  };
 }
 
 function extractClientIp(req) {

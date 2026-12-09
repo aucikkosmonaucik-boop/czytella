@@ -13,6 +13,7 @@ import '../models/login_history_entry.dart';
 class AuthApiResult {
   final bool success;
   final bool requiresVerification;
+  final bool requiresTwoFactor;
   final String? email;
   final String? error;
   final String? code;
@@ -22,11 +23,28 @@ class AuthApiResult {
   const AuthApiResult({
     required this.success,
     this.requiresVerification = false,
+    this.requiresTwoFactor = false,
     this.email,
     this.error,
     this.code,
     this.message,
     this.user,
+  });
+}
+
+class TwoFactorSetupResult {
+  final bool success;
+  final String? secret;
+  final String? otpauthUrl;
+  final String? qrCodeDataUrl;
+  final String? error;
+
+  const TwoFactorSetupResult({
+    required this.success,
+    this.secret,
+    this.otpauthUrl,
+    this.qrCodeDataUrl,
+    this.error,
   });
 }
 
@@ -377,17 +395,22 @@ class ApiService {
     }
   }
 
-  /// Authenticate a verified reader account with email and password
+  /// Authenticate a verified reader account with email and password (and optional 2FA TOTP code)
   static Future<AuthApiResult> loginAccount({
     required String email,
     required String password,
+    String? totpCode,
   }) async {
     try {
       final uri = _getUri('/api/auth/login');
-      final res = await _postJson(uri, {
+      final payload = <String, dynamic>{
         'email': email,
         'password': password,
-      });
+      };
+      if (totpCode != null && totpCode.trim().isNotEmpty) {
+        payload['totpCode'] = totpCode.trim();
+      }
+      final res = await _postJson(uri, payload);
       final Map<String, dynamic> data =
           json.decode(utf8.decode(res.bodyBytes));
       if (res.statusCode == 200 && data['user'] != null) {
@@ -399,6 +422,8 @@ class ApiService {
       return AuthApiResult(
         success: false,
         requiresVerification: data['code'] == 'EMAIL_NOT_VERIFIED',
+        requiresTwoFactor: data['requiresTwoFactor'] == true ||
+            data['code'] == 'TWO_FACTOR_REQUIRED',
         email: data['email'] as String?,
         error: data['error'] as String? ?? 'Nieprawidłowy e-mail lub hasło.',
         code: data['code'] as String?,
@@ -505,6 +530,114 @@ class ApiService {
       );
     } catch (e) {
       debugPrint('ApiService.changePassword error: $e');
+      return const AuthApiResult(
+        success: false,
+        error: 'Brak połączenia z serwerem. Spróbuj ponownie za chwilę.',
+      );
+    }
+  }
+
+  /// Start 2FA (Google Authenticator) setup by generating a TOTP secret and QR code
+  static Future<TwoFactorSetupResult> setupTwoFactor({
+    required String email,
+    required String password,
+  }) async {
+    try {
+      final uri = _getUri('/api/auth/2fa/setup');
+      final res = await _postJson(uri, {
+        'email': email,
+        'password': password,
+      });
+      final Map<String, dynamic> data =
+          json.decode(utf8.decode(res.bodyBytes));
+      if (res.statusCode == 200 && data['success'] == true) {
+        return TwoFactorSetupResult(
+          success: true,
+          secret: data['secret'] as String?,
+          otpauthUrl: data['otpauthUrl'] as String?,
+          qrCodeDataUrl: data['qrCodeDataUrl'] as String?,
+        );
+      }
+      return TwoFactorSetupResult(
+        success: false,
+        error: data['error'] as String? ?? 'Nie udało się rozpocząć konfiguracji 2FA.',
+      );
+    } catch (e) {
+      debugPrint('ApiService.setupTwoFactor error: $e');
+      return const TwoFactorSetupResult(
+        success: false,
+        error: 'Brak połączenia z serwerem. Spróbuj ponownie za chwilę.',
+      );
+    }
+  }
+
+  /// Confirm and enable 2FA using the first 6-digit code from Google Authenticator
+  static Future<AuthApiResult> enableTwoFactor({
+    required String email,
+    required String code,
+  }) async {
+    try {
+      final uri = _getUri('/api/auth/2fa/enable');
+      final res = await _postJson(uri, {
+        'email': email,
+        'code': code.trim(),
+      });
+      final Map<String, dynamic> data =
+          json.decode(utf8.decode(res.bodyBytes));
+      if (res.statusCode == 200 && data['success'] == true) {
+        return AuthApiResult(
+          success: true,
+          message: data['message'] as String? ?? 'Weryfikacja dwuetapowa została włączona.',
+          user: data['user'] != null
+              ? UserProfile.fromJson(Map<String, dynamic>.from(data['user']))
+              : null,
+        );
+      }
+      return AuthApiResult(
+        success: false,
+        error: data['error'] as String? ?? 'Nie udało się aktywować 2FA.',
+        code: data['code'] as String?,
+      );
+    } catch (e) {
+      debugPrint('ApiService.enableTwoFactor error: $e');
+      return const AuthApiResult(
+        success: false,
+        error: 'Brak połączenia z serwerem. Spróbuj ponownie za chwilę.',
+      );
+    }
+  }
+
+  /// Disable 2FA using current password and current Google Authenticator code
+  static Future<AuthApiResult> disableTwoFactor({
+    required String email,
+    required String password,
+    String? code,
+  }) async {
+    try {
+      final uri = _getUri('/api/auth/2fa/disable');
+      final res = await _postJson(uri, {
+        'email': email,
+        'password': password,
+        if (code != null && code.trim().isNotEmpty) 'code': code.trim(),
+      });
+      final Map<String, dynamic> data =
+          json.decode(utf8.decode(res.bodyBytes));
+      if (res.statusCode == 200 && data['success'] == true) {
+        return AuthApiResult(
+          success: true,
+          message: data['message'] as String? ?? 'Weryfikacja dwuetapowa została wyłączona.',
+          user: data['user'] != null
+              ? UserProfile.fromJson(Map<String, dynamic>.from(data['user']))
+              : null,
+        );
+      }
+      return AuthApiResult(
+        success: false,
+        error: data['error'] as String? ?? 'Nie udało się wyłączyć 2FA.',
+        code: data['code'] as String?,
+      );
+    } catch (e) {
+      debugPrint('ApiService.disableTwoFactor error: $e');
       return const AuthApiResult(
         success: false,
         error: 'Brak połączenia z serwerem. Spróbuj ponownie za chwilę.',

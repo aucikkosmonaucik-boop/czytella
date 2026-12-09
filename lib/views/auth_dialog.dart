@@ -60,6 +60,11 @@ class _AuthDialogState extends State<AuthDialog>
   bool _resetLoading = false;
   bool _resetObscure = true;
 
+  // Two-factor (Google Authenticator) login step
+  final _totpCodeController = TextEditingController();
+  bool _awaitingTwoFactor = false;
+  bool _twoFactorLoading = false;
+
   @override
   void initState() {
     super.initState();
@@ -92,6 +97,7 @@ class _AuthDialogState extends State<AuthDialog>
     _resetEmailController.dispose();
     _resetCodeController.dispose();
     _resetPasswordController.dispose();
+    _totpCodeController.dispose();
     super.dispose();
   }
 
@@ -149,10 +155,80 @@ class _AuthDialogState extends State<AuthDialog>
             _loginEmailController.text.trim().toLowerCase();
         _authErrorMessage = provider.lastAuthError;
       });
+    } else if (provider.lastAuthRequiresTwoFactor) {
+      setState(() {
+        _awaitingTwoFactor = true;
+        _totpCodeController.clear();
+        _authErrorMessage = null;
+      });
     } else {
       setState(() {
         _authErrorMessage =
             provider.lastAuthError ?? 'Nieprawidłowy adres e-mail lub hasło.';
+      });
+    }
+  }
+
+  Future<void> _handleTwoFactorLogin() async {
+    final code = _totpCodeController.text.replaceAll(RegExp(r'\s+'), '');
+    if (code.length != 6) {
+      setState(() {
+        _authErrorMessage =
+            'Wpisz 6-cyfrowy kod z aplikacji Google Authenticator.';
+      });
+      return;
+    }
+
+    setState(() {
+      _twoFactorLoading = true;
+      _authErrorMessage = null;
+    });
+
+    final provider = context.read<CzytellaProvider>();
+    final success = await provider.login(
+      email: _loginEmailController.text,
+      password: _loginPasswordController.text,
+      totpCode: code,
+      stayLoggedIn: _stayLoggedIn,
+    );
+
+    if (!mounted) return;
+    setState(() => _twoFactorLoading = false);
+
+    if (success) {
+      Navigator.of(context).pop(true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              const Icon(Icons.check_circle_rounded,
+                  color: Colors.white, size: 22),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Witaj ponownie, ${provider.currentUser?.name ?? "Czytelniku"}!',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          backgroundColor: const Color(0xFF0A0A0B),
+          behavior: SnackBarBehavior.floating,
+          elevation: 8,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: const BorderSide(color: Color(0xFF66BB6A), width: 1.5),
+          ),
+        ),
+      );
+    } else {
+      setState(() {
+        _authErrorMessage = provider.lastAuthError ??
+            'Nieprawidłowy kod z Google Authenticator.';
       });
     }
   }
@@ -437,7 +513,9 @@ class _AuthDialogState extends State<AuthDialog>
                           ),
                         ],
                       ),
-                      if (!_awaitingVerification && !_awaitingPasswordReset)
+                      if (!_awaitingVerification &&
+                          !_awaitingPasswordReset &&
+                          !_awaitingTwoFactor)
                         TabBar(
                           controller: _tabController,
                           indicatorColor: theme.colorScheme.primary,
@@ -478,9 +556,11 @@ class _AuthDialogState extends State<AuthDialog>
                     alignment: Alignment.topCenter,
                     child: _awaitingVerification
                         ? _buildVerificationView(theme)
-                        : _awaitingPasswordReset
-                            ? _buildPasswordResetView(theme)
-                            : AnimatedBuilder(
+                        : _awaitingTwoFactor
+                            ? _buildTwoFactorView(theme)
+                            : _awaitingPasswordReset
+                                ? _buildPasswordResetView(theme)
+                                : AnimatedBuilder(
                             animation: _tabController,
                             builder: (context, _) {
                               return _tabController.index == 0
@@ -887,6 +967,121 @@ class _AuthDialogState extends State<AuthDialog>
                 fontSize: 13,
                 fontWeight: FontWeight.w500,
               ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTwoFactorView(ThemeData theme) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.primary.withValues(alpha: 0.1),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.security_rounded,
+                size: 40,
+                color: theme.colorScheme.primary,
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Weryfikacja dwuetapowa (2FA)',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+              color: theme.colorScheme.primary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Otwórz aplikację Google Authenticator na telefonie i wpisz aktualny 6-cyfrowy kod dla konta ${_loginEmailController.text.trim().toLowerCase()}.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 13,
+              color: theme.brightness == Brightness.dark
+                  ? Colors.grey.shade400
+                  : Colors.grey.shade700,
+            ),
+          ),
+          const SizedBox(height: 20),
+          if (_authErrorMessage != null) ...[
+            _buildErrorBanner(_authErrorMessage!),
+            const SizedBox(height: 14),
+          ],
+          TextFormField(
+            controller: _totpCodeController,
+            keyboardType: TextInputType.number,
+            maxLength: 6,
+            textAlign: TextAlign.center,
+            autofocus: true,
+            onFieldSubmitted: (_) {
+              if (!_twoFactorLoading) {
+                _handleTwoFactorLogin();
+              }
+            },
+            style: const TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 6,
+            ),
+            decoration: InputDecoration(
+              labelText: 'Kod z Google Authenticator (6 cyfr)',
+              hintText: '123456',
+              counterText: '',
+              prefixIcon: const Icon(Icons.phonelink_lock_rounded),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: theme.colorScheme.primary,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            icon: _twoFactorLoading
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                        color: Colors.white, strokeWidth: 2),
+                  )
+                : const Icon(Icons.login_rounded, size: 20),
+            label: Text(
+              _twoFactorLoading ? 'Weryfikacja...' : 'Potwierdź i zaloguj się',
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+            ),
+            onPressed: _twoFactorLoading ? null : _handleTwoFactorLogin,
+          ),
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: () {
+                setState(() {
+                  _awaitingTwoFactor = false;
+                  _authErrorMessage = null;
+                  _totpCodeController.clear();
+                });
+              },
+              child: const Text('Wróć do logowania'),
             ),
           ),
         ],

@@ -1356,6 +1356,9 @@ class CzytellaProvider with ChangeNotifier {
   bool _lastAuthRequiresVerification = false;
   bool get lastAuthRequiresVerification => _lastAuthRequiresVerification;
 
+  bool _lastAuthRequiresTwoFactor = false;
+  bool get lastAuthRequiresTwoFactor => _lastAuthRequiresTwoFactor;
+
   bool _stayLoggedIn = true;
   bool get stayLoggedIn => _stayLoggedIn;
 
@@ -1370,6 +1373,7 @@ class CzytellaProvider with ChangeNotifier {
     _currentCity = profile.city;
     _lastAuthError = null;
     _lastAuthRequiresVerification = false;
+    _lastAuthRequiresTwoFactor = false;
     _pendingVerificationEmail = null;
     _loadUserScopedShelfAndWishlist(prefs);
     _loadReadNotificationIds(prefs);
@@ -1553,6 +1557,77 @@ class CzytellaProvider with ChangeNotifier {
     return true;
   }
 
+  Future<TwoFactorSetupResult> setupTwoFactor({
+    required String password,
+  }) async {
+    final user = _currentUser;
+    if (user == null) {
+      _lastAuthError = 'Musisz być zalogowany, aby skonfigurować 2FA.';
+      notifyListeners();
+      return TwoFactorSetupResult(success: false, error: _lastAuthError);
+    }
+    _lastAuthError = null;
+    final res = await ApiService.setupTwoFactor(
+      email: user.email,
+      password: password,
+    );
+    if (!res.success) {
+      _lastAuthError = res.error ?? 'Nie udało się rozpocząć konfiguracji 2FA.';
+      notifyListeners();
+    }
+    return res;
+  }
+
+  Future<bool> enableTwoFactor({required String code}) async {
+    final user = _currentUser;
+    if (user == null) {
+      _lastAuthError = 'Musisz być zalogowany, aby aktywować 2FA.';
+      notifyListeners();
+      return false;
+    }
+    _lastAuthError = null;
+    final res = await ApiService.enableTwoFactor(
+      email: user.email,
+      code: code,
+    );
+    if (!res.success) {
+      _lastAuthError = res.error ?? 'Nie udało się aktywować 2FA.';
+      notifyListeners();
+      return false;
+    }
+    _currentUser = res.user ?? user.copyWith(twoFactorEnabled: true);
+    await _saveState();
+    notifyListeners();
+    return true;
+  }
+
+  Future<bool> disableTwoFactor({
+    required String password,
+    String? code,
+  }) async {
+    final user = _currentUser;
+    if (user == null) {
+      _lastAuthError = 'Musisz być zalogowany, aby wyłączyć 2FA.';
+      notifyListeners();
+      return false;
+    }
+    _lastAuthError = null;
+    final res = await ApiService.disableTwoFactor(
+      email: user.email,
+      password: password,
+      code: code,
+    );
+    if (!res.success) {
+      _lastAuthError = res.error ?? 'Nie udało się wyłączyć 2FA.';
+      notifyListeners();
+      return false;
+    }
+    _currentUser = res.user ?? user.copyWith(twoFactorEnabled: false);
+    await _saveState();
+    notifyListeners();
+    return true;
+  }
+
   Future<List<LoginHistoryEntry>> fetchLoginHistory({int limit = 20}) async {
     final user = _currentUser;
     if (user == null) return const [];
@@ -1646,22 +1721,26 @@ class CzytellaProvider with ChangeNotifier {
   Future<bool> login({
     required String email,
     required String password,
+    String? totpCode,
     bool stayLoggedIn = true,
   }) async {
     final cleanEmail = email.trim().toLowerCase();
     if (cleanEmail.isEmpty || password.isEmpty) {
       _lastAuthError = 'Podaj adres e-mail i hasło.';
       _lastAuthRequiresVerification = false;
+      _lastAuthRequiresTwoFactor = false;
       notifyListeners();
       return false;
     }
 
     _lastAuthError = null;
     _lastAuthRequiresVerification = false;
+    _lastAuthRequiresTwoFactor = false;
 
     final res = await ApiService.loginAccount(
       email: cleanEmail,
       password: password,
+      totpCode: totpCode,
     );
 
     if (res.success && res.user != null) {
@@ -1687,6 +1766,7 @@ class CzytellaProvider with ChangeNotifier {
 
     _lastAuthError = res.error ?? 'Nieprawidłowy adres e-mail lub hasło.';
     _lastAuthRequiresVerification = res.requiresVerification;
+    _lastAuthRequiresTwoFactor = res.requiresTwoFactor;
     if (res.requiresVerification) {
       _pendingVerificationEmail = res.email ?? cleanEmail;
     }

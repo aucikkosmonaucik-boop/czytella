@@ -48,6 +48,12 @@ const {
   isPushConfigured,
   sendPushToTokens,
 } = require('./push');
+const {
+  generateTotpSecret,
+  buildOtpAuthUri,
+  verifyTotpCode,
+  generateTotpQrDataUrl,
+} = require('./totp');
 
 const app = express();
 const port = process.env.PORT || 8080;
@@ -394,6 +400,9 @@ async function initTables() {
         ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_expires_at TIMESTAMP WITH TIME ZONE;
         ALTER TABLE users ADD COLUMN IF NOT EXISTS stripe_account_id VARCHAR(120);
         ALTER TABLE users ADD COLUMN IF NOT EXISTS stripe_onboarding_completed BOOLEAN DEFAULT false;
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS two_factor_enabled BOOLEAN DEFAULT false;
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS two_factor_secret TEXT;
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS two_factor_pending_secret TEXT;
         ALTER TABLE listings ADD COLUMN IF NOT EXISTS views_count INT DEFAULT 0;
         ALTER TABLE messages ADD COLUMN IF NOT EXISTS read_at TIMESTAMP WITH TIME ZONE;
         ALTER TABLE listings ADD COLUMN IF NOT EXISTS is_sold BOOLEAN DEFAULT false;
@@ -2240,7 +2249,7 @@ async function recordLoginHistory({ userId, email, req, status = 'success' }) {
 
 // POST /api/auth/login
 app.post('/api/auth/login', async (req, res) => {
-  const { email, password } = req.body || {};
+  const { email, password, totpCode } = req.body || {};
   const cleanEmail = (email || '').trim().toLowerCase();
 
   if (!isValidEmail(cleanEmail) || !password) {
@@ -2253,7 +2262,8 @@ app.post('/api/auth/login', async (req, res) => {
     try {
       const { rows } = await pool.query(
         `SELECT id, email, name, city, bio, avatar_url, rating, completed_exchanges,
-                is_admin, is_blocked, is_verified, password_hash, created_at, raw_json
+                is_admin, is_blocked, is_verified, password_hash,
+                two_factor_enabled, two_factor_secret, created_at, raw_json
          FROM users WHERE LOWER(email) = $1 LIMIT 1`,
         [cleanEmail]
       );
@@ -2282,6 +2292,25 @@ app.post('/api/auth/login', async (req, res) => {
         });
       }
 
+      if (row.two_factor_enabled && row.two_factor_secret) {
+        const cleanTotp = String(totpCode || '').trim();
+        if (!cleanTotp) {
+          return res.status(403).json({
+            error: 'Wpisz 6-cyfrowy kod z aplikacji Google Authenticator.',
+            code: 'TWO_FACTOR_REQUIRED',
+            requiresTwoFactor: true,
+            email: cleanEmail,
+          });
+        }
+        if (!verifyTotpCode(row.two_factor_secret, cleanTotp)) {
+          await recordLoginHistory({ userId: row.id, email: cleanEmail, req, status: 'failed' });
+          return res.status(401).json({
+            error: 'Nieprawidłowy kod z Google Authenticator.',
+            code: 'INVALID_TOTP_CODE',
+          });
+        }
+      }
+
       const baseJson = row.raw_json || {
         id: row.id,
         name: row.name,
@@ -2298,6 +2327,7 @@ app.post('/api/auth/login', async (req, res) => {
         isAdmin: isSuperAdminEmail || !!row.is_admin || !!baseJson.isAdmin,
         isBlocked: isSuperAdminEmail ? false : !!row.is_blocked,
         isVerified: true,
+        twoFactorEnabled: !!row.two_factor_enabled,
       });
 
       await recordLoginHistory({ userId: row.id, email: cleanEmail, req, status: 'success' });
@@ -2330,6 +2360,25 @@ app.post('/api/auth/login', async (req, res) => {
     });
   }
 
+  if (user.twoFactorEnabled && user.twoFactorSecret) {
+    const cleanTotp = String(totpCode || '').trim();
+    if (!cleanTotp) {
+      return res.status(403).json({
+        error: 'Wpisz 6-cyfrowy kod z aplikacji Google Authenticator.',
+        code: 'TWO_FACTOR_REQUIRED',
+        requiresTwoFactor: true,
+        email: cleanEmail,
+      });
+    }
+    if (!verifyTotpCode(user.twoFactorSecret, cleanTotp)) {
+      await recordLoginHistory({ userId: user.id, email: cleanEmail, req, status: 'failed' });
+      return res.status(401).json({
+        error: 'Nieprawidłowy kod z Google Authenticator.',
+        code: 'INVALID_TOTP_CODE',
+      });
+    }
+  }
+
   await recordLoginHistory({ userId: user.id, email: cleanEmail, req, status: 'success' });
 
   return res.json({
@@ -2339,6 +2388,7 @@ app.post('/api/auth/login', async (req, res) => {
       isAdmin: isSuperAdminEmail || !!user.isAdmin,
       isBlocked: isSuperAdminEmail ? false : !!user.isBlocked,
       isVerified: true,
+      twoFactorEnabled: !!user.twoFactorEnabled,
     }),
   });
 });
@@ -2616,6 +2666,266 @@ app.post('/api/auth/change-password', async (req, res) => {
   });
 });
 
+// POST /api/auth/2fa/setup
+app.post('/api/auth/2fa/setup', async (req, res) => {
+  const { email, password } = req.body || {};
+  const cleanEmail = (email || '').trim().toLowerCase();
+
+  if (!isValidEmail(cleanEmail) || !password) {
+    return res.status(400).json({ error: 'Podaj adres e-mail i obecne hasło.' });
+  }
+
+  const secret = generateTotpSecret();
+  const otpauthUrl = buildOtpAuthUri({ secret, email: cleanEmail, issuer: 'Czytella' });
+
+  if (pool) {
+    try {
+      const { rows } = await pool.query(
+        'SELECT id, password_hash, is_blocked FROM users WHERE LOWER(email) = $1 LIMIT 1',
+        [cleanEmail]
+      );
+      if (rows.length === 0) {
+        return res.status(404).json({ error: 'Nie znaleziono konta dla tego adresu e-mail.' });
+      }
+      const row = rows[0];
+      if (row.is_blocked && !checkIsSuperAdminEmail(cleanEmail)) {
+        return res.status(403).json({ error: 'Twoje konto zostało zablokowane przez administratora.' });
+      }
+      if (!row.password_hash || !verifyPassword(password, row.password_hash)) {
+        return res.status(401).json({ error: 'Nieprawidłowe obecne hasło.' });
+      }
+
+      await pool.query(
+        'UPDATE users SET two_factor_pending_secret = $1, updated_at = NOW() WHERE LOWER(email) = $2',
+        [secret, cleanEmail]
+      );
+      const qrCodeDataUrl = await generateTotpQrDataUrl(otpauthUrl);
+      return res.json({
+        success: true,
+        secret,
+        otpauthUrl,
+        qrCodeDataUrl,
+      });
+    } catch (err) {
+      console.error('Error setting up 2FA:', err.message);
+      return res.status(500).json({ error: 'Błąd serwera podczas konfiguracji 2FA.' });
+    }
+  }
+
+  const user = inMemoryUsers[cleanEmail];
+  if (!user) {
+    return res.status(404).json({ error: 'Nie znaleziono konta dla tego adresu e-mail.' });
+  }
+  if (!user.passwordHash || !verifyPassword(password, user.passwordHash)) {
+    return res.status(401).json({ error: 'Nieprawidłowe obecne hasło.' });
+  }
+  user.twoFactorPendingSecret = secret;
+  const qrCodeDataUrl = await generateTotpQrDataUrl(otpauthUrl);
+  return res.json({
+    success: true,
+    secret,
+    otpauthUrl,
+    qrCodeDataUrl,
+  });
+});
+
+// POST /api/auth/2fa/enable
+app.post('/api/auth/2fa/enable', async (req, res) => {
+  const { email, code } = req.body || {};
+  const cleanEmail = (email || '').trim().toLowerCase();
+  const cleanCode = String(code || '').trim();
+
+  if (!isValidEmail(cleanEmail) || !cleanCode) {
+    return res.status(400).json({ error: 'Podaj adres e-mail oraz 6-cyfrowy kod z Google Authenticator.' });
+  }
+
+  const isSuperAdminEmail = checkIsSuperAdminEmail(cleanEmail);
+
+  if (pool) {
+    try {
+      const { rows } = await pool.query(
+        `SELECT id, email, name, city, bio, avatar_url, rating, completed_exchanges,
+                is_admin, is_blocked, is_verified, two_factor_pending_secret, created_at, raw_json
+         FROM users WHERE LOWER(email) = $1 LIMIT 1`,
+        [cleanEmail]
+      );
+      if (rows.length === 0) {
+        return res.status(404).json({ error: 'Nie znaleziono konta dla tego adresu e-mail.' });
+      }
+      const row = rows[0];
+      if (!row.two_factor_pending_secret) {
+        return res.status(400).json({ error: 'Rozpocznij konfigurację 2FA, aby wygenerować nowy klucz.' });
+      }
+      if (!verifyTotpCode(row.two_factor_pending_secret, cleanCode)) {
+        return res.status(401).json({ error: 'Nieprawidłowy kod z Google Authenticator. Spróbuj ponownie.' });
+      }
+
+      const baseJson = row.raw_json || {
+        id: row.id,
+        name: row.name,
+        email: row.email,
+        city: row.city,
+        bio: row.bio,
+        avatarUrl: row.avatar_url,
+        createdAt: new Date(row.created_at).toISOString(),
+        rating: Number(row.rating || 5.0),
+        completedExchanges: Number(row.completed_exchanges || 0),
+      };
+      const updatedRawJson = { ...baseJson, twoFactorEnabled: true };
+
+      await pool.query(
+        `UPDATE users
+         SET two_factor_enabled = true,
+             two_factor_secret = $1,
+             two_factor_pending_secret = NULL,
+             raw_json = $2,
+             updated_at = NOW()
+         WHERE LOWER(email) = $3`,
+        [row.two_factor_pending_secret, JSON.stringify(updatedRawJson), cleanEmail]
+      );
+
+      const userJson = sanitizeUserProfile({
+        ...updatedRawJson,
+        isAdmin: isSuperAdminEmail || !!row.is_admin || !!updatedRawJson.isAdmin,
+        isBlocked: isSuperAdminEmail ? false : !!row.is_blocked,
+        isVerified: !!row.is_verified,
+        twoFactorEnabled: true,
+      });
+
+      return res.json({
+        success: true,
+        message: 'Weryfikacja dwuetapowa (2FA) została włączona.',
+        user: userJson,
+      });
+    } catch (err) {
+      console.error('Error enabling 2FA:', err.message);
+      return res.status(500).json({ error: 'Błąd serwera podczas aktywacji 2FA.' });
+    }
+  }
+
+  const user = inMemoryUsers[cleanEmail];
+  if (!user) {
+    return res.status(404).json({ error: 'Nie znaleziono konta dla tego adresu e-mail.' });
+  }
+  if (!user.twoFactorPendingSecret) {
+    return res.status(400).json({ error: 'Rozpocznij konfigurację 2FA, aby wygenerować nowy klucz.' });
+  }
+  if (!verifyTotpCode(user.twoFactorPendingSecret, cleanCode)) {
+    return res.status(401).json({ error: 'Nieprawidłowy kod z Google Authenticator. Spróbuj ponownie.' });
+  }
+
+  user.twoFactorSecret = user.twoFactorPendingSecret;
+  user.twoFactorPendingSecret = null;
+  user.twoFactorEnabled = true;
+
+  return res.json({
+    success: true,
+    message: 'Weryfikacja dwuetapowa (2FA) została włączona.',
+    user: sanitizeUserProfile(user),
+  });
+});
+
+// POST /api/auth/2fa/disable
+app.post('/api/auth/2fa/disable', async (req, res) => {
+  const { email, password, code } = req.body || {};
+  const cleanEmail = (email || '').trim().toLowerCase();
+  const cleanCode = String(code || '').trim();
+
+  if (!isValidEmail(cleanEmail) || !password) {
+    return res.status(400).json({ error: 'Podaj adres e-mail i obecne hasło.' });
+  }
+
+  const isSuperAdminEmail = checkIsSuperAdminEmail(cleanEmail);
+
+  if (pool) {
+    try {
+      const { rows } = await pool.query(
+        `SELECT id, email, name, city, bio, avatar_url, rating, completed_exchanges,
+                is_admin, is_blocked, is_verified, password_hash,
+                two_factor_enabled, two_factor_secret, created_at, raw_json
+         FROM users WHERE LOWER(email) = $1 LIMIT 1`,
+        [cleanEmail]
+      );
+      if (rows.length === 0) {
+        return res.status(404).json({ error: 'Nie znaleziono konta dla tego adresu e-mail.' });
+      }
+      const row = rows[0];
+      if (!row.password_hash || !verifyPassword(password, row.password_hash)) {
+        return res.status(401).json({ error: 'Nieprawidłowe obecne hasło.' });
+      }
+      if (row.two_factor_enabled && row.two_factor_secret) {
+        if (!cleanCode || !verifyTotpCode(row.two_factor_secret, cleanCode)) {
+          return res.status(401).json({ error: 'Podaj poprawny 6-cyfrowy kod z Google Authenticator.' });
+        }
+      }
+
+      const baseJson = row.raw_json || {
+        id: row.id,
+        name: row.name,
+        email: row.email,
+        city: row.city,
+        bio: row.bio,
+        avatarUrl: row.avatar_url,
+        createdAt: new Date(row.created_at).toISOString(),
+        rating: Number(row.rating || 5.0),
+        completedExchanges: Number(row.completed_exchanges || 0),
+      };
+      const updatedRawJson = { ...baseJson, twoFactorEnabled: false };
+
+      await pool.query(
+        `UPDATE users
+         SET two_factor_enabled = false,
+             two_factor_secret = NULL,
+             two_factor_pending_secret = NULL,
+             raw_json = $1,
+             updated_at = NOW()
+         WHERE LOWER(email) = $2`,
+        [JSON.stringify(updatedRawJson), cleanEmail]
+      );
+
+      const userJson = sanitizeUserProfile({
+        ...updatedRawJson,
+        isAdmin: isSuperAdminEmail || !!row.is_admin || !!updatedRawJson.isAdmin,
+        isBlocked: isSuperAdminEmail ? false : !!row.is_blocked,
+        isVerified: !!row.is_verified,
+        twoFactorEnabled: false,
+      });
+
+      return res.json({
+        success: true,
+        message: 'Weryfikacja dwuetapowa (2FA) została wyłączona.',
+        user: userJson,
+      });
+    } catch (err) {
+      console.error('Error disabling 2FA:', err.message);
+      return res.status(500).json({ error: 'Błąd serwera podczas wyłączania 2FA.' });
+    }
+  }
+
+  const user = inMemoryUsers[cleanEmail];
+  if (!user) {
+    return res.status(404).json({ error: 'Nie znaleziono konta dla tego adresu e-mail.' });
+  }
+  if (!user.passwordHash || !verifyPassword(password, user.passwordHash)) {
+    return res.status(401).json({ error: 'Nieprawidłowe obecne hasło.' });
+  }
+  if (user.twoFactorEnabled && user.twoFactorSecret) {
+    if (!cleanCode || !verifyTotpCode(user.twoFactorSecret, cleanCode)) {
+      return res.status(401).json({ error: 'Podaj poprawny 6-cyfrowy kod z Google Authenticator.' });
+    }
+  }
+
+  user.twoFactorEnabled = false;
+  user.twoFactorSecret = null;
+  user.twoFactorPendingSecret = null;
+
+  return res.json({
+    success: true,
+    message: 'Weryfikacja dwuetapowa (2FA) została wyłączona.',
+    user: sanitizeUserProfile(user),
+  });
+});
+
 // GET /api/auth/login-history
 app.get('/api/auth/login-history', async (req, res) => {
   const cleanEmail = String((req.query && req.query.email) || '').trim().toLowerCase();
@@ -2668,7 +2978,7 @@ app.get('/api/users/:email', async (req, res) => {
   if (pool) {
     try {
       const { rows } = await pool.query(
-        'SELECT raw_json, is_blocked, is_admin, is_verified FROM users WHERE LOWER(email) = $1 LIMIT 1',
+        'SELECT raw_json, is_blocked, is_admin, is_verified, two_factor_enabled FROM users WHERE LOWER(email) = $1 LIMIT 1',
         [email]
       );
       if (rows.length > 0 && rows[0].raw_json) {
@@ -2676,6 +2986,7 @@ app.get('/api/users/:email', async (req, res) => {
         userJson.isBlocked = isSuperAdminEmail ? false : !!rows[0].is_blocked;
         userJson.isAdmin = isSuperAdminEmail || !!rows[0].is_admin || !!userJson.isAdmin;
         userJson.isVerified = !!rows[0].is_verified;
+        userJson.twoFactorEnabled = !!rows[0].two_factor_enabled;
         return res.json(userJson);
       }
       return res.status(404).json({ error: 'User not found' });
