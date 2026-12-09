@@ -45,7 +45,8 @@ class BuyerSellerPanelDialog extends StatefulWidget {
 class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
   late int _roleIndex; // 0 = Kupujący, 1 = Sprzedawca
   late int _buyerTab; // 0 = Historia zakupów, 1 = Obserwowane
-  late int _sellerTab; // 0 = Zamówienia, 1 = Ogłoszenia, 2 = Zwroty, 3 = Historia sprzedaży
+  late int _sellerTab; // 0 = Zamówienia, 1 = Ogłoszenia, 2 = Zwroty, 3 = Historia sprzedaży, 4 = Rozliczenia
+  String _settlementFilter = 'all'; // 'all' | 'payments' | 'fees'
   String? _busyOrderId;
   Map<String, dynamic>? _stripeConnectStatus;
   bool _loadingStripeStatus = false;
@@ -55,7 +56,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
     super.initState();
     _roleIndex = widget.initialRole.clamp(0, 1);
     _buyerTab = _roleIndex == 0 ? widget.initialSubTab.clamp(0, 1) : 0;
-    _sellerTab = _roleIndex == 1 ? widget.initialSubTab.clamp(0, 3) : 0;
+    _sellerTab = _roleIndex == 1 ? widget.initialSubTab.clamp(0, 4) : 0;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final provider = context.read<CzytellaProvider>();
@@ -375,6 +376,11 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
               icon: Icons.bar_chart_rounded,
               count: null as int?,
             ),
+            (
+              label: 'Rozliczenia',
+              icon: Icons.account_balance_wallet_outlined,
+              count: null as int?,
+            ),
           ];
 
     Widget buildTile(int i) {
@@ -415,7 +421,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
               ],
             );
           }
-          final isWide = constraints.maxWidth >= 620;
+          final isWide = constraints.maxWidth >= 660;
           if (isWide) {
             return Row(
               children: [
@@ -441,6 +447,12 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                   Expanded(child: buildTile(2)),
                   const SizedBox(width: 8),
                   Expanded(child: buildTile(3)),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(child: buildTile(4)),
                 ],
               ),
             ],
@@ -1027,8 +1039,10 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
       case 2:
         return _buildSellerReturnsTab(context, provider, isDark);
       case 3:
-      default:
         return _buildSellerSalesHistoryTab(context, provider, isDark);
+      case 4:
+      default:
+        return _buildSellerSettlementsTab(context, provider, isDark);
     }
   }
 
@@ -1668,6 +1682,296 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                 ),
               )),
       ],
+    );
+  }
+
+  Widget _buildSellerSettlementsTab(
+    BuildContext context,
+    CzytellaProvider provider,
+    bool isDark,
+  ) {
+    final orders = List<MarketplaceOrder>.from(provider.sellerOrders)
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+    final activeOrders = orders
+        .where((o) =>
+            o.paymentStatus != 'pending_payment' &&
+            o.paymentStatus != 'refunded')
+        .toList();
+
+    final totalBuyerPayments =
+        activeOrders.fold<double>(0.0, (s, o) => s + o.itemsTotal);
+    final totalSalesFees =
+        activeOrders.fold<double>(0.0, (s, o) => s + o.platformFee);
+    final settledNet = activeOrders
+        .where((o) => o.settlementStatus == 'settled')
+        .fold<double>(0.0, (s, o) => s + o.sellerPayout);
+    final pendingNet = activeOrders
+        .where((o) =>
+            o.settlementStatus == 'pending' || o.settlementStatus == 'on_hold')
+        .fold<double>(0.0, (s, o) => s + o.sellerPayout);
+
+    final transactions = <({
+      bool isFee,
+      String title,
+      String amountText,
+      String subtitle,
+      String badgeText,
+      Color badgeColor,
+      DateTime date,
+    })>[];
+
+    for (final o in orders) {
+      final itemTitles = o.items.map((e) => e.title).join(', ');
+      final isRefunded = o.paymentStatus == 'refunded';
+      final isPendingPayment = o.paymentStatus == 'pending_payment';
+
+      if (_settlementFilter != 'fees') {
+        transactions.add((
+          isFee: false,
+          title: 'Sprzedaż produktu',
+          amountText: '+${o.itemsTotal.toStringAsFixed(2)} zł',
+          subtitle:
+              '${_formatDate(o.createdAt)} • $itemTitles • Kupujący: ${o.buyerName} • ${o.paymentMethodLabel}',
+          badgeText: o.paymentStatusLabel,
+          badgeColor: isRefunded
+              ? Colors.orange.shade800
+              : (isPendingPayment ? Colors.blueGrey : Colors.green.shade700),
+          date: o.createdAt,
+        ));
+      }
+
+      if (_settlementFilter != 'payments' && o.platformFee > 0) {
+        transactions.add((
+          isFee: true,
+          title: 'Prowizja platformy',
+          amountText: '-${o.platformFee.toStringAsFixed(2)} zł',
+          subtitle:
+              '${_formatDate(o.createdAt)} • Opłata od sprzedaży (5%) • czytella.pl • $itemTitles',
+          badgeText: o.settlementStatusLabel,
+          badgeColor: o.settlementStatus == 'settled'
+              ? Colors.teal.shade700
+              : (o.settlementStatus == 'refunded' ||
+                      o.settlementStatus == 'on_hold'
+                  ? Colors.orange.shade800
+                  : Colors.blue.shade700),
+          date: o.createdAt,
+        ));
+      }
+    }
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        _buildStripeConnectCard(provider, isDark),
+        const SizedBox(height: 12),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final cards = [
+              _kpiCard(
+                'Wpłaty od kupujących',
+                '${totalBuyerPayments.toStringAsFixed(2)} zł',
+                Icons.payments_outlined,
+                Colors.green.shade700,
+                isDark,
+              ),
+              _kpiCard(
+                'Opłaty od sprzedaży',
+                '-${totalSalesFees.toStringAsFixed(2)} zł',
+                Icons.percent_rounded,
+                const Color(0xFFE4002B),
+                isDark,
+              ),
+              _kpiCard(
+                'Rozliczone do wypłaty',
+                '${settledNet.toStringAsFixed(2)} zł',
+                Icons.account_balance_wallet,
+                Colors.teal.shade700,
+                isDark,
+              ),
+              _kpiCard(
+                'Oczekujące na rozliczenie',
+                '${pendingNet.toStringAsFixed(2)} zł',
+                Icons.hourglass_bottom,
+                Colors.orange.shade700,
+                isDark,
+              ),
+            ];
+            if (constraints.maxWidth >= 600) {
+              return Row(
+                children: [
+                  for (int i = 0; i < cards.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 10),
+                    Expanded(child: cards[i]),
+                  ],
+                ],
+              );
+            }
+            return Column(
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: cards[0]),
+                    const SizedBox(width: 10),
+                    Expanded(child: cards[1]),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(child: cards[2]),
+                    const SizedBox(width: 10),
+                    Expanded(child: cards[3]),
+                  ],
+                ),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            const Icon(Icons.receipt_long_outlined,
+                size: 18, color: Color(0xFFE4002B)),
+            const SizedBox(width: 6),
+            const Expanded(
+              child: Text(
+                'Historia transakcji',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _settlementFilterChip(
+              label: 'Wszystkie',
+              selected: _settlementFilter == 'all',
+              isDark: isDark,
+              onTap: () => setState(() => _settlementFilter = 'all'),
+            ),
+            _settlementFilterChip(
+              label: 'Wpłaty od kupujących',
+              selected: _settlementFilter == 'payments',
+              isDark: isDark,
+              onTap: () => setState(() => _settlementFilter = 'payments'),
+            ),
+            _settlementFilterChip(
+              label: 'Opłaty od sprzedaży',
+              selected: _settlementFilter == 'fees',
+              isDark: isDark,
+              onTap: () => setState(() => _settlementFilter = 'fees'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (transactions.isEmpty)
+          _emptyState(
+            icon: Icons.account_balance_wallet_outlined,
+            title: 'Brak transakcji w rozliczeniach',
+            subtitle:
+                'Gdy kupujący opłacą Twoje ogłoszenia, zobaczysz tutaj wpłaty od kupujących oraz opłaty od sprzedaży (prowizję platformy).',
+          )
+        else
+          ...transactions.map((tx) => Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: isDark ? Colors.white.withOpacity(0.04) : Colors.white,
+                  borderRadius: BorderRadius.zero,
+                  border: Border.all(
+                    color: isDark ? Colors.grey.shade800 : Colors.grey.shade300,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          tx.isFee
+                              ? Icons.remove_circle_outline
+                              : Icons.add_circle_outline,
+                          size: 18,
+                          color: tx.isFee
+                              ? const Color(0xFFE4002B)
+                              : Colors.green.shade700,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            tx.title,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13.5,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          tx.amountText,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w900,
+                            fontSize: 13.5,
+                            color: tx.isFee
+                                ? const Color(0xFFE4002B)
+                                : Colors.green.shade700,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      tx.subtitle,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: Colors.grey.shade600,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    _statusBadge(tx.badgeText, tx.badgeColor),
+                  ],
+                ),
+              )),
+      ],
+    );
+  }
+
+  Widget _settlementFilterChip({
+    required String label,
+    required bool selected,
+    required bool isDark,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.zero,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected
+              ? const Color(0xFFE4002B).withOpacity(isDark ? 0.28 : 0.12)
+              : (isDark ? Colors.white.withOpacity(0.04) : Colors.white),
+          border: Border.all(
+            color: selected
+                ? const Color(0xFFE4002B)
+                : (isDark ? Colors.grey.shade800 : Colors.grey.shade300),
+            width: selected ? 1.5 : 1,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+            color: selected
+                ? const Color(0xFFE4002B)
+                : (isDark ? Colors.grey.shade300 : Colors.grey.shade800),
+          ),
+        ),
+      ),
     );
   }
 
