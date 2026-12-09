@@ -1346,6 +1346,9 @@ class CzytellaProvider with ChangeNotifier {
   bool _lastAuthRequiresVerification = false;
   bool get lastAuthRequiresVerification => _lastAuthRequiresVerification;
 
+  bool _stayLoggedIn = true;
+  bool get stayLoggedIn => _stayLoggedIn;
+
   String? _pendingVerificationEmail;
   String? get pendingVerificationEmail => _pendingVerificationEmail;
 
@@ -1622,9 +1625,15 @@ class CzytellaProvider with ChangeNotifier {
     }
   }
 
+  Future<void> loginSetStayLoggedIn(bool value) async {
+    _stayLoggedIn = value;
+    await _saveState();
+  }
+
   Future<bool> login({
     required String email,
     required String password,
+    bool stayLoggedIn = true,
   }) async {
     final cleanEmail = email.trim().toLowerCase();
     if (cleanEmail.isEmpty || password.isEmpty) {
@@ -1658,6 +1667,7 @@ class CzytellaProvider with ChangeNotifier {
         notifyListeners();
         return false;
       }
+      _stayLoggedIn = stayLoggedIn;
       await _completeSignIn(user);
       return true;
     }
@@ -2263,7 +2273,7 @@ class CzytellaProvider with ChangeNotifier {
       await prefs.setDouble('user_lat', _userLatitude);
       await prefs.setDouble('user_lon', _userLongitude);
 
-      if (_currentUser != null) {
+      if (_currentUser != null && _stayLoggedIn) {
         await prefs.setString(
             'czytella_user_profile', json.encode(_currentUser!.toJson()));
         await prefs.setBool('czytella_is_logged_in', true);

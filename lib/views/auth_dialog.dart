@@ -30,6 +30,7 @@ class _AuthDialogState extends State<AuthDialog>
   final _loginPasswordController = TextEditingController();
   bool _loginObscure = true;
   bool _loginLoading = false;
+  bool _stayLoggedIn = true;
 
   // Register form
   final _registerFormKey = GlobalKey<FormState>();
@@ -105,6 +106,7 @@ class _AuthDialogState extends State<AuthDialog>
     final success = await provider.login(
       email: _loginEmailController.text,
       password: _loginPasswordController.text,
+      stayLoggedIn: _stayLoggedIn,
     );
 
     if (!mounted) return;
@@ -577,24 +579,57 @@ class _AuthDialogState extends State<AuthDialog>
                 return null;
               },
             ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: () {
-                  setState(() {
-                    _awaitingPasswordReset = true;
-                    _resetCodeSent = false;
-                    _authErrorMessage = null;
-                    _resetCodeController.clear();
-                    _resetPasswordController.clear();
-                    if (_loginEmailController.text.trim().isNotEmpty) {
-                      _resetEmailController.text =
-                          _loginEmailController.text.trim();
-                    }
-                  });
-                },
-                child: const Text('Nie pamiętasz hasła? Ustaw nowe hasło'),
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: InkWell(
+                    onTap: () => setState(() => _stayLoggedIn = !_stayLoggedIn),
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: Checkbox(
+                              value: _stayLoggedIn,
+                              onChanged: (val) =>
+                                  setState(() => _stayLoggedIn = val ?? true),
+                              materialTapTargetSize:
+                                  MaterialTapTargetSize.shrinkWrap,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          const Flexible(
+                            child: Text(
+                              'Pozostań zalogowany',
+                              style: TextStyle(fontSize: 13),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () {
+                    setState(() {
+                      _awaitingPasswordReset = true;
+                      _resetCodeSent = false;
+                      _authErrorMessage = null;
+                      _resetCodeController.clear();
+                      _resetPasswordController.clear();
+                      if (_loginEmailController.text.trim().isNotEmpty) {
+                        _resetEmailController.text =
+                            _loginEmailController.text.trim();
+                      }
+                    });
+                  },
+                  child: const Text('Nie pamiętasz hasła?'),
+                ),
+              ],
             ),
             const SizedBox(height: 10),
 
