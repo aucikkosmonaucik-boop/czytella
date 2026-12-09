@@ -296,27 +296,30 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
             ],
           ),
           const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: _rolePill(
-                  label: 'Panel Kupującego (${provider.orders.length})',
-                  icon: Icons.shopping_bag_outlined,
-                  selected: _roleIndex == 0,
-                  onTap: () => setState(() => _roleIndex = 0),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _rolePill(
+                    label: 'Panel Kupującego (${provider.orders.length})',
+                    icon: Icons.shopping_bag_outlined,
+                    selected: _roleIndex == 0,
+                    onTap: () => setState(() => _roleIndex = 0),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _rolePill(
-                  label: 'Panel Sprzedawcy (${provider.sellerOrders.length})',
-                  icon: Icons.sell_outlined,
-                  selected: _roleIndex == 1,
-                  badgeCount: pendingSeller,
-                  onTap: () => setState(() => _roleIndex = 1),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _rolePill(
+                    label: 'Panel Sprzedawcy (${provider.sellerOrders.length})',
+                    icon: Icons.sell_outlined,
+                    selected: _roleIndex == 1,
+                    badgeCount: pendingSeller,
+                    onTap: () => setState(() => _roleIndex = 1),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -334,7 +337,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
       onTap: onTap,
       borderRadius: BorderRadius.zero,
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 10),
+        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 8),
         decoration: BoxDecoration(
           color: selected ? const Color(0xFFE4002B) : Colors.white12,
           borderRadius: BorderRadius.zero,
@@ -344,18 +347,21 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
           children: [
             Icon(
               icon,
-              size: 17,
-              color: selected ? Colors.white : Colors.white,
+              size: 16,
+              color: Colors.white,
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 5),
             Flexible(
               child: Text(
                 label,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12.5,
+                textAlign: TextAlign.center,
+                softWrap: true,
+                maxLines: 2,
+                style: const TextStyle(
+                  fontSize: 12,
+                  height: 1.2,
                   fontWeight: FontWeight.w800,
-                  color: selected ? Colors.white : Colors.white,
+                  color: Colors.white,
                 ),
               ),
             ),
