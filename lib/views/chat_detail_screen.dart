@@ -26,14 +26,19 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
   final TextEditingController _textController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   CzytellaProvider? _provider;
+  String? _lastConversationId;
+  int _lastMessageCount = 0;
 
   @override
   void initState() {
     super.initState();
+    _lastConversationId = widget.conversation.id;
+    _lastMessageCount = widget.conversation.messages.length;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _provider = context.read<CzytellaProvider>();
       _provider?.setActiveConversationId(widget.conversation.id);
+      _jumpToBottom();
     });
   }
 
@@ -41,9 +46,12 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
   void didUpdateWidget(covariant ChatDetailScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.conversation.id != widget.conversation.id) {
+      _lastConversationId = widget.conversation.id;
+      _lastMessageCount = widget.conversation.messages.length;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         _provider?.setActiveConversationId(widget.conversation.id);
+        _jumpToBottom();
       });
     }
   }
@@ -56,6 +64,14 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
     super.dispose();
   }
 
+  void _jumpToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollController.hasClients) {
+        _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
+      }
+    });
+  }
+
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollController.hasClients) {
@@ -66,6 +82,23 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
         );
       }
     });
+  }
+
+  String _formatMessageTimestamp(DateTime timestamp) {
+    final local = timestamp.toLocal();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final msgDate = DateTime(local.year, local.month, local.day);
+    final diffDays = today.difference(msgDate).inDays;
+    final timeStr = DateFormat('HH:mm').format(local);
+
+    if (diffDays <= 0) {
+      return timeStr;
+    } else if (diffDays == 1) {
+      return 'Wczoraj, $timeStr';
+    } else {
+      return '${DateFormat('dd.MM.yyyy').format(local)}, $timeStr';
+    }
   }
 
   void _sendMessage(CzytellaProvider provider, {String? text, ExchangeProposal? proposal}) {
@@ -113,6 +146,17 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
       (c) => c.id == widget.conversation.id,
       orElse: () => widget.conversation,
     );
+
+    if (_lastConversationId != liveConv.id) {
+      _lastConversationId = liveConv.id;
+      _lastMessageCount = liveConv.messages.length;
+      _jumpToBottom();
+    } else if (liveConv.messages.length > _lastMessageCount) {
+      _lastMessageCount = liveConv.messages.length;
+      _scrollToBottom();
+    } else if (liveConv.messages.length < _lastMessageCount) {
+      _lastMessageCount = liveConv.messages.length;
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -622,7 +666,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        DateFormat('HH:mm').format(msg.timestamp),
+                        _formatMessageTimestamp(msg.timestamp),
                         style: TextStyle(fontSize: 10, color: Colors.grey.shade500),
                       ),
                       if (isMe) ...[
