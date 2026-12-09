@@ -118,6 +118,8 @@ async function sendPushToTokens({
         notification: {
           channelId: 'czytella_default',
           sound: 'default',
+          color: '#E4002B',
+          tag: stringData.conversationId || undefined,
         },
       },
       apns: {
@@ -125,6 +127,21 @@ async function sendPushToTokens({
           aps: {
             sound: 'default',
           },
+        },
+      },
+      webpush: {
+        notification: {
+          icon: 'https://czytella.pl/icons/Icon-192.png',
+          badge: 'https://czytella.pl/favicon.png',
+          tag: stringData.conversationId || 'czytella',
+          renotify: true,
+        },
+        fcmOptions: {
+          link: stringData.url
+            ? (stringData.url.startsWith('http')
+                ? stringData.url
+                : `https://czytella.pl${stringData.url.startsWith('/') ? '' : '/'}${stringData.url}`)
+            : 'https://czytella.pl/',
         },
       },
     });

@@ -16,6 +16,7 @@ import '../services/content_filter_service.dart';
 import '../services/distance_service.dart';
 import '../services/push_notification_service.dart';
 import '../services/sample_data.dart';
+import '../widgets/in_app_notification_banner.dart';
 
 class CzytellaProvider with ChangeNotifier {
   // Current user location
@@ -78,6 +79,31 @@ class CzytellaProvider with ChangeNotifier {
   bool _isInitialized = false;
   Timer? _autoSyncTimer;
   int _syncTick = 0;
+  bool _hasCompletedInitialConversationSync = false;
+  String? _activeConversationId;
+  String? _selectedChatConversationId;
+  final StreamController<InAppNotificationItem> _inAppNotificationController =
+      StreamController<InAppNotificationItem>.broadcast();
+
+  Stream<InAppNotificationItem> get inAppNotifications =>
+      _inAppNotificationController.stream;
+  String? get selectedChatConversationId => _selectedChatConversationId;
+
+  void setActiveConversationId(String? id) {
+    _activeConversationId = id;
+  }
+
+  void selectChatConversation(String? id) {
+    if (_selectedChatConversationId == id) return;
+    _selectedChatConversationId = id;
+    notifyListeners();
+  }
+
+  void emitInAppNotification(InAppNotificationItem item) {
+    if (!_inAppNotificationController.isClosed) {
+      _inAppNotificationController.add(item);
+    }
+  }
 
   String get _userScope => _currentUser?.id ?? 'guest';
   String get _userBooksPrefKey => 'czytella_user_books_$_userScope';
@@ -92,6 +118,9 @@ class CzytellaProvider with ChangeNotifier {
       PushNotificationService.instance.onNotificationReceived = () {
         loadNotifications();
         loadOrders();
+        if (_currentUser != null) {
+          _syncConversationsWithBackend();
+        }
       };
       _startAutoSync();
     }
@@ -127,6 +156,7 @@ class CzytellaProvider with ChangeNotifier {
   @override
   void dispose() {
     _autoSyncTimer?.cancel();
+    _inAppNotificationController.close();
     super.dispose();
   }
 
@@ -1421,6 +1451,9 @@ class CzytellaProvider with ChangeNotifier {
       unawaited(PushNotificationService.instance.unregisterCurrentUser(previousEmail));
     }
     _currentUser = null;
+    _hasCompletedInitialConversationSync = false;
+    _activeConversationId = null;
+    _selectedChatConversationId = null;
     _userBooks = [];
     _wishlist = [];
     _conversations = [];
@@ -1818,6 +1851,8 @@ class CzytellaProvider with ChangeNotifier {
     }
   }
 
+  Future<void> refreshConversations() => _syncConversationsWithBackend();
+
   Future<void> _syncConversationsWithBackend() async {
     if (_currentUser == null) return;
     try {
@@ -1826,26 +1861,60 @@ class CzytellaProvider with ChangeNotifier {
       if (remoteConvs.isEmpty && _conversations.isEmpty) return;
 
       final merged = <ChatConversation>[];
+      final pendingNotifications = <InAppNotificationItem>[];
       for (final rc in remoteConvs) {
         final existingIdx = _conversations.indexWhere((c) => c.id == rc.id);
         if (existingIdx != -1) {
           final existing = _conversations[existingIdx];
           int unread = existing.unreadCount;
           if (rc.messages.length > existing.messages.length) {
-            final newIncoming = rc.messages
+            final newIncomingMsgs = rc.messages
                 .skip(existing.messages.length)
                 .where((m) => !m.isMe)
-                .length;
-            unread += newIncoming;
+                .toList();
+            unread += newIncomingMsgs.length;
+            if (_hasCompletedInitialConversationSync &&
+                newIncomingMsgs.isNotEmpty &&
+                rc.id != _activeConversationId) {
+              final latest = newIncomingMsgs.last;
+              pendingNotifications.add(InAppNotificationItem(
+                id: latest.id.isNotEmpty ? latest.id : '${rc.id}_${rc.messages.length}',
+                title: rc.otherUserName,
+                subtitle: rc.bookTitle.isNotEmpty ? rc.bookTitle : null,
+                body: latest.proposal != null
+                    ? 'Propozycja wymiany: ${latest.proposal!.offeredBookTitle}'
+                    : (latest.text.isNotEmpty ? latest.text : 'Nowa wiadomość'),
+                avatarUrl: rc.otherUserAvatarUrl,
+                conversationId: rc.id,
+                type: 'chat',
+              ));
+            }
           }
           merged.add(rc.copyWith(unreadCount: unread));
         } else {
-          final hasIncoming = rc.messages.any((m) => !m.isMe);
+          final incomingMsgs = rc.messages.where((m) => !m.isMe).toList();
+          if (_hasCompletedInitialConversationSync &&
+              incomingMsgs.isNotEmpty &&
+              rc.id != _activeConversationId) {
+            final latest = incomingMsgs.last;
+            pendingNotifications.add(InAppNotificationItem(
+              id: latest.id.isNotEmpty ? latest.id : '${rc.id}_${rc.messages.length}',
+              title: rc.otherUserName,
+              subtitle: rc.bookTitle.isNotEmpty ? rc.bookTitle : null,
+              body: latest.proposal != null
+                  ? 'Propozycja wymiany: ${latest.proposal!.offeredBookTitle}'
+                  : (latest.text.isNotEmpty ? latest.text : 'Nowa wiadomość'),
+              avatarUrl: rc.otherUserAvatarUrl,
+              conversationId: rc.id,
+              type: 'chat',
+            ));
+          }
           merged.add(rc.copyWith(
-            unreadCount: hasIncoming ? rc.messages.where((m) => !m.isMe).length : 0,
+            unreadCount: incomingMsgs.length,
           ));
         }
       }
+      _hasCompletedInitialConversationSync = true;
 
       // Preserve any local-only empty conversations just created on this client
       for (final local in _conversations) {
@@ -1865,6 +1934,9 @@ class CzytellaProvider with ChangeNotifier {
       if (hasChanged) {
         _conversations = merged;
         notifyListeners();
+      }
+      if (pendingNotifications.isNotEmpty && !_inAppNotificationController.isClosed) {
+        _inAppNotificationController.add(pendingNotifications.last);
       }
     } catch (e) {
       debugPrint('Sync conversations error: $e');

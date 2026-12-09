@@ -1,16 +1,21 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../providers/czytella_provider.dart';
+import '../models/chat_message.dart';
 import '../models/listing.dart';
 import '../services/api_service.dart';
+import '../services/push_notification_service.dart';
 import '../services/url_launcher_service.dart';
+import '../widgets/in_app_notification_banner.dart';
 import 'listing_detail_screen.dart';
 import 'listings_view.dart';
 import 'my_shelf_view.dart';
 import 'isbn_scanner_view.dart';
 import 'chat_list_view.dart';
+import 'chat_detail_screen.dart';
 import 'create_listing_dialog.dart';
 import '../widgets/apk_download_dialog.dart';
 import '../widgets/cookie_consent_banner.dart';
@@ -33,6 +38,9 @@ class _HomeScreenState extends State<HomeScreen> {
       MethodChannel('com.czytella/deep_link');
   int _currentIndex = 0;
   bool _deepLinkHandled = false;
+  final InAppNotificationController _notificationBannerController =
+      InAppNotificationController();
+  StreamSubscription<InAppNotificationItem>? _inAppNotifSub;
 
   @override
   void initState() {
@@ -47,9 +55,132 @@ class _HomeScreenState extends State<HomeScreen> {
         }
       });
     }
+    PushNotificationService.instance.onNotificationTap =
+        _handlePushNotificationTap;
+    PushNotificationService.instance.onForegroundBanner =
+        _handleForegroundPushBanner;
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final provider = context.read<CzytellaProvider>();
+      _inAppNotifSub = provider.inAppNotifications.listen((item) {
+        if (!mounted) return;
+        _notificationBannerController.show(
+          context,
+          item,
+          onTap: () {
+            if (item.conversationId != null && item.conversationId!.isNotEmpty) {
+              _openChatById(item.conversationId!);
+            } else {
+              NotificationsDialog.show(context);
+            }
+          },
+        );
+      });
+
+      final pendingTap =
+          PushNotificationService.instance.consumePendingNotificationTap();
+      if (pendingTap != null) {
+        _handlePushNotificationTap(pendingTap);
+      }
+
       _handleInitialDeepLink();
     });
+  }
+
+  @override
+  void dispose() {
+    _inAppNotifSub?.cancel();
+    _notificationBannerController.dispose();
+    if (PushNotificationService.instance.onNotificationTap ==
+        _handlePushNotificationTap) {
+      PushNotificationService.instance.onNotificationTap = null;
+    }
+    if (PushNotificationService.instance.onForegroundBanner ==
+        _handleForegroundPushBanner) {
+      PushNotificationService.instance.onForegroundBanner = null;
+    }
+    super.dispose();
+  }
+
+  void _handleForegroundPushBanner(
+    String title,
+    String body,
+    Map<String, dynamic> data,
+  ) {
+    if (!mounted) return;
+    final type = (data['type'] ?? 'info').toString();
+    final convId = data['conversationId']?.toString();
+    final senderName = (data['senderName'] ?? '').toString().trim();
+    final bookTitle = (data['bookTitle'] ?? '').toString().trim();
+
+    _notificationBannerController.show(
+      context,
+      InAppNotificationItem(
+        id: data['notificationId']?.toString() ??
+            DateTime.now().millisecondsSinceEpoch.toString(),
+        title: senderName.isNotEmpty ? senderName : title,
+        subtitle: bookTitle.isNotEmpty ? bookTitle : null,
+        body: body,
+        conversationId: convId,
+        type: type,
+      ),
+      onTap: () => _handlePushNotificationTap(data),
+    );
+  }
+
+  void _handlePushNotificationTap(Map<String, dynamic> data) {
+    if (!mounted) return;
+    final convId = data['conversationId']?.toString();
+    if (convId != null && convId.isNotEmpty) {
+      _openChatById(convId);
+      return;
+    }
+    NotificationsDialog.show(context);
+  }
+
+  Future<void> _openChatById(String conversationId) async {
+    if (!mounted) return;
+    final provider = context.read<CzytellaProvider>();
+    if (!provider.isInitialized) {
+      await Future.delayed(const Duration(milliseconds: 400));
+    }
+    if (!mounted) return;
+
+    ChatConversation? target;
+    for (final c in provider.conversations) {
+      if (c.id == conversationId) {
+        target = c;
+        break;
+      }
+    }
+
+    if (target == null) {
+      await provider.refreshConversations();
+      if (!mounted) return;
+      for (final c in provider.conversations) {
+        if (c.id == conversationId) {
+          target = c;
+          break;
+        }
+      }
+    }
+
+    if (!mounted) return;
+    final isDesktop = MediaQuery.of(context).size.width >= 800;
+    if (isDesktop || target == null) {
+      if (target != null) {
+        provider.selectChatConversation(target.id);
+      }
+      setState(() => _currentIndex = 3);
+      return;
+    }
+
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (ctx) => ChatDetailScreen(conversation: target!),
+      ),
+    );
   }
 
   Future<void> _handleInitialDeepLink() async {
@@ -138,6 +269,14 @@ class _HomeScreenState extends State<HomeScreen> {
           );
           BuyerSellerPanelDialog.show(context, initialRole: 1, initialSubTab: 2);
         }
+        return;
+      }
+
+      final chatConvId =
+          uri.queryParameters['chat'] ?? uri.queryParameters['conversationId'];
+      if (chatConvId != null && chatConvId.trim().isNotEmpty) {
+        _deepLinkHandled = true;
+        await _openChatById(chatConvId.trim());
         return;
       }
 

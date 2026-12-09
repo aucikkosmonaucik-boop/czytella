@@ -25,9 +25,29 @@ class ChatDetailScreen extends StatefulWidget {
 class _ChatDetailScreenState extends State<ChatDetailScreen> {
   final TextEditingController _textController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
+  CzytellaProvider? _provider;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _provider = context.read<CzytellaProvider>();
+      _provider?.setActiveConversationId(widget.conversation.id);
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant ChatDetailScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.conversation.id != widget.conversation.id) {
+      _provider?.setActiveConversationId(widget.conversation.id);
+    }
+  }
 
   @override
   void dispose() {
+    _provider?.setActiveConversationId(null);
     _textController.dispose();
     _scrollController.dispose();
     super.dispose();

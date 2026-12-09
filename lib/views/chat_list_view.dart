@@ -28,6 +28,12 @@ class _ChatListViewState extends State<ChatListView> {
     final screenWidth = MediaQuery.of(context).size.width;
     final isDesktop = screenWidth >= 800;
 
+    final requestedConvId = provider.selectedChatConversationId;
+    if (requestedConvId != null &&
+        conversations.any((c) => c.id == requestedConvId)) {
+      _selectedConversationId = requestedConvId;
+    }
+
     // Default select first conversation on desktop if none selected
     if (isDesktop && _selectedConversationId == null && conversations.isNotEmpty) {
       _selectedConversationId = conversations.first.id;

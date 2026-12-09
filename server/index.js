@@ -5539,10 +5539,16 @@ app.post('/api/conversations/:id/messages', async (req, res) => {
               const preview = String(text || '').trim() || 'Nowa propozycja wymiany';
               dispatchPushNotification({
                 targetEmail: recipientEmail,
-                title: `💬 ${senderName || 'Czytelnik'} (${convRow.book_title || 'Wiadomość'})`,
+                title: `${senderName || 'Czytelnik'} (${convRow.book_title || 'Wiadomość'})`,
                 message: preview,
                 type: 'chat',
-                data: { conversationId: convId, notificationId: msgId },
+                data: {
+                  conversationId: convId,
+                  notificationId: msgId,
+                  senderName: senderName || 'Czytelnik',
+                  bookTitle: convRow.book_title || '',
+                  url: `/?chat=${encodeURIComponent(convId)}`,
+                },
               });
             }
           }
