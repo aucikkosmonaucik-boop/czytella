@@ -862,6 +862,25 @@ class ApiService {
     }
   }
 
+  /// Mark all incoming messages in a conversation as read on the backend
+  static Future<bool> markConversationRead(
+      String conversationId, String userId) async {
+    try {
+      final uri = _getUri('/api/conversations/$conversationId/read');
+      final res = await http
+          .post(
+            uri,
+            headers: {'Content-Type': 'application/json; charset=utf-8'},
+            body: json.encode({'userId': userId}),
+          )
+          .timeout(const Duration(seconds: 8));
+      return res.statusCode == 200;
+    } catch (e) {
+      debugPrint('ApiService.markConversationRead error: $e');
+      return false;
+    }
+  }
+
   /// Update an exchange proposal status on the backend
   static Future<bool> updateProposalStatus(
       String conversationId, String proposalId, ProposalStatus status) async {

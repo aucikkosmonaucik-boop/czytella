@@ -283,6 +283,7 @@ async function initTables() {
       text TEXT,
       is_me BOOLEAN DEFAULT false,
       proposal_data JSONB,
+      read_at TIMESTAMP WITH TIME ZONE,
       created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
     );
 
@@ -394,6 +395,7 @@ async function initTables() {
         ALTER TABLE users ADD COLUMN IF NOT EXISTS stripe_account_id VARCHAR(120);
         ALTER TABLE users ADD COLUMN IF NOT EXISTS stripe_onboarding_completed BOOLEAN DEFAULT false;
         ALTER TABLE listings ADD COLUMN IF NOT EXISTS views_count INT DEFAULT 0;
+        ALTER TABLE messages ADD COLUMN IF NOT EXISTS read_at TIMESTAMP WITH TIME ZONE;
         ALTER TABLE listings ADD COLUMN IF NOT EXISTS is_sold BOOLEAN DEFAULT false;
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS buyer_phone VARCHAR(40);
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS buyer_postal_city VARCHAR(120);
@@ -5322,6 +5324,8 @@ function formatConversationForUser(conv, messages, userId, avatarByUserId = {}) 
       text: m.text || '',
       timestamp: m.created_at,
       isMe: m.sender_id === userId,
+      isRead: Boolean(m.read_at),
+      isDelivered: true,
       proposal: m.proposal_data || null,
     })),
   };
@@ -5625,6 +5629,8 @@ app.post('/api/conversations/:id/messages', async (req, res) => {
         senderName: senderName || 'Czytelnik',
         text: text || '',
         timestamp: createdAt,
+        isRead: false,
+        isDelivered: true,
         proposal: proposal || null,
       };
       sendChatSseEvent(participantIds, 'new_message', {
@@ -5657,6 +5663,8 @@ app.post('/api/conversations/:id/messages', async (req, res) => {
     senderName: msg.sender_name,
     text: msg.text,
     timestamp: createdAt,
+    isRead: false,
+    isDelivered: true,
     proposal: proposal || null,
   };
   if (conv) {
@@ -5666,6 +5674,70 @@ app.post('/api/conversations/:id/messages', async (req, res) => {
     });
   }
   return res.status(201).json(responseMsg);
+});
+
+// POST /api/conversations/:id/read
+app.post('/api/conversations/:id/read', async (req, res) => {
+  const convId = req.params.id;
+  const userId = String((req.body && req.body.userId) || '').trim();
+  if (!userId) {
+    return res.status(400).json({ error: 'Missing userId' });
+  }
+
+  const readAt = new Date().toISOString();
+  if (pool) {
+    try {
+      const updateRes = await pool.query(
+        `UPDATE messages
+         SET read_at = NOW()
+         WHERE conversation_id = $1
+           AND sender_id <> $2
+           AND read_at IS NULL
+         RETURNING id`,
+        [convId, userId]
+      );
+      if (updateRes.rows.length > 0) {
+        const convRes = await pool.query(
+          'SELECT buyer_id, seller_id FROM conversations WHERE id = $1 LIMIT 1',
+          [convId]
+        );
+        if (convRes.rows.length > 0) {
+          sendChatSseEvent(
+            [convRes.rows[0].buyer_id, convRes.rows[0].seller_id],
+            'messages_read',
+            { conversationId: convId, readerId: userId, readAt }
+          );
+        }
+      }
+      return res.json({
+        success: true,
+        updatedCount: updateRes.rows.length,
+        readAt,
+      });
+    } catch (err) {
+      console.error('Error marking conversation read:', err.message);
+      return res.status(500).json({ error: 'Failed to mark conversation read' });
+    }
+  }
+
+  let updatedCount = 0;
+  for (const m of inMemoryMessages) {
+    if (m.conversation_id === convId && m.sender_id !== userId && !m.read_at) {
+      m.read_at = readAt;
+      updatedCount++;
+    }
+  }
+  if (updatedCount > 0) {
+    const conv = inMemoryConversations.find(c => c.id === convId);
+    if (conv) {
+      sendChatSseEvent([conv.buyer_id, conv.seller_id], 'messages_read', {
+        conversationId: convId,
+        readerId: userId,
+        readAt,
+      });
+    }
+  }
+  return res.json({ success: true, updatedCount, readAt });
 });
 
 // PATCH /api/conversations/:id/proposals/:proposalId

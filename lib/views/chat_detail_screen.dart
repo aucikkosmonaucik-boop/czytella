@@ -548,7 +548,12 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
       );
     }
 
-    final isMe = msg.isMe;
+    final currentUserId = provider.currentUser?.id;
+    final isMe = msg.isMe ||
+        (currentUserId != null &&
+            currentUserId.isNotEmpty &&
+            msg.senderId == currentUserId);
+    final maxBubbleWidth = MediaQuery.of(context).size.width * 0.75;
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -569,55 +574,84 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
             const SizedBox(width: 6),
           ],
           Flexible(
-            child: Column(
-              crossAxisAlignment:
-                  isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-              children: [
-                // If message contains structured exchange proposal
-                if (msg.proposal != null)
-                  _buildProposalCard(
-                      context, provider, msg.proposal!, liveConv, isMe),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: maxBubbleWidth),
+              child: Column(
+                crossAxisAlignment:
+                    isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+                children: [
+                  // If message contains structured exchange proposal
+                  if (msg.proposal != null)
+                    _buildProposalCard(
+                        context, provider, msg.proposal!, liveConv, isMe),
 
-                // Text Bubble
-                if (msg.text.isNotEmpty)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: isMe
-                          ? theme.colorScheme.primary
-                          : (theme.brightness == Brightness.dark
-                              ? theme.colorScheme.surfaceContainerHighest
-                              : Colors.grey.shade200),
-                      borderRadius: BorderRadius.only(
-                        topLeft: const Radius.circular(16),
-                        topRight: const Radius.circular(16),
-                        bottomLeft: Radius.circular(isMe ? 16 : 4),
-                        bottomRight: Radius.circular(isMe ? 4 : 16),
-                      ),
-                    ),
-                    child: Text(
-                      msg.text,
-                      style: TextStyle(
+                  // Text Bubble
+                  if (msg.text.isNotEmpty)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 10),
+                      decoration: BoxDecoration(
                         color: isMe
-                            ? Colors.white
+                            ? theme.colorScheme.primary
                             : (theme.brightness == Brightness.dark
-                                ? Colors.white
-                                : Colors.black87),
-                        fontSize: 13.5,
+                                ? theme.colorScheme.surfaceContainerHighest
+                                : Colors.grey.shade200),
+                        borderRadius: BorderRadius.only(
+                          topLeft: const Radius.circular(16),
+                          topRight: const Radius.circular(16),
+                          bottomLeft: Radius.circular(isMe ? 16 : 4),
+                          bottomRight: Radius.circular(isMe ? 4 : 16),
+                        ),
+                      ),
+                      child: Text(
+                        msg.text,
+                        style: TextStyle(
+                          color: isMe
+                              ? Colors.white
+                              : (theme.brightness == Brightness.dark
+                                  ? Colors.white
+                                  : Colors.black87),
+                          fontSize: 13.5,
+                        ),
                       ),
                     ),
-                  ),
-                const SizedBox(height: 2),
+                  const SizedBox(height: 2),
 
-                // Timestamp
-                Text(
-                  DateFormat('HH:mm').format(msg.timestamp),
-                  style: TextStyle(fontSize: 10, color: Colors.grey.shade500),
-                ),
-              ],
+                  // Timestamp + delivery/read checkmarks
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        DateFormat('HH:mm').format(msg.timestamp),
+                        style: TextStyle(fontSize: 10, color: Colors.grey.shade500),
+                      ),
+                      if (isMe) ...[
+                        const SizedBox(width: 4),
+                        Icon(
+                          msg.isDelivered ? Icons.done_all : Icons.check,
+                          size: 14,
+                          color: msg.isRead
+                              ? const Color(0xFF16A34A)
+                              : Colors.grey.shade500,
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
+          if (isMe) ...[
+            const SizedBox(width: 6),
+            UserAvatar(
+              avatarUrl: provider.currentUser?.avatarUrl,
+              name: provider.currentUser?.name ?? msg.senderName,
+              radius: 14,
+              backgroundColor: theme.colorScheme.primaryContainer,
+              textColor: theme.colorScheme.primary,
+              fontSize: 11,
+            ),
+          ],
         ],
       ),
     );

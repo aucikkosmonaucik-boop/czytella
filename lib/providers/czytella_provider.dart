@@ -230,6 +230,7 @@ class CzytellaProvider with ChangeNotifier {
               updatedMessages.where((m) => !m.isMe).length;
           _readConversationIncomingCounts[convId] = totalIncoming;
           unawaited(_saveReadConversationCounts());
+          unawaited(ApiService.markConversationRead(convId, _currentUser!.id));
         } else {
           nextUnread = conv.unreadCount + 1;
           if (!_inAppNotificationController.isClosed) {
@@ -288,6 +289,27 @@ class CzytellaProvider with ChangeNotifier {
       }).toList();
       _conversations[convIdx] = conv.copyWith(messages: updatedMessages);
       notifyListeners();
+    } else if (sseEvent.event == 'messages_read') {
+      final convId = sseEvent.data['conversationId']?.toString();
+      final readerId = sseEvent.data['readerId']?.toString();
+      if (convId == null || readerId == null || readerId == _currentUser!.id) {
+        return;
+      }
+      final convIdx = _conversations.indexWhere((c) => c.id == convId);
+      if (convIdx == -1) return;
+      final conv = _conversations[convIdx];
+      bool changed = false;
+      final updatedMessages = conv.messages.map((m) {
+        if (m.isMe && (!m.isRead || !m.isDelivered)) {
+          changed = true;
+          return m.copyWith(isDelivered: true, isRead: true);
+        }
+        return m;
+      }).toList();
+      if (changed) {
+        _conversations[convIdx] = conv.copyWith(messages: updatedMessages);
+        notifyListeners();
+      }
     }
   }
 
@@ -1168,8 +1190,20 @@ class CzytellaProvider with ChangeNotifier {
       _readConversationIncomingCounts[conversationId] = incomingCount;
       unawaited(_saveReadConversationCounts());
     }
-    if (conv.unreadCount > 0) {
-      _conversations[idx] = conv.copyWith(unreadCount: 0);
+    final hasUnreadRemote = conv.messages.any((m) => !m.isMe && !m.isRead);
+    if (_currentUser != null && (conv.unreadCount > 0 || hasUnreadRemote)) {
+      unawaited(
+        ApiService.markConversationRead(conversationId, _currentUser!.id),
+      );
+    }
+    if (conv.unreadCount > 0 || hasUnreadRemote) {
+      final updatedMsgs = conv.messages
+          .map((m) => (!m.isMe && !m.isRead) ? m.copyWith(isRead: true) : m)
+          .toList();
+      _conversations[idx] = conv.copyWith(
+        unreadCount: 0,
+        messages: updatedMsgs,
+      );
       notifyListeners();
       _saveState();
     }
@@ -1204,6 +1238,8 @@ class CzytellaProvider with ChangeNotifier {
       senderName: _currentUser!.name,
       text: text,
       isMe: true,
+      isDelivered: false,
+      isRead: false,
       proposal: proposal,
     );
 
@@ -1220,6 +1256,24 @@ class CzytellaProvider with ChangeNotifier {
     notifyListeners();
     _saveState();
 
+    void markDelivered() {
+      final cIdx = _conversations.indexWhere((c) => c.id == conv.id);
+      if (cIdx == -1) return;
+      final c = _conversations[cIdx];
+      bool updated = false;
+      final msgs = c.messages.map((m) {
+        if (m.id == userMessage.id && !m.isDelivered) {
+          updated = true;
+          return m.copyWith(isDelivered: true);
+        }
+        return m;
+      }).toList();
+      if (updated) {
+        _conversations[cIdx] = c.copyWith(messages: msgs);
+        notifyListeners();
+      }
+    }
+
     Future<void> ensureAndSend() async {
       await ApiService.createOrGetConversation(
         id: conv.id,
@@ -1235,13 +1289,16 @@ class CzytellaProvider with ChangeNotifier {
         sellerCity: conv.otherUserCity,
       );
       _syncedConversationIds.add(conv.id);
-      await ApiService.sendChatMessage(conv.id, userMessage);
+      final ok = await ApiService.sendChatMessage(conv.id, userMessage);
+      if (ok) markDelivered();
     }
 
     // Skip redundant createOrGetConversation when conversation is already synced on backend
     if (_syncedConversationIds.contains(conv.id) || hadMessagesBefore) {
       ApiService.sendChatMessage(conv.id, userMessage).then((ok) {
-        if (!ok) {
+        if (ok) {
+          markDelivered();
+        } else {
           unawaited(ensureAndSend());
         }
       });

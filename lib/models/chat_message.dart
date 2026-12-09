@@ -86,6 +86,8 @@ class ChatMessage {
   final String text;
   final DateTime timestamp;
   final bool isMe;
+  final bool isDelivered;
+  final bool isRead;
   final ExchangeProposal? proposal;
 
   ChatMessage({
@@ -95,8 +97,34 @@ class ChatMessage {
     required this.text,
     DateTime? timestamp,
     required this.isMe,
+    this.isDelivered = true,
+    this.isRead = false,
     this.proposal,
   }) : timestamp = timestamp ?? DateTime.now();
+
+  ChatMessage copyWith({
+    String? id,
+    String? senderId,
+    String? senderName,
+    String? text,
+    DateTime? timestamp,
+    bool? isMe,
+    bool? isDelivered,
+    bool? isRead,
+    ExchangeProposal? proposal,
+  }) {
+    return ChatMessage(
+      id: id ?? this.id,
+      senderId: senderId ?? this.senderId,
+      senderName: senderName ?? this.senderName,
+      text: text ?? this.text,
+      timestamp: timestamp ?? this.timestamp,
+      isMe: isMe ?? this.isMe,
+      isDelivered: isDelivered ?? this.isDelivered,
+      isRead: isRead ?? this.isRead,
+      proposal: proposal ?? this.proposal,
+    );
+  }
 
   Map<String, dynamic> toJson() {
     return {
@@ -106,6 +134,8 @@ class ChatMessage {
       'text': text,
       'timestamp': timestamp.toIso8601String(),
       'isMe': isMe,
+      'isDelivered': isDelivered,
+      'isRead': isRead,
       'proposal': proposal?.toJson(),
     };
   }
@@ -120,6 +150,8 @@ class ChatMessage {
           ? DateTime.parse(json['timestamp'])
           : DateTime.now(),
       isMe: json['isMe'] ?? false,
+      isDelivered: json['isDelivered'] ?? true,
+      isRead: json['isRead'] ?? false,
       proposal: json['proposal'] != null
           ? ExchangeProposal.fromJson(json['proposal'])
           : null,

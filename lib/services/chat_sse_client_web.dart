@@ -46,6 +46,7 @@ class _WebChatSseConnection implements ChatSseConnection {
 
     registerEvent('new_message');
     registerEvent('proposal_updated');
+    registerEvent('messages_read');
 
     source.onerror = ((web.Event _) {
       if (!_closed) {
