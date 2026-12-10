@@ -1748,29 +1748,114 @@ $shareUrl'''
           ),
           if (!isMine) ...[
             const SizedBox(width: 8),
-            TextButton.icon(
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                foregroundColor: isDark ? const Color(0xFFE4002B) : const Color(0xFFE4002B),
-              ),
-              icon: Icon(
-                provider.isAuthenticated ? Icons.rate_review_outlined : Icons.lock_outline,
-                size: 16,
-              ),
-              label: Text(
-                provider.isAuthenticated
-                    ? (_sellerReviews.any((r) => r.reviewerId == provider.currentUser?.id)
-                        ? 'Edytuj opinię'
-                        : 'Oceń')
-                    : 'Oceń',
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-              ),
-              onPressed: () => _handleRateSellerTap(context, provider),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Builder(
+                  builder: (ctx) {
+                    final isFollowing =
+                        provider.isFollowingSeller(_currentListing.sellerId);
+                    return OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 6),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        backgroundColor: isFollowing
+                            ? const Color(0xFFE4002B).withValues(alpha: 0.12)
+                            : null,
+                        foregroundColor: const Color(0xFFE4002B),
+                        side: BorderSide(
+                          color: isFollowing
+                              ? const Color(0xFFE4002B)
+                              : (isDark
+                                  ? Colors.grey.shade700
+                                  : Colors.grey.shade400),
+                        ),
+                      ),
+                      icon: Icon(
+                        isFollowing
+                            ? Icons.notifications_active_rounded
+                            : Icons.person_add_alt_1_outlined,
+                        size: 15,
+                      ),
+                      label: Text(
+                        isFollowing ? 'Obserwujesz' : 'Obserwuj',
+                        style: const TextStyle(
+                            fontSize: 12, fontWeight: FontWeight.bold),
+                      ),
+                      onPressed: () =>
+                          _handleFollowSellerTap(context, provider),
+                    );
+                  },
+                ),
+                const SizedBox(height: 4),
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    foregroundColor: isDark
+                        ? const Color(0xFFE4002B)
+                        : const Color(0xFFE4002B),
+                  ),
+                  icon: Icon(
+                    provider.isAuthenticated
+                        ? Icons.rate_review_outlined
+                        : Icons.lock_outline,
+                    size: 16,
+                  ),
+                  label: Text(
+                    provider.isAuthenticated
+                        ? (_sellerReviews.any(
+                                (r) => r.reviewerId == provider.currentUser?.id)
+                            ? 'Edytuj opinię'
+                            : 'Oceń')
+                        : 'Oceń',
+                    style: const TextStyle(
+                        fontSize: 12, fontWeight: FontWeight.bold),
+                  ),
+                  onPressed: () => _handleRateSellerTap(context, provider),
+                ),
+              ],
             ),
           ],
         ],
+      ),
+    );
+  }
+
+  Future<void> _handleFollowSellerTap(
+      BuildContext context, CzytellaProvider provider) async {
+    if (!provider.isAuthenticated) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text(
+              'Zaloguj się, aby obserwować sprzedawcę i otrzymywać powiadomienia o nowych ofertach.'),
+          action: SnackBarAction(
+            label: 'Zaloguj',
+            onPressed: () => AuthDialog.show(context),
+          ),
+        ),
+      );
+      return;
+    }
+
+    final wasFollowing = provider.isFollowingSeller(_currentListing.sellerId);
+    final ok = await provider.toggleFollowSeller(
+      sellerId: _currentListing.sellerId,
+      sellerName: _currentListing.sellerName,
+    );
+    if (!context.mounted || !ok) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          wasFollowing
+              ? 'Przestałeś obserwować sprzedawcę ${_currentListing.sellerName}.'
+              : 'Obserwujesz sprzedawcę ${_currentListing.sellerName}. Powiadomimy Cię o nowych ofertach.',
+        ),
       ),
     );
   }

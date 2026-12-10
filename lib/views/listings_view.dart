@@ -4,7 +4,9 @@ import '../models/listing.dart';
 import '../providers/czytella_provider.dart';
 import '../services/url_launcher_service.dart';
 import '../widgets/book_card.dart';
+import '../widgets/book_cover_widget.dart';
 import '../widgets/desktop_footer.dart';
+import 'listing_detail_screen.dart';
 import '../widgets/location_filter_sheet.dart';
 import '../widgets/user_avatar.dart';
 import 'create_listing_dialog.dart';
@@ -211,6 +213,17 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
             ),
           ),
 
+          // Recently Viewed Products Strip (Desktop)
+          if (provider.recentlyViewedListings.isNotEmpty)
+            SliverToBoxAdapter(
+              child: _buildRecentlyViewedSection(
+                context,
+                theme,
+                provider,
+                isDesktop: true,
+              ),
+            ),
+
           // Subheader: Result Count & Active Filters Summary
           SliverToBoxAdapter(
             child: Padding(
@@ -286,6 +299,151 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
           SliverToBoxAdapter(
             child: DesktopFooter(
               onNavigate: widget.onNavigate,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRecentlyViewedSection(
+    BuildContext context,
+    ThemeData theme,
+    CzytellaProvider provider, {
+    required bool isDesktop,
+  }) {
+    final recent = provider.recentlyViewedListings;
+    if (recent.isEmpty) return const SizedBox.shrink();
+    final isDark = theme.brightness == Brightness.dark;
+    final horizontalPad = isDesktop ? 20.0 : 16.0;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(horizontalPad, 4, horizontalPad, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.history_rounded,
+                size: 18,
+                color: theme.colorScheme.primary,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                'Ostatnio oglądane (${recent.length})',
+                style: (isDesktop
+                        ? theme.textTheme.titleSmall
+                        : theme.textTheme.labelLarge)
+                    ?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: isDark ? Colors.white : Colors.grey.shade900,
+                ),
+              ),
+              const Spacer(),
+              TextButton(
+                onPressed: provider.clearRecentlyViewed,
+                style: TextButton.styleFrom(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: Text(
+                  'Wyczyść',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 98,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: recent.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 10),
+              itemBuilder: (ctx, i) {
+                final item = recent[i];
+                final priceOrType = item.price != null
+                    ? '${item.price!.toStringAsFixed(0)} zł'
+                    : item.type.shortBadge;
+                return InkWell(
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ListingDetailScreen(listing: item),
+                      ),
+                    );
+                  },
+                  child: Container(
+                    width: isDesktop ? 248 : 224,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.surface,
+                      border: Border.all(
+                        color: theme.dividerColor,
+                        width: 1,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        BookCoverWidget(
+                          book: item.book,
+                          width: 48,
+                          height: 74,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                item.book.title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12.5,
+                                  height: 1.2,
+                                  color: theme.colorScheme.onSurface,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                priceOrType,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 12,
+                                  color: Color(0xFFE4002B),
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                item.city,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
             ),
           ),
         ],
@@ -549,6 +707,17 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
               ),
             ),
           ),
+
+          // Recently Viewed Products Strip (Mobile)
+          if (provider.recentlyViewedListings.isNotEmpty)
+            SliverToBoxAdapter(
+              child: _buildRecentlyViewedSection(
+                context,
+                theme,
+                provider,
+                isDesktop: false,
+              ),
+            ),
 
           // Subheader: Result Count & Active Filters summary
           SliverToBoxAdapter(

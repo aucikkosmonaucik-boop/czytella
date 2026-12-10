@@ -231,6 +231,77 @@ class ApiService {
     return null;
   }
 
+  /// Fetch sellers followed by the given user
+  static Future<List<Map<String, dynamic>>?> fetchFollowedSellers(
+      String userId) async {
+    try {
+      final uri = _getUri('/api/sellers/following?userId=${Uri.encodeComponent(userId)}');
+      final res = await http.get(uri).timeout(const Duration(seconds: 6));
+      if (res.statusCode == 200) {
+        final decoded = json.decode(utf8.decode(res.bodyBytes));
+        if (decoded is Map && decoded['following'] is List) {
+          return List<Map<String, dynamic>>.from(
+            (decoded['following'] as List)
+                .map((e) => Map<String, dynamic>.from(e as Map)),
+          );
+        }
+      }
+    } catch (e) {
+      debugPrint('ApiService.fetchFollowedSellers error: $e');
+    }
+    return null;
+  }
+
+  /// Toggle following a seller
+  static Future<Map<String, dynamic>?> toggleFollowSeller({
+    required String sellerId,
+    required String userId,
+    required String userEmail,
+    required String sellerName,
+  }) async {
+    try {
+      final uri = _getUri('/api/sellers/${Uri.encodeComponent(sellerId)}/follow');
+      final res = await http
+          .post(
+            uri,
+            headers: {'Content-Type': 'application/json'},
+            body: json.encode({
+              'userId': userId,
+              'userEmail': userEmail,
+              'sellerName': sellerName,
+            }),
+          )
+          .timeout(const Duration(seconds: 6));
+      if (res.statusCode == 200) {
+        return json.decode(utf8.decode(res.bodyBytes));
+      }
+    } catch (e) {
+      debugPrint('ApiService.toggleFollowSeller error: $e');
+    }
+    return null;
+  }
+
+  /// Fetch follow status and followers count for a seller
+  static Future<Map<String, dynamic>?> fetchSellerFollowStatus({
+    required String sellerId,
+    String? userId,
+  }) async {
+    try {
+      final query = userId != null && userId.isNotEmpty
+          ? '?userId=${Uri.encodeComponent(userId)}'
+          : '';
+      final uri = _getUri(
+          '/api/sellers/${Uri.encodeComponent(sellerId)}/follow-status$query');
+      final res = await http.get(uri).timeout(const Duration(seconds: 6));
+      if (res.statusCode == 200) {
+        return json.decode(utf8.decode(res.bodyBytes));
+      }
+    } catch (e) {
+      debugPrint('ApiService.fetchSellerFollowStatus error: $e');
+    }
+    return null;
+  }
+
   /// Fetch a single listing by ID from the PostgreSQL database
   static Future<Listing?> fetchListingById(String id) async {
     try {

@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/app_notification.dart';
+import '../models/listing.dart';
 import '../providers/czytella_provider.dart';
+import '../services/api_service.dart';
+import 'listing_detail_screen.dart';
 
 class NotificationsDialog extends StatefulWidget {
   const NotificationsDialog({super.key});
@@ -31,6 +34,8 @@ class _NotificationsDialogState extends State<NotificationsDialog> {
 
   Color _typeColor(String type) {
     switch (type) {
+      case 'new_listing':
+        return const Color(0xFFE4002B);
       case 'warning':
         return Colors.orange.shade700;
       case 'important':
@@ -44,6 +49,8 @@ class _NotificationsDialogState extends State<NotificationsDialog> {
 
   IconData _typeIcon(String type) {
     switch (type) {
+      case 'new_listing':
+        return Icons.auto_stories_rounded;
       case 'warning':
         return Icons.warning_amber_rounded;
       case 'important':
@@ -185,9 +192,31 @@ class _NotificationsDialogState extends State<NotificationsDialog> {
                         final AppNotification n = notifications[i];
                         final color = _typeColor(n.type);
                         return InkWell(
-                          onTap: () {
+                          onTap: () async {
                             if (!n.isRead) {
                               provider.markNotificationAsRead(n.id);
+                            }
+                            final targetListingId = n.listingId;
+                            if (targetListingId != null &&
+                                targetListingId.isNotEmpty) {
+                              Listing? target;
+                              for (final l in provider.allListings) {
+                                if (l.id == targetListingId) {
+                                  target = l;
+                                  break;
+                                }
+                              }
+                              target ??= await ApiService.fetchListingById(
+                                  targetListingId);
+                              if (target != null && context.mounted) {
+                                Navigator.of(context).pop();
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        ListingDetailScreen(listing: target!),
+                                  ),
+                                );
+                              }
                             }
                           },
                           borderRadius: BorderRadius.zero,

@@ -5,6 +5,7 @@ class AppNotification {
   final String message;
   final String type; // 'info', 'warning', 'important', 'success'
   final String? senderEmail;
+  final String? listingId;
   final DateTime createdAt;
   final bool isRead;
 
@@ -15,6 +16,7 @@ class AppNotification {
     required this.message,
     this.type = 'info',
     this.senderEmail,
+    this.listingId,
     required this.createdAt,
     this.isRead = false,
   });
@@ -28,6 +30,7 @@ class AppNotification {
     String? message,
     String? type,
     String? senderEmail,
+    String? listingId,
     DateTime? createdAt,
     bool? isRead,
   }) {
@@ -38,6 +41,7 @@ class AppNotification {
       message: message ?? this.message,
       type: type ?? this.type,
       senderEmail: senderEmail ?? this.senderEmail,
+      listingId: listingId ?? this.listingId,
       createdAt: createdAt ?? this.createdAt,
       isRead: isRead ?? this.isRead,
     );
@@ -51,6 +55,7 @@ class AppNotification {
       message: json['message'] as String? ?? '',
       type: json['type'] as String? ?? 'info',
       senderEmail: json['senderEmail'] as String?,
+      listingId: json['listingId'] as String?,
       createdAt: json['createdAt'] != null
           ? DateTime.tryParse(json['createdAt'] as String) ?? DateTime.now()
           : DateTime.now(),

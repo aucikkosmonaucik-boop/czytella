@@ -185,8 +185,14 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
               Expanded(
                 child: _buyerTab == 0
                     ? _buildBuyerOrdersTab(context, provider, theme, isDark)
-                    : _buildWatchedListingsTab(
-                        context, provider, theme, isDark),
+                    : _buyerTab == 1
+                        ? _buildWatchedListingsTab(
+                            context, provider, theme, isDark)
+                        : _buyerTab == 2
+                            ? _buildFollowedSellersTab(
+                                context, provider, theme, isDark)
+                            : _buildRecentlyViewedTab(
+                                context, provider, theme, isDark),
               ),
             ] else
               Expanded(
@@ -405,6 +411,16 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
         icon: Icons.favorite_border_rounded,
         count: provider.favoritedListings.length,
       ),
+      (
+        label: 'Sprzedawcy',
+        icon: Icons.person_outline_rounded,
+        count: provider.followedSellers.length,
+      ),
+      (
+        label: 'Oglądane',
+        icon: Icons.history_rounded,
+        count: provider.recentlyViewedListings.length,
+      ),
     ];
 
     Widget buildTile(int i) {
@@ -426,12 +442,30 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
         color: isDark ? Colors.white.withOpacity(0.03) : Colors.grey.shade100,
         border: Border(bottom: BorderSide(color: theme.dividerColor)),
       ),
-      child: Row(
-        children: [
-          Expanded(child: buildTile(0)),
-          const SizedBox(width: 8),
-          Expanded(child: buildTile(1)),
-        ],
+      child: LayoutBuilder(
+        builder: (ctx, constraints) {
+          if (constraints.maxWidth >= 560) {
+            return Row(
+              children: [
+                for (var i = 0; i < items.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  Expanded(child: buildTile(i)),
+                ],
+              ],
+            );
+          }
+          return SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (var i = 0; i < items.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  buildTile(i),
+                ],
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -1048,6 +1082,230 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildFollowedSellersTab(
+    BuildContext context,
+    CzytellaProvider provider,
+    ThemeData theme,
+    bool isDark,
+  ) {
+    final sellers = provider.followedSellers;
+    if (sellers.isEmpty) {
+      return _emptyState(
+        icon: Icons.person_add_alt_1_outlined,
+        title: 'Brak obserwowanych sprzedawców',
+        subtitle:
+            'Wejdź na ofertę wybranego sprzedawcy i kliknij „Obserwuj”, aby otrzymywać powiadomienia o jego nowych książkach.',
+      );
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.all(16),
+      itemCount: sellers.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 10),
+      itemBuilder: (ctx, i) {
+        final seller = sellers[i];
+        final sellerListings = provider.listingsBySeller(seller.sellerId);
+        return Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: isDark ? Colors.white.withOpacity(0.04) : Colors.white,
+            borderRadius: BorderRadius.zero,
+            border: Border.all(
+              color: isDark ? Colors.grey.shade800 : Colors.grey.shade300,
+            ),
+          ),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 22,
+                backgroundColor: isDark
+                    ? const Color(0xFF1C3A35)
+                    : Colors.teal.shade100,
+                child: Text(
+                  seller.sellerName.isNotEmpty
+                      ? seller.sellerName[0].toUpperCase()
+                      : 'S',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: isDark
+                        ? const Color(0xFF80CBC4)
+                        : Colors.teal.shade800,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      seller.sellerName,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Aktywnych ofert: ${sellerListings.length}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.grey.shade600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'Przestań obserwować',
+                icon: const Icon(
+                  Icons.notifications_off_outlined,
+                  color: Color(0xFFE4002B),
+                ),
+                onPressed: () => provider.toggleFollowSeller(
+                  sellerId: seller.sellerId,
+                  sellerName: seller.sellerName,
+                ),
+              ),
+              if (sellerListings.isNotEmpty)
+                FilledButton(
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            ListingDetailScreen(listing: sellerListings.first),
+                      ),
+                    );
+                  },
+                  child: const Text('Oferta'),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildRecentlyViewedTab(
+    BuildContext context,
+    CzytellaProvider provider,
+    ThemeData theme,
+    bool isDark,
+  ) {
+    final recent = provider.recentlyViewedListings;
+    if (recent.isEmpty) {
+      return _emptyState(
+        icon: Icons.history_rounded,
+        title: 'Brak historii oglądania',
+        subtitle:
+            'Otwarte oferty pojawią się tutaj, abyś mógł szybko wrócić do wcześniejszych książek.',
+      );
+    }
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+          child: Row(
+            children: [
+              Text(
+                'Ostatnio przeglądane (${recent.length})',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.grey.shade600,
+                ),
+              ),
+              const Spacer(),
+              TextButton.icon(
+                onPressed: provider.clearRecentlyViewed,
+                icon: const Icon(Icons.delete_outline_rounded, size: 16),
+                label: const Text('Wyczyść historię'),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: ListView.separated(
+            padding: const EdgeInsets.all(16),
+            itemCount: recent.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 10),
+            itemBuilder: (ctx, i) {
+              final listing = recent[i];
+              return Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: isDark ? Colors.white.withOpacity(0.04) : Colors.white,
+                  borderRadius: BorderRadius.zero,
+                  border: Border.all(
+                    color: isDark ? Colors.grey.shade800 : Colors.grey.shade300,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    BookCoverWidget(
+                      book: listing.book,
+                      width: 48,
+                      height: 68,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            listing.book.title,
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 14),
+                          ),
+                          Text(
+                            '${listing.book.author} • ${listing.city}',
+                            style: TextStyle(
+                                fontSize: 12, color: Colors.grey.shade600),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            listing.price != null
+                                ? '${listing.price!.toStringAsFixed(2)} zł (${listing.type.shortBadge})'
+                                : listing.type.shortBadge,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFFE4002B),
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Usuń z historii',
+                      icon: const Icon(Icons.close, size: 18),
+                      onPressed: () =>
+                          provider.removeFromRecentlyViewed(listing.id),
+                    ),
+                    FilledButton(
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                ListingDetailScreen(listing: listing),
+                          ),
+                        );
+                      },
+                      child: const Text('Wróć'),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 

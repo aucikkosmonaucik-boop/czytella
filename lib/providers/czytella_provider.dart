@@ -11,6 +11,7 @@ import '../models/user_profile.dart';
 import '../models/app_notification.dart';
 import '../models/order.dart';
 import '../models/login_history_entry.dart';
+import '../models/followed_seller.dart';
 import '../services/api_service.dart';
 import '../services/chat_sse_client.dart';
 import '../services/content_filter_service.dart';
@@ -69,6 +70,10 @@ class CzytellaProvider with ChangeNotifier {
   List<CartItem> _cartItems = [];
   List<MarketplaceOrder> _orders = [];
   List<MarketplaceOrder> _sellerOrders = [];
+  List<String> _recentlyViewedListingIds = [];
+  List<FollowedSeller> _followedSellers = [];
+  bool _hasLoadedNotificationsOnce = false;
+  static const int maxRecentlyViewedCount = 20;
 
   // Filter state
   String _searchQuery = '';
@@ -120,6 +125,8 @@ class CzytellaProvider with ChangeNotifier {
   String get _readNotificationsPrefKey => 'czytella_read_notifications_$_userScope';
   String get _readChatsPrefKey => 'czytella_read_chats_$_userScope';
   String get _cartPrefKey => 'czytella_cart_$_userScope';
+  String get _viewHistoryPrefKey => 'czytella_view_history_$_userScope';
+  String get _followedSellersPrefKey => 'czytella_followed_sellers_$_userScope';
 
   CzytellaProvider({bool? autoSync}) {
     _loadInitialData();
@@ -330,6 +337,26 @@ class CzytellaProvider with ChangeNotifier {
   List<Listing> get allListings => _listings;
   List<Listing> get favoritedListings =>
       _listings.where((l) => l.isFavorited).toList();
+  List<Listing> get recentlyViewedListings {
+    final result = <Listing>[];
+    for (final id in _recentlyViewedListingIds) {
+      final idx = _listings.indexWhere((l) => l.id == id);
+      if (idx != -1) {
+        result.add(_listings[idx]);
+      }
+    }
+    return result;
+  }
+
+  List<FollowedSeller> get followedSellers =>
+      List.unmodifiable(_followedSellers);
+
+  bool isFollowingSeller(String sellerId) =>
+      sellerId.isNotEmpty &&
+      _followedSellers.any((s) => s.sellerId == sellerId);
+
+  List<Listing> listingsBySeller(String sellerId) =>
+      _listings.where((l) => l.sellerId == sellerId).toList();
   List<Listing> get userListings =>
       _listings.where((l) => l.isUserListing).toList();
   List<UserBook> get userBooks => _userBooks;
@@ -1064,6 +1091,8 @@ class CzytellaProvider with ChangeNotifier {
     final listing = _listings[index];
     if (_isListingMine(listing)) return;
 
+    _addRecentlyViewed(listingId);
+
     final remoteViews = await ApiService.recordListingView(
       listingId,
       viewerId: _currentUser?.id,
@@ -1075,6 +1104,102 @@ class CzytellaProvider with ChangeNotifier {
     _listings[updatedIndex] =
         _listings[updatedIndex].copyWith(viewsCount: nextViews);
     notifyListeners();
+  }
+
+  void _addRecentlyViewed(String listingId) {
+    _recentlyViewedListingIds.remove(listingId);
+    _recentlyViewedListingIds.insert(0, listingId);
+    if (_recentlyViewedListingIds.length > maxRecentlyViewedCount) {
+      _recentlyViewedListingIds =
+          _recentlyViewedListingIds.sublist(0, maxRecentlyViewedCount);
+    }
+    notifyListeners();
+    unawaited(_saveRecentlyViewed());
+  }
+
+  void removeFromRecentlyViewed(String listingId) {
+    if (_recentlyViewedListingIds.remove(listingId)) {
+      notifyListeners();
+      unawaited(_saveRecentlyViewed());
+    }
+  }
+
+  void clearRecentlyViewed() {
+    if (_recentlyViewedListingIds.isEmpty) return;
+    _recentlyViewedListingIds.clear();
+    notifyListeners();
+    unawaited(_saveRecentlyViewed());
+  }
+
+  /// Toggle following a seller. Returns false if user is not logged in or invalid.
+  Future<bool> toggleFollowSeller({
+    required String sellerId,
+    required String sellerName,
+  }) async {
+    if (!isAuthenticated || _currentUser == null) return false;
+    final cleanSellerId = sellerId.trim();
+    if (cleanSellerId.isEmpty || cleanSellerId == _currentUser!.id) {
+      return false;
+    }
+
+    final existingIdx =
+        _followedSellers.indexWhere((s) => s.sellerId == cleanSellerId);
+    if (existingIdx != -1) {
+      _followedSellers.removeAt(existingIdx);
+    } else {
+      _followedSellers.insert(
+        0,
+        FollowedSeller(
+          sellerId: cleanSellerId,
+          sellerName: sellerName.trim().isNotEmpty ? sellerName.trim() : 'Sprzedawca',
+          followedAt: DateTime.now(),
+        ),
+      );
+    }
+    notifyListeners();
+    unawaited(_saveFollowedSellers());
+
+    final res = await ApiService.toggleFollowSeller(
+      sellerId: cleanSellerId,
+      userId: _currentUser!.id,
+      userEmail: _currentUser!.email,
+      sellerName: sellerName,
+    );
+    if (res != null && res['isFollowing'] is bool) {
+      final serverFollowing = res['isFollowing'] as bool;
+      final hasLocal =
+          _followedSellers.any((s) => s.sellerId == cleanSellerId);
+      if (serverFollowing && !hasLocal) {
+        _followedSellers.insert(
+          0,
+          FollowedSeller(
+            sellerId: cleanSellerId,
+            sellerName:
+                sellerName.trim().isNotEmpty ? sellerName.trim() : 'Sprzedawca',
+            followedAt: DateTime.now(),
+          ),
+        );
+        notifyListeners();
+        unawaited(_saveFollowedSellers());
+      } else if (!serverFollowing && hasLocal) {
+        _followedSellers.removeWhere((s) => s.sellerId == cleanSellerId);
+        notifyListeners();
+        unawaited(_saveFollowedSellers());
+      }
+    }
+    return true;
+  }
+
+  Future<void> syncFollowedSellers() async {
+    if (_currentUser == null) return;
+    final remote = await ApiService.fetchFollowedSellers(_currentUser!.id);
+    if (remote == null) return;
+    _followedSellers = remote
+        .map((e) => FollowedSeller.fromJson(e))
+        .where((s) => s.sellerId.isNotEmpty)
+        .toList();
+    notifyListeners();
+    unawaited(_saveFollowedSellers());
   }
 
   /// Toggle favorite (heart) for a listing. Returns false if user is not logged in.
@@ -1379,6 +1504,9 @@ class CzytellaProvider with ChangeNotifier {
     _loadReadNotificationIds(prefs);
     _loadReadConversationCounts(prefs);
     _loadCart(prefs);
+    _loadRecentlyViewed(prefs);
+    _loadFollowedSellers(prefs);
+    _hasLoadedNotificationsOnce = false;
     if (wasDifferentUser) {
       _conversations = [];
       _syncedConversationIds.clear();
@@ -1392,6 +1520,7 @@ class CzytellaProvider with ChangeNotifier {
     _syncWithBackendListings();
     loadNotifications();
     loadOrders();
+    syncFollowedSellers();
     unawaited(PushNotificationService.instance.syncUserToken(profile.email));
   }
 
@@ -1791,10 +1920,13 @@ class CzytellaProvider with ChangeNotifier {
     _notifications = [];
     _orders = [];
     _sellerOrders = [];
+    _followedSellers = [];
+    _hasLoadedNotificationsOnce = false;
     final prefs = await SharedPreferences.getInstance();
     _loadReadNotificationIds(prefs);
     _loadReadConversationCounts(prefs);
     _loadCart(prefs);
+    _loadRecentlyViewed(prefs);
     await prefs.remove('czytella_user_profile');
     await prefs.setBool('czytella_is_logged_in', false);
     _recalculateListingOwnership();
@@ -2032,11 +2164,28 @@ class CzytellaProvider with ChangeNotifier {
       await _saveReadNotificationIds();
     }
 
+    final previousIds = _notifications.map((n) => n.id).toSet();
     _notifications = loaded
         .map((n) => _readNotificationIds.contains(n.id)
             ? n.copyWith(isRead: true)
             : n)
         .toList();
+
+    if (_hasLoadedNotificationsOnce) {
+      for (final n in _notifications) {
+        if (!n.isRead &&
+            !previousIds.contains(n.id) &&
+            n.type == 'new_listing') {
+          emitInAppNotification(InAppNotificationItem(
+            id: n.id,
+            title: n.title,
+            body: n.message,
+            type: 'notification',
+          ));
+        }
+      }
+    }
+    _hasLoadedNotificationsOnce = true;
     notifyListeners();
   }
 
@@ -2194,6 +2343,8 @@ class CzytellaProvider with ChangeNotifier {
 
       // Conversations
       _conversations = SampleData.getInitialConversations();
+      _loadRecentlyViewed(prefs);
+      _loadFollowedSellers(prefs);
     } catch (e) {
       debugPrint('Error loading saved state: $e');
       _listings = [];
@@ -2211,6 +2362,7 @@ class CzytellaProvider with ChangeNotifier {
         _syncConversationsWithBackend();
         _startChatSse();
         loadOrders();
+        syncFollowedSellers();
       }
     }
   }
@@ -2427,6 +2579,67 @@ class CzytellaProvider with ChangeNotifier {
       await prefs.setString(
         _cartPrefKey,
         json.encode(_cartItems.map((e) => e.toJson()).toList()),
+      );
+    } catch (_) {}
+  }
+
+  void _loadRecentlyViewed(SharedPreferences prefs) {
+    try {
+      final raw = prefs.getString(_viewHistoryPrefKey);
+      if (raw != null && raw.isNotEmpty) {
+        final List decoded = json.decode(raw);
+        _recentlyViewedListingIds = decoded
+            .map((e) => e.toString())
+            .where((id) => id.isNotEmpty)
+            .take(maxRecentlyViewedCount)
+            .toList();
+      } else {
+        _recentlyViewedListingIds = [];
+      }
+    } catch (_) {
+      _recentlyViewedListingIds = [];
+    }
+  }
+
+  Future<void> _saveRecentlyViewed() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _viewHistoryPrefKey,
+        json.encode(_recentlyViewedListingIds),
+      );
+    } catch (_) {}
+  }
+
+  void _loadFollowedSellers(SharedPreferences prefs) {
+    if (_currentUser == null) {
+      _followedSellers = [];
+      return;
+    }
+    try {
+      final raw = prefs.getString(_followedSellersPrefKey);
+      if (raw != null && raw.isNotEmpty) {
+        final List decoded = json.decode(raw);
+        _followedSellers = decoded
+            .map((e) =>
+                FollowedSeller.fromJson(Map<String, dynamic>.from(e as Map)))
+            .where((s) => s.sellerId.isNotEmpty)
+            .toList();
+      } else {
+        _followedSellers = [];
+      }
+    } catch (_) {
+      _followedSellers = [];
+    }
+  }
+
+  Future<void> _saveFollowedSellers() async {
+    if (_currentUser == null) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _followedSellersPrefKey,
+        json.encode(_followedSellers.map((e) => e.toJson()).toList()),
       );
     } catch (_) {}
   }

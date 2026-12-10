@@ -206,6 +206,7 @@ let inMemoryNotifications = [];
 let inMemoryNotificationReads = {};
 let inMemoryOrders = [];
 let inMemorySellerReviews = [];
+let inMemorySellerFollows = [];
 let inMemoryLoginHistory = [];
 const inMemoryDeviceTokens = new Map();
 
@@ -373,6 +374,16 @@ async function initTables() {
       UNIQUE (seller_id, reviewer_id)
     );
 
+    CREATE TABLE IF NOT EXISTS seller_follows (
+      follower_id VARCHAR(64) NOT NULL,
+      follower_email VARCHAR(180) NOT NULL,
+      seller_id VARCHAR(64) NOT NULL,
+      seller_name VARCHAR(120) NOT NULL DEFAULT '',
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (follower_id, seller_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_seller_follows_seller_id ON seller_follows (seller_id);
+
     CREATE TABLE IF NOT EXISTS login_history (
       id VARCHAR(64) PRIMARY KEY,
       user_id VARCHAR(64) NOT NULL,
@@ -413,6 +424,7 @@ async function initTables() {
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS settlement_status VARCHAR(32) DEFAULT 'pending';
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS platform_fee NUMERIC(10, 2) DEFAULT 0;
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS seller_payout NUMERIC(10, 2) DEFAULT 0;
+        ALTER TABLE notifications ADD COLUMN IF NOT EXISTS listing_id VARCHAR(64);
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS label_generated BOOLEAN DEFAULT false;
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS label_generated_at TIMESTAMP WITH TIME ZONE;
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS buyer_confirmed_at TIMESTAMP WITH TIME ZONE;
@@ -1608,7 +1620,18 @@ app.post('/api/listings', async (req, res) => {
         listing.createdAt ? new Date(listing.createdAt) : new Date()
       ];
 
+      const existingListingRes = await pool.query(
+        'SELECT id FROM listings WHERE id = $1 LIMIT 1',
+        [listing.id]
+      );
+      const isNewListing = existingListingRes.rows.length === 0;
+
       await pool.query(query, values);
+      if (isNewListing && listing.sellerId) {
+        notifySellerFollowers(listing).catch((e) =>
+          console.error('notifySellerFollowers error:', e.message)
+        );
+      }
       return res.status(201).json(listing);
     } catch (err) {
       console.error('Error saving listing to DB:', err.message);
@@ -1616,8 +1639,14 @@ app.post('/api/listings', async (req, res) => {
     }
   }
 
+  const existedInMemory = inMemoryListings.some(l => l.id === listing.id);
   inMemoryListings = inMemoryListings.filter(l => l.id !== listing.id);
   inMemoryListings.unshift(listing);
+  if (!existedInMemory && listing.sellerId) {
+    notifySellerFollowers(listing).catch((e) =>
+      console.error('notifySellerFollowers error:', e.message)
+    );
+  }
   res.status(201).json(listing);
 });
 
@@ -3560,7 +3589,7 @@ app.get('/api/notifications', async (req, res) => {
     try {
       const { rows } = cleanEmail
         ? await pool.query(
-            `SELECT n.id, n.target_email, n.title, n.message, n.type, n.sender_email, n.created_at,
+            `SELECT n.id, n.target_email, n.title, n.message, n.type, n.sender_email, n.listing_id, n.created_at,
                     (nr.notification_id IS NOT NULL) as is_read
              FROM notifications n
              LEFT JOIN notification_reads nr
@@ -3571,7 +3600,7 @@ app.get('/api/notifications', async (req, res) => {
             [cleanEmail]
           )
         : await pool.query(
-            `SELECT id, target_email, title, message, type, sender_email, created_at, false as is_read
+            `SELECT id, target_email, title, message, type, sender_email, listing_id, created_at, false as is_read
              FROM notifications
              WHERE target_email IS NULL
              ORDER BY created_at DESC
@@ -3585,6 +3614,7 @@ app.get('/api/notifications', async (req, res) => {
         message: r.message,
         type: r.type,
         senderEmail: r.sender_email,
+        listingId: r.listing_id || null,
         createdAt: r.created_at,
         isRead: !!r.is_read,
       })));
@@ -5270,6 +5300,236 @@ app.post('/api/orders/clear-seller', async (req, res) => {
   } catch (err) {
     console.error('Error clearing seller section:', err.message);
     return res.status(500).json({ error: 'Nie udało się wyczyścić danych sprzedawcy.' });
+  }
+});
+
+async function notifySellerFollowers(listing) {
+  const sellerId = String(listing?.sellerId || '').trim();
+  if (!sellerId || sellerId === 'unknown') return;
+
+  const sellerName = String(listing?.sellerName || 'Sprzedawca').trim();
+  const bookTitle = String(listing?.book?.title || 'Nowa książka').trim();
+  const priceLabel = listing?.price != null
+    ? `${Number(listing.price).toFixed(0)} zł`
+    : (listing?.type === 'exchange' ? 'Wymiana' : 'Nowa oferta');
+  const title = `Nowa oferta od ${sellerName}`;
+  const message = `${sellerName} dodał nową książkę: „${bookTitle}” (${priceLabel}).`;
+
+  if (pool) {
+    const { rows } = await pool.query(
+      `SELECT follower_email
+       FROM seller_follows
+       WHERE seller_id = $1 AND follower_id <> $1`,
+      [sellerId]
+    );
+    for (const row of rows) {
+      const targetEmail = String(row.follower_email || '').trim().toLowerCase();
+      if (!targetEmail) continue;
+      const notifId = `notif_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      await pool.query(
+        `INSERT INTO notifications (id, target_email, title, message, type, sender_email, listing_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [notifId, targetEmail, title, message, 'new_listing', 'system@czytella.pl', listing.id]
+      );
+      dispatchPushNotification({
+        targetEmail,
+        title,
+        message,
+        type: 'info',
+        data: {
+          notificationId: notifId,
+          listingId: String(listing.id),
+          sellerId,
+        },
+      });
+    }
+    return;
+  }
+
+  const followers = inMemorySellerFollows.filter(
+    f => f.sellerId === sellerId && f.followerId !== sellerId
+  );
+  for (const follower of followers) {
+    const targetEmail = String(follower.followerEmail || '').trim().toLowerCase();
+    if (!targetEmail) continue;
+    const notifId = `notif_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    inMemoryNotifications.unshift({
+      id: notifId,
+      targetEmail,
+      title,
+      message,
+      type: 'new_listing',
+      senderEmail: 'system@czytella.pl',
+      listingId: listing.id,
+      createdAt: new Date().toISOString(),
+      isRead: false,
+    });
+    dispatchPushNotification({
+      targetEmail,
+      title,
+      message,
+      type: 'info',
+      data: {
+        notificationId: notifId,
+        listingId: String(listing.id),
+        sellerId,
+      },
+    });
+  }
+}
+
+// GET /api/sellers/following?userId=...
+app.get('/api/sellers/following', async (req, res) => {
+  const userId = String(req.query.userId || '').trim();
+  if (!userId) {
+    return res.status(400).json({ error: 'Brak identyfikatora użytkownika.' });
+  }
+
+  try {
+    if (pool) {
+      const { rows } = await pool.query(
+        `SELECT seller_id, seller_name, created_at
+         FROM seller_follows
+         WHERE follower_id = $1
+         ORDER BY created_at DESC`,
+        [userId]
+      );
+      return res.json({
+        following: rows.map(r => ({
+          sellerId: r.seller_id,
+          sellerName: r.seller_name,
+          followedAt: r.created_at,
+        })),
+      });
+    }
+
+    const list = inMemorySellerFollows
+      .filter(f => f.followerId === userId)
+      .map(f => ({
+        sellerId: f.sellerId,
+        sellerName: f.sellerName,
+        followedAt: f.createdAt,
+      }));
+    return res.json({ following: list });
+  } catch (err) {
+    console.error('Error fetching followed sellers:', err.message);
+    return res.status(500).json({ error: 'Nie udało się pobrać obserwowanych sprzedawców.' });
+  }
+});
+
+// GET /api/sellers/:sellerId/follow-status?userId=...
+app.get('/api/sellers/:sellerId/follow-status', async (req, res) => {
+  const sellerId = String(req.params.sellerId || '').trim();
+  const userId = String(req.query.userId || '').trim();
+  if (!sellerId) {
+    return res.status(400).json({ error: 'Brak identyfikatora sprzedawcy.' });
+  }
+
+  try {
+    if (pool) {
+      const countRes = await pool.query(
+        'SELECT COUNT(*)::int AS cnt FROM seller_follows WHERE seller_id = $1',
+        [sellerId]
+      );
+      let isFollowing = false;
+      if (userId) {
+        const checkRes = await pool.query(
+          'SELECT 1 FROM seller_follows WHERE seller_id = $1 AND follower_id = $2 LIMIT 1',
+          [sellerId, userId]
+        );
+        isFollowing = checkRes.rows.length > 0;
+      }
+      return res.json({
+        isFollowing,
+        followersCount: Number(countRes.rows[0]?.cnt || 0),
+      });
+    }
+
+    const followersCount = inMemorySellerFollows.filter(f => f.sellerId === sellerId).length;
+    const isFollowing = userId
+      ? inMemorySellerFollows.some(f => f.sellerId === sellerId && f.followerId === userId)
+      : false;
+    return res.json({ isFollowing, followersCount });
+  } catch (err) {
+    console.error('Error checking seller follow status:', err.message);
+    return res.status(500).json({ error: 'Błąd sprawdzania statusu obserwacji.' });
+  }
+});
+
+// POST /api/sellers/:sellerId/follow
+app.post('/api/sellers/:sellerId/follow', async (req, res) => {
+  const sellerId = String(req.params.sellerId || '').trim();
+  const userId = String(req.body?.userId || '').trim();
+  const userEmail = String(req.body?.userEmail || '').trim().toLowerCase();
+  const sellerName = String(req.body?.sellerName || '').trim();
+
+  if (!sellerId) {
+    return res.status(400).json({ error: 'Brak identyfikatora sprzedawcy.' });
+  }
+  if (!userId || !userEmail) {
+    return res.status(400).json({ error: 'Wymagane zalogowanie, aby obserwować sprzedawcę.' });
+  }
+  if (userId === sellerId) {
+    return res.status(400).json({ error: 'Nie możesz obserwować własnego konta.' });
+  }
+
+  try {
+    if (pool) {
+      const existing = await pool.query(
+        'SELECT 1 FROM seller_follows WHERE follower_id = $1 AND seller_id = $2 LIMIT 1',
+        [userId, sellerId]
+      );
+      let isFollowing;
+      if (existing.rows.length > 0) {
+        await pool.query(
+          'DELETE FROM seller_follows WHERE follower_id = $1 AND seller_id = $2',
+          [userId, sellerId]
+        );
+        isFollowing = false;
+      } else {
+        await pool.query(
+          `INSERT INTO seller_follows (follower_id, follower_email, seller_id, seller_name)
+           VALUES ($1, $2, $3, $4)
+           ON CONFLICT (follower_id, seller_id) DO UPDATE SET
+             follower_email = EXCLUDED.follower_email,
+             seller_name = EXCLUDED.seller_name`,
+          [userId, userEmail, sellerId, sellerName || 'Sprzedawca']
+        );
+        isFollowing = true;
+      }
+      const countRes = await pool.query(
+        'SELECT COUNT(*)::int AS cnt FROM seller_follows WHERE seller_id = $1',
+        [sellerId]
+      );
+      return res.json({
+        success: true,
+        isFollowing,
+        followersCount: Number(countRes.rows[0]?.cnt || 0),
+      });
+    }
+
+    const idx = inMemorySellerFollows.findIndex(
+      f => f.followerId === userId && f.sellerId === sellerId
+    );
+    let isFollowing;
+    if (idx !== -1) {
+      inMemorySellerFollows.splice(idx, 1);
+      isFollowing = false;
+    } else {
+      inMemorySellerFollows.unshift({
+        followerId: userId,
+        followerEmail: userEmail,
+        sellerId,
+        sellerName: sellerName || 'Sprzedawca',
+        createdAt: new Date().toISOString(),
+      });
+      isFollowing = true;
+    }
+    const followersCount = inMemorySellerFollows.filter(f => f.sellerId === sellerId).length;
+    return res.json({ success: true, isFollowing, followersCount });
+  } catch (err) {
+    console.error('Error toggling seller follow:', err.message);
+    return res.status(500).json({ error: 'Nie udało się zaktualizować obserwacji sprzedawcy.' });
   }
 });
 
