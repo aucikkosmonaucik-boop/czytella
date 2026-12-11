@@ -3,10 +3,12 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/book_discussion.dart';
 import '../models/listing.dart';
 import '../models/user_profile.dart';
 import '../models/chat_message.dart';
 import '../models/order.dart';
+import '../models/reader_ranking.dart';
 import '../models/seller_review.dart';
 import '../models/login_history_entry.dart';
 
@@ -1703,5 +1705,304 @@ class ApiService {
       debugPrint('ApiService.unregisterPushToken error: $e');
       return false;
     }
+  }
+
+  // ── Book Discussions & Reader Rankings ────────────────────────────────────
+
+  static Future<List<BookDiscussionTopic>> fetchBookDiscussionTopics({
+    String query = '',
+  }) async {
+    try {
+      final qParam =
+          query.trim().isNotEmpty ? '?q=${Uri.encodeComponent(query.trim())}' : '';
+      final uri = _getUri('/api/books/discussions/topics$qParam');
+      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      if (res.statusCode == 200) {
+        final decoded = json.decode(utf8.decode(res.bodyBytes));
+        if (decoded is Map && decoded['topics'] is List) {
+          return (decoded['topics'] as List)
+              .map((e) => BookDiscussionTopic.fromJson(
+                  Map<String, dynamic>.from(e as Map)))
+              .toList();
+        }
+      }
+    } catch (e) {
+      debugPrint('ApiService.fetchBookDiscussionTopics error: $e');
+    }
+    return [];
+  }
+
+  static Future<List<BookDiscussionComment>> fetchBookDiscussionComments({
+    required String bookKey,
+    String? viewerUserId,
+  }) async {
+    try {
+      final userParam = (viewerUserId != null && viewerUserId.trim().isNotEmpty)
+          ? '&userId=${Uri.encodeComponent(viewerUserId.trim())}'
+          : '';
+      final uri = _getUri(
+        '/api/books/discussions?bookKey=${Uri.encodeComponent(bookKey)}$userParam',
+      );
+      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      if (res.statusCode == 200) {
+        final decoded = json.decode(utf8.decode(res.bodyBytes));
+        if (decoded is Map && decoded['comments'] is List) {
+          return (decoded['comments'] as List)
+              .map((e) => BookDiscussionComment.fromJson(
+                  Map<String, dynamic>.from(e as Map)))
+              .toList();
+        }
+      }
+    } catch (e) {
+      debugPrint('ApiService.fetchBookDiscussionComments error: $e');
+    }
+    return [];
+  }
+
+  static Future<BookDiscussionComment?> postBookDiscussionComment({
+    required String bookKey,
+    required String bookTitle,
+    required String bookAuthor,
+    required String bookIsbn,
+    String? bookCoverUrl,
+    required String userId,
+    required String userEmail,
+    required String userName,
+    required String comment,
+    String? parentId,
+  }) async {
+    try {
+      final uri = _getUri('/api/books/discussions');
+      final res = await http
+          .post(
+            uri,
+            headers: {'Content-Type': 'application/json'},
+            body: json.encode({
+              'bookKey': bookKey,
+              'bookTitle': bookTitle,
+              'bookAuthor': bookAuthor,
+              'bookIsbn': bookIsbn,
+              'bookCoverUrl': bookCoverUrl,
+              'userId': userId,
+              'userEmail': userEmail,
+              'userName': userName,
+              'comment': comment,
+              if (parentId != null) 'parentId': parentId,
+            }),
+          )
+          .timeout(const Duration(seconds: 8));
+      if (res.statusCode == 201 || res.statusCode == 200) {
+        final decoded = json.decode(utf8.decode(res.bodyBytes));
+        if (decoded is Map && decoded['comment'] is Map) {
+          return BookDiscussionComment.fromJson(
+              Map<String, dynamic>.from(decoded['comment'] as Map));
+        }
+      }
+    } catch (e) {
+      debugPrint('ApiService.postBookDiscussionComment error: $e');
+    }
+    return null;
+  }
+
+  static Future<Map<String, dynamic>?> toggleBookDiscussionLike({
+    required String commentId,
+    required String userId,
+  }) async {
+    try {
+      final uri = _getUri(
+          '/api/books/discussions/${Uri.encodeComponent(commentId)}/like');
+      final res = await http
+          .post(
+            uri,
+            headers: {'Content-Type': 'application/json'},
+            body: json.encode({'userId': userId}),
+          )
+          .timeout(const Duration(seconds: 6));
+      if (res.statusCode == 200) {
+        final decoded = json.decode(utf8.decode(res.bodyBytes));
+        if (decoded is Map) {
+          return Map<String, dynamic>.from(decoded);
+        }
+      }
+    } catch (e) {
+      debugPrint('ApiService.toggleBookDiscussionLike error: $e');
+    }
+    return null;
+  }
+
+  static Future<bool> deleteBookDiscussionComment({
+    required String commentId,
+    required String userId,
+    required String userEmail,
+  }) async {
+    try {
+      final uri = _getUri(
+        '/api/books/discussions/${Uri.encodeComponent(commentId)}'
+        '?userId=${Uri.encodeComponent(userId)}'
+        '&userEmail=${Uri.encodeComponent(userEmail)}',
+      );
+      final res = await http.delete(uri).timeout(const Duration(seconds: 6));
+      return res.statusCode == 200;
+    } catch (e) {
+      debugPrint('ApiService.deleteBookDiscussionComment error: $e');
+      return false;
+    }
+  }
+
+  static Future<ReaderRankingsData?> fetchReaderRankings() async {
+    try {
+      final uri = _getUri('/api/rankings/readers');
+      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      if (res.statusCode == 200) {
+        final decoded = json.decode(utf8.decode(res.bodyBytes));
+        if (decoded is Map) {
+          return ReaderRankingsData.fromJson(
+              Map<String, dynamic>.from(decoded));
+        }
+      }
+    } catch (e) {
+      debugPrint('ApiService.fetchReaderRankings error: $e');
+    }
+    return null;
+  }
+
+  // ── Admin Moderation & Abuse Reports ──────────────────────────────────────
+
+  static Future<Map<String, List<Map<String, dynamic>>>>
+      fetchAdminModerationItems() async {
+    try {
+      final uri = _getUri('/api/admin/moderation');
+      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      if (res.statusCode == 200) {
+        final decoded = json.decode(utf8.decode(res.bodyBytes));
+        if (decoded is Map) {
+          final reviews = (decoded['reviews'] as List? ?? [])
+              .map((e) => Map<String, dynamic>.from(e as Map))
+              .toList();
+          final comments = (decoded['comments'] as List? ?? [])
+              .map((e) => Map<String, dynamic>.from(e as Map))
+              .toList();
+          return {'reviews': reviews, 'comments': comments};
+        }
+      }
+    } catch (e) {
+      debugPrint('ApiService.fetchAdminModerationItems error: $e');
+    }
+    return {'reviews': [], 'comments': []};
+  }
+
+  static Future<bool> adminDeleteSellerReview(String reviewId) async {
+    try {
+      final uri =
+          _getUri('/api/admin/moderation/reviews/${Uri.encodeComponent(reviewId)}');
+      final res = await http.delete(uri).timeout(const Duration(seconds: 8));
+      return res.statusCode == 200;
+    } catch (e) {
+      debugPrint('ApiService.adminDeleteSellerReview error: $e');
+      return false;
+    }
+  }
+
+  static Future<bool> adminDeleteDiscussionComment(String commentId) async {
+    try {
+      final uri = _getUri(
+          '/api/admin/moderation/comments/${Uri.encodeComponent(commentId)}');
+      final res = await http.delete(uri).timeout(const Duration(seconds: 8));
+      return res.statusCode == 200;
+    } catch (e) {
+      debugPrint('ApiService.adminDeleteDiscussionComment error: $e');
+      return false;
+    }
+  }
+
+  static Future<bool> submitAbuseReport({
+    required String targetType,
+    required String targetId,
+    required String targetLabel,
+    String reportedUserId = '',
+    String reportedUserName = '',
+    String reportedUserEmail = '',
+    required String reporterId,
+    required String reporterName,
+    String reporterEmail = '',
+    required String category,
+    required String description,
+  }) async {
+    try {
+      final uri = _getUri('/api/reports');
+      final res = await http
+          .post(
+            uri,
+            headers: {'Content-Type': 'application/json'},
+            body: json.encode({
+              'targetType': targetType,
+              'targetId': targetId,
+              'targetLabel': targetLabel,
+              'reportedUserId': reportedUserId,
+              'reportedUserName': reportedUserName,
+              'reportedUserEmail': reportedUserEmail,
+              'reporterId': reporterId,
+              'reporterName': reporterName,
+              'reporterEmail': reporterEmail,
+              'category': category,
+              'description': description,
+            }),
+          )
+          .timeout(const Duration(seconds: 8));
+      return res.statusCode == 201 || res.statusCode == 200;
+    } catch (e) {
+      debugPrint('ApiService.submitAbuseReport error: $e');
+      return false;
+    }
+  }
+
+  static Future<List<Map<String, dynamic>>> fetchAdminReports() async {
+    try {
+      final uri = _getUri('/api/admin/reports');
+      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      if (res.statusCode == 200) {
+        final decoded = json.decode(utf8.decode(res.bodyBytes));
+        if (decoded is Map && decoded['reports'] is List) {
+          return (decoded['reports'] as List)
+              .map((e) => Map<String, dynamic>.from(e as Map))
+              .toList();
+        }
+      }
+    } catch (e) {
+      debugPrint('ApiService.fetchAdminReports error: $e');
+    }
+    return [];
+  }
+
+  static Future<Map<String, dynamic>?> updateAdminReportStatus({
+    required String reportId,
+    required String status,
+    String adminNote = '',
+    String resolvedBy = '',
+  }) async {
+    try {
+      final uri =
+          _getUri('/api/admin/reports/${Uri.encodeComponent(reportId)}');
+      final res = await http
+          .patch(
+            uri,
+            headers: {'Content-Type': 'application/json'},
+            body: json.encode({
+              'status': status,
+              'adminNote': adminNote,
+              'resolvedBy': resolvedBy,
+            }),
+          )
+          .timeout(const Duration(seconds: 8));
+      if (res.statusCode == 200) {
+        final decoded = json.decode(utf8.decode(res.bodyBytes));
+        if (decoded is Map && decoded['report'] is Map) {
+          return Map<String, dynamic>.from(decoded['report'] as Map);
+        }
+      }
+    } catch (e) {
+      debugPrint('ApiService.updateAdminReportStatus error: $e');
+    }
+    return null;
   }
 }

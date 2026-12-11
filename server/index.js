@@ -208,6 +208,8 @@ let inMemoryOrders = [];
 let inMemorySellerReviews = [];
 let inMemorySellerFollows = [];
 let inMemoryLoginHistory = [];
+let inMemoryBookDiscussions = [];
+let inMemoryAbuseReports = [];
 const inMemoryDeviceTokens = new Map();
 
 const SUPER_ADMIN_EMAILS = new Set([
@@ -395,6 +397,46 @@ async function initTables() {
       created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
     );
     CREATE INDEX IF NOT EXISTS idx_login_history_email_created ON login_history (LOWER(user_email), created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS book_discussions (
+      id VARCHAR(64) PRIMARY KEY,
+      book_key VARCHAR(255) NOT NULL,
+      book_title VARCHAR(300) NOT NULL,
+      book_author VARCHAR(240) NOT NULL DEFAULT '',
+      book_isbn VARCHAR(64) NOT NULL DEFAULT '',
+      book_cover_url TEXT,
+      user_id VARCHAR(64) NOT NULL,
+      user_name VARCHAR(120) NOT NULL,
+      user_email VARCHAR(180) NOT NULL DEFAULT '',
+      comment TEXT NOT NULL,
+      parent_id VARCHAR(64),
+      liked_by_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_book_discussions_key_created ON book_discussions (book_key, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_book_discussions_user_id ON book_discussions (user_id);
+
+    CREATE TABLE IF NOT EXISTS abuse_reports (
+      id VARCHAR(64) PRIMARY KEY,
+      target_type VARCHAR(32) NOT NULL,
+      target_id VARCHAR(120) NOT NULL DEFAULT '',
+      target_label VARCHAR(300) NOT NULL DEFAULT '',
+      reported_user_id VARCHAR(64) NOT NULL DEFAULT '',
+      reported_user_name VARCHAR(120) NOT NULL DEFAULT '',
+      reported_user_email VARCHAR(180) NOT NULL DEFAULT '',
+      reporter_id VARCHAR(64) NOT NULL,
+      reporter_name VARCHAR(120) NOT NULL,
+      reporter_email VARCHAR(180) NOT NULL DEFAULT '',
+      category VARCHAR(64) NOT NULL,
+      description TEXT NOT NULL,
+      status VARCHAR(32) NOT NULL DEFAULT 'pending',
+      admin_note TEXT NOT NULL DEFAULT '',
+      resolved_by VARCHAR(180) NOT NULL DEFAULT '',
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_abuse_reports_status_created ON abuse_reports (status, created_at DESC);
   `;
   try {
     await pool.query(sql);
@@ -3450,6 +3492,379 @@ app.delete('/api/admin/listings/:id', async (req, res) => {
   return res.json({ success: true, id, message: 'Ogłoszenie zostało usunięte przez administratora.' });
 });
 
+// ── Admin Moderation (Reviews & Book Discussion Comments) ───────────────────
+
+// GET /api/admin/moderation
+app.get('/api/admin/moderation', async (req, res) => {
+  try {
+    if (pool) {
+      const [reviewsRes, commentsRes] = await Promise.all([
+        pool.query(
+          `SELECT
+             r.id, r.seller_id, u.name AS seller_name, u.email AS seller_email,
+             r.reviewer_id, r.reviewer_name, r.reviewer_email,
+             r.rating, r.comment, r.listing_id, r.created_at
+           FROM seller_reviews r
+           LEFT JOIN users u ON u.id = r.seller_id
+           ORDER BY r.created_at DESC
+           LIMIT 200`
+        ),
+        pool.query(
+          `SELECT
+             id, book_key, book_title, book_author, user_id, user_name, user_email,
+             comment, parent_id, created_at
+           FROM book_discussions
+           ORDER BY created_at DESC
+           LIMIT 200`
+        ),
+      ]);
+
+      return res.json({
+        reviews: reviewsRes.rows.map(r => ({
+          id: r.id,
+          sellerId: r.seller_id,
+          sellerName: r.seller_name || r.seller_id,
+          sellerEmail: r.seller_email || '',
+          reviewerId: r.reviewer_id,
+          reviewerName: r.reviewer_name,
+          reviewerEmail: r.reviewer_email,
+          rating: r.rating,
+          comment: r.comment,
+          listingId: r.listing_id,
+          createdAt: r.created_at,
+        })),
+        comments: commentsRes.rows.map(c => ({
+          id: c.id,
+          bookKey: c.book_key,
+          bookTitle: c.book_title,
+          bookAuthor: c.book_author || '',
+          userId: c.user_id,
+          userName: c.user_name,
+          userEmail: c.user_email || '',
+          comment: c.comment,
+          parentId: c.parent_id || null,
+          createdAt: c.created_at,
+        })),
+      });
+    }
+
+    const reviews = [...inMemorySellerReviews]
+      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+      .slice(0, 200)
+      .map(r => {
+        const sellerUser = Object.values(inMemoryUsers).find(u => u.id === r.sellerId);
+        return {
+          id: r.id,
+          sellerId: r.sellerId,
+          sellerName: sellerUser?.name || r.sellerId,
+          sellerEmail: sellerUser?.email || '',
+          reviewerId: r.reviewerId,
+          reviewerName: r.reviewerName,
+          reviewerEmail: r.reviewerEmail || '',
+          rating: r.rating,
+          comment: r.comment,
+          listingId: r.listingId || null,
+          createdAt: r.createdAt,
+        };
+      });
+
+    const comments = [...inMemoryBookDiscussions]
+      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+      .slice(0, 200)
+      .map(c => ({
+        id: c.id,
+        bookKey: c.bookKey,
+        bookTitle: c.bookTitle,
+        bookAuthor: c.bookAuthor || '',
+        userId: c.userId,
+        userName: c.userName,
+        userEmail: c.userEmail || '',
+        comment: c.comment,
+        parentId: c.parentId || null,
+        createdAt: c.createdAt,
+      }));
+
+    return res.json({ reviews, comments });
+  } catch (err) {
+    console.error('Error fetching admin moderation items:', err.message);
+    return res.status(500).json({ error: 'Nie udało się pobrać danych do moderacji.' });
+  }
+});
+
+// DELETE /api/admin/moderation/reviews/:id
+app.delete('/api/admin/moderation/reviews/:id', async (req, res) => {
+  const { id } = req.params;
+  try {
+    if (pool) {
+      const delRes = await pool.query(
+        'DELETE FROM seller_reviews WHERE id = $1 RETURNING seller_id',
+        [id]
+      );
+      if (delRes.rows.length === 0) {
+        return res.status(404).json({ error: 'Nie znaleziono recenzji.' });
+      }
+      const sellerId = delRes.rows[0].seller_id;
+      const allRatingsRes = await pool.query(
+        'SELECT rating FROM seller_reviews WHERE seller_id = $1',
+        [sellerId]
+      );
+      const stats = computeSellerRatingStats(allRatingsRes.rows, 5.0);
+      await pool.query(
+        'UPDATE users SET rating = $1, updated_at = NOW() WHERE id = $2',
+        [stats.averageRating, sellerId]
+      );
+      return res.json({ success: true, id });
+    }
+
+    const idx = inMemorySellerReviews.findIndex(r => r.id === id);
+    if (idx === -1) {
+      return res.status(404).json({ error: 'Nie znaleziono recenzji.' });
+    }
+    const sellerId = inMemorySellerReviews[idx].sellerId;
+    inMemorySellerReviews.splice(idx, 1);
+    const sellerReviews = inMemorySellerReviews.filter(r => r.sellerId === sellerId);
+    const stats = computeSellerRatingStats(sellerReviews, 5.0);
+    for (const emailKey of Object.keys(inMemoryUsers)) {
+      if (inMemoryUsers[emailKey].id === sellerId) {
+        inMemoryUsers[emailKey].rating = stats.averageRating;
+      }
+    }
+    return res.json({ success: true, id });
+  } catch (err) {
+    console.error('Error admin deleting seller review:', err.message);
+    return res.status(500).json({ error: 'Nie udało się usunąć recenzji.' });
+  }
+});
+
+// DELETE /api/admin/moderation/comments/:id
+app.delete('/api/admin/moderation/comments/:id', async (req, res) => {
+  const { id } = req.params;
+  try {
+    if (pool) {
+      await pool.query(
+        'DELETE FROM book_discussions WHERE id = $1 OR parent_id = $1',
+        [id]
+      );
+      return res.json({ success: true, id });
+    }
+    inMemoryBookDiscussions = inMemoryBookDiscussions.filter(
+      c => c.id !== id && c.parentId !== id
+    );
+    return res.json({ success: true, id });
+  } catch (err) {
+    console.error('Error admin deleting discussion comment:', err.message);
+    return res.status(500).json({ error: 'Nie udało się usunąć komentarza.' });
+  }
+});
+
+// ── Fraud & Irregularity Reports Endpoints ──────────────────────────────────
+
+// POST /api/reports
+app.post('/api/reports', async (req, res) => {
+  const targetType = String(req.body?.targetType || 'other').trim();
+  const targetId = String(req.body?.targetId || '').trim();
+  const targetLabel = String(req.body?.targetLabel || '').trim();
+  const reportedUserId = String(req.body?.reportedUserId || '').trim();
+  const reportedUserName = String(req.body?.reportedUserName || '').trim();
+  const reportedUserEmail = String(req.body?.reportedUserEmail || '').trim().toLowerCase();
+  const reporterId = String(req.body?.reporterId || '').trim();
+  const reporterName = String(req.body?.reporterName || 'Czytelnik').trim();
+  const reporterEmail = String(req.body?.reporterEmail || '').trim().toLowerCase();
+  const category = String(req.body?.category || 'fraud').trim();
+  const description = String(req.body?.description || '').trim();
+
+  if (!reporterId) {
+    return res.status(401).json({ error: 'Zaloguj się, aby wysłać zgłoszenie.' });
+  }
+  if (!description || description.length < 5) {
+    return res.status(400).json({ error: 'Opisz szczegółowo powód zgłoszenia (min. 5 znaków).' });
+  }
+
+  const id = `rep_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const nowIso = new Date().toISOString();
+
+  try {
+    if (pool) {
+      const { rows } = await pool.query(
+        `INSERT INTO abuse_reports (
+           id, target_type, target_id, target_label,
+           reported_user_id, reported_user_name, reported_user_email,
+           reporter_id, reporter_name, reporter_email,
+           category, description, status, admin_note, resolved_by, created_at, updated_at
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'pending','','',NOW(),NOW())
+         RETURNING *`,
+        [
+          id,
+          targetType.slice(0, 32),
+          targetId.slice(0, 120),
+          targetLabel.slice(0, 300),
+          reportedUserId.slice(0, 64),
+          reportedUserName.slice(0, 120),
+          reportedUserEmail.slice(0, 180),
+          reporterId.slice(0, 64),
+          reporterName.slice(0, 120),
+          reporterEmail.slice(0, 180),
+          category.slice(0, 64),
+          description.slice(0, 2000),
+        ]
+      );
+      const r = rows[0];
+      return res.status(201).json({
+        report: {
+          id: r.id,
+          targetType: r.target_type,
+          targetId: r.target_id,
+          targetLabel: r.target_label,
+          reportedUserId: r.reported_user_id,
+          reportedUserName: r.reported_user_name,
+          reportedUserEmail: r.reported_user_email,
+          reporterId: r.reporter_id,
+          reporterName: r.reporter_name,
+          reporterEmail: r.reporter_email,
+          category: r.category,
+          description: r.description,
+          status: r.status,
+          adminNote: r.admin_note,
+          resolvedBy: r.resolved_by,
+          createdAt: r.created_at,
+          updatedAt: r.updated_at,
+        },
+      });
+    }
+
+    const report = {
+      id,
+      targetType: targetType.slice(0, 32),
+      targetId: targetId.slice(0, 120),
+      targetLabel: targetLabel.slice(0, 300),
+      reportedUserId: reportedUserId.slice(0, 64),
+      reportedUserName: reportedUserName.slice(0, 120),
+      reportedUserEmail: reportedUserEmail.slice(0, 180),
+      reporterId: reporterId.slice(0, 64),
+      reporterName: reporterName.slice(0, 120),
+      reporterEmail: reporterEmail.slice(0, 180),
+      category: category.slice(0, 64),
+      description: description.slice(0, 2000),
+      status: 'pending',
+      adminNote: '',
+      resolvedBy: '',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    inMemoryAbuseReports.unshift(report);
+    return res.status(201).json({ report });
+  } catch (err) {
+    console.error('Error submitting abuse report:', err.message);
+    return res.status(500).json({ error: 'Nie udało się zapisać zgłoszenia.' });
+  }
+});
+
+// GET /api/admin/reports
+app.get('/api/admin/reports', async (req, res) => {
+  try {
+    if (pool) {
+      const { rows } = await pool.query(
+        `SELECT * FROM abuse_reports
+         ORDER BY (status = 'pending') DESC, created_at DESC
+         LIMIT 200`
+      );
+      return res.json({
+        reports: rows.map(r => ({
+          id: r.id,
+          targetType: r.target_type,
+          targetId: r.target_id,
+          targetLabel: r.target_label,
+          reportedUserId: r.reported_user_id,
+          reportedUserName: r.reported_user_name,
+          reportedUserEmail: r.reported_user_email,
+          reporterId: r.reporter_id,
+          reporterName: r.reporter_name,
+          reporterEmail: r.reporter_email,
+          category: r.category,
+          description: r.description,
+          status: r.status,
+          adminNote: r.admin_note,
+          resolvedBy: r.resolved_by,
+          createdAt: r.created_at,
+          updatedAt: r.updated_at,
+        })),
+      });
+    }
+
+    const sorted = [...inMemoryAbuseReports].sort((a, b) => {
+      if (a.status === 'pending' && b.status !== 'pending') return -1;
+      if (a.status !== 'pending' && b.status === 'pending') return 1;
+      return new Date(b.createdAt) - new Date(a.createdAt);
+    });
+    return res.json({ reports: sorted.slice(0, 200) });
+  } catch (err) {
+    console.error('Error fetching admin reports:', err.message);
+    return res.status(500).json({ error: 'Nie udało się pobrać zgłoszeń.' });
+  }
+});
+
+// PATCH /api/admin/reports/:id
+app.patch('/api/admin/reports/:id', async (req, res) => {
+  const { id } = req.params;
+  const status = String(req.body?.status || '').trim();
+  const adminNote = String(req.body?.adminNote || '').trim();
+  const resolvedBy = String(req.body?.resolvedBy || '').trim();
+  const allowedStatuses = new Set(['pending', 'reviewed', 'resolved', 'dismissed']);
+  if (!allowedStatuses.has(status)) {
+    return res.status(400).json({ error: 'Nieprawidłowy status zgłoszenia.' });
+  }
+
+  try {
+    if (pool) {
+      const { rows } = await pool.query(
+        `UPDATE abuse_reports
+         SET status = $1, admin_note = $2, resolved_by = $3, updated_at = NOW()
+         WHERE id = $4
+         RETURNING *`,
+        [status, adminNote.slice(0, 1000), resolvedBy.slice(0, 180), id]
+      );
+      if (rows.length === 0) {
+        return res.status(404).json({ error: 'Nie znaleziono zgłoszenia.' });
+      }
+      const r = rows[0];
+      return res.json({
+        report: {
+          id: r.id,
+          targetType: r.target_type,
+          targetId: r.target_id,
+          targetLabel: r.target_label,
+          reportedUserId: r.reported_user_id,
+          reportedUserName: r.reported_user_name,
+          reportedUserEmail: r.reported_user_email,
+          reporterId: r.reporter_id,
+          reporterName: r.reporter_name,
+          reporterEmail: r.reporter_email,
+          category: r.category,
+          description: r.description,
+          status: r.status,
+          adminNote: r.admin_note,
+          resolvedBy: r.resolved_by,
+          createdAt: r.created_at,
+          updatedAt: r.updated_at,
+        },
+      });
+    }
+
+    const found = inMemoryAbuseReports.find(r => r.id === id);
+    if (!found) {
+      return res.status(404).json({ error: 'Nie znaleziono zgłoszenia.' });
+    }
+    found.status = status;
+    found.adminNote = adminNote.slice(0, 1000);
+    found.resolvedBy = resolvedBy.slice(0, 180);
+    found.updatedAt = new Date().toISOString();
+    return res.json({ report: found });
+  } catch (err) {
+    console.error('Error updating abuse report:', err.message);
+    return res.status(500).json({ error: 'Nie udało się zaktualizować zgłoszenia.' });
+  }
+});
+
 // ── Notifications API Endpoints ────────────────────────────────────────────────
 
 // POST /api/admin/notifications (send to all users or specific user)
@@ -5791,6 +6206,680 @@ app.post('/api/sellers/:sellerId/reviews', async (req, res) => {
   } catch (err) {
     console.error('Error saving seller review:', err.message);
     return res.status(500).json({ error: 'Nie udało się zapisać opinii o sprzedawcy.' });
+  }
+});
+
+// ── Book Discussions & Reader Rankings Endpoints ────────────────────────────
+
+// GET /api/books/discussions/topics?q=...
+app.get('/api/books/discussions/topics', async (req, res) => {
+  const query = String(req.query.q || '').trim().toLowerCase();
+  try {
+    if (pool) {
+      const { rows } = await pool.query(
+        `WITH stats AS (
+           SELECT
+             book_key,
+             COUNT(*)::int AS comment_count,
+             MAX(created_at) AS last_activity_at
+           FROM book_discussions
+           GROUP BY book_key
+         ),
+         latest AS (
+           SELECT DISTINCT ON (book_key)
+             book_key,
+             book_title,
+             book_author,
+             book_isbn,
+             book_cover_url,
+             comment AS last_comment,
+             user_name AS last_user_name,
+             created_at
+           FROM book_discussions
+           ORDER BY book_key, created_at DESC
+         )
+         SELECT
+           s.book_key,
+           l.book_title,
+           l.book_author,
+           l.book_isbn,
+           l.book_cover_url,
+           s.comment_count,
+           s.last_activity_at,
+           l.last_comment,
+           l.last_user_name
+         FROM stats s
+         JOIN latest l ON l.book_key = s.book_key
+         ORDER BY s.last_activity_at DESC
+         LIMIT 100`
+      );
+      let topics = rows.map(r => ({
+        bookKey: r.book_key,
+        bookTitle: r.book_title,
+        bookAuthor: r.book_author || '',
+        bookIsbn: r.book_isbn || '',
+        bookCoverUrl: r.book_cover_url || null,
+        commentCount: r.comment_count || 0,
+        lastActivityAt: r.last_activity_at,
+        lastCommentSnippet: String(r.last_comment || '').slice(0, 140),
+        lastUserName: r.last_user_name || 'Czytelnik',
+      }));
+      if (query) {
+        topics = topics.filter(t =>
+          t.bookTitle.toLowerCase().includes(query) ||
+          t.bookAuthor.toLowerCase().includes(query) ||
+          t.bookIsbn.toLowerCase().includes(query)
+        );
+      }
+      return res.json({ topics });
+    }
+
+    const grouped = new Map();
+    for (const item of inMemoryBookDiscussions) {
+      const existing = grouped.get(item.bookKey);
+      if (!existing) {
+        grouped.set(item.bookKey, {
+          bookKey: item.bookKey,
+          bookTitle: item.bookTitle,
+          bookAuthor: item.bookAuthor || '',
+          bookIsbn: item.bookIsbn || '',
+          bookCoverUrl: item.bookCoverUrl || null,
+          commentCount: 1,
+          lastActivityAt: item.createdAt,
+          lastCommentSnippet: String(item.comment || '').slice(0, 140),
+          lastUserName: item.userName || 'Czytelnik',
+        });
+      } else {
+        existing.commentCount += 1;
+        if (new Date(item.createdAt) > new Date(existing.lastActivityAt)) {
+          existing.lastActivityAt = item.createdAt;
+          existing.lastCommentSnippet = String(item.comment || '').slice(0, 140);
+          existing.lastUserName = item.userName || 'Czytelnik';
+          if (item.bookCoverUrl) existing.bookCoverUrl = item.bookCoverUrl;
+        }
+      }
+    }
+    let topics = Array.from(grouped.values()).sort(
+      (a, b) => new Date(b.lastActivityAt) - new Date(a.lastActivityAt)
+    );
+    if (query) {
+      topics = topics.filter(t =>
+        t.bookTitle.toLowerCase().includes(query) ||
+        t.bookAuthor.toLowerCase().includes(query) ||
+        t.bookIsbn.toLowerCase().includes(query)
+      );
+    }
+    return res.json({ topics });
+  } catch (err) {
+    console.error('Error fetching book discussion topics:', err.message);
+    return res.status(500).json({ error: 'Nie udało się pobrać listy dyskusji.' });
+  }
+});
+
+// GET /api/books/discussions?bookKey=...&userId=...
+app.get('/api/books/discussions', async (req, res) => {
+  const bookKey = String(req.query.bookKey || '').trim();
+  const viewerId = String(req.query.userId || '').trim();
+  if (!bookKey) {
+    return res.status(400).json({ error: 'Brak identyfikatora książki (bookKey).' });
+  }
+
+  try {
+    if (pool) {
+      const { rows } = await pool.query(
+        `SELECT
+           d.id, d.book_key, d.book_title, d.book_author, d.book_isbn, d.book_cover_url,
+           d.user_id, d.user_name, u.avatar_url AS user_avatar_url,
+           d.comment, d.parent_id, d.liked_by_json, d.created_at, d.updated_at
+         FROM book_discussions d
+         LEFT JOIN users u ON u.id = d.user_id
+         WHERE d.book_key = $1
+         ORDER BY d.created_at ASC`,
+        [bookKey]
+      );
+      const comments = rows.map(r => {
+        const likedBy = Array.isArray(r.liked_by_json) ? r.liked_by_json : [];
+        return {
+          id: r.id,
+          bookKey: r.book_key,
+          bookTitle: r.book_title,
+          bookAuthor: r.book_author || '',
+          bookIsbn: r.book_isbn || '',
+          bookCoverUrl: r.book_cover_url || null,
+          userId: r.user_id,
+          userName: r.user_name || 'Czytelnik',
+          userAvatarUrl: r.user_avatar_url || null,
+          comment: r.comment,
+          parentId: r.parent_id || null,
+          likesCount: likedBy.length,
+          likedByUser: viewerId ? likedBy.includes(viewerId) : false,
+          createdAt: r.created_at,
+          updatedAt: r.updated_at,
+        };
+      });
+      return res.json({ comments });
+    }
+
+    const comments = inMemoryBookDiscussions
+      .filter(c => c.bookKey === bookKey)
+      .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))
+      .map(c => {
+        const userObj = Object.values(inMemoryUsers).find(u => u.id === c.userId);
+        const likedBy = Array.isArray(c.likedBy) ? c.likedBy : [];
+        return {
+          id: c.id,
+          bookKey: c.bookKey,
+          bookTitle: c.bookTitle,
+          bookAuthor: c.bookAuthor || '',
+          bookIsbn: c.bookIsbn || '',
+          bookCoverUrl: c.bookCoverUrl || null,
+          userId: c.userId,
+          userName: c.userName || 'Czytelnik',
+          userAvatarUrl: userObj?.avatarUrl || null,
+          comment: c.comment,
+          parentId: c.parentId || null,
+          likesCount: likedBy.length,
+          likedByUser: viewerId ? likedBy.includes(viewerId) : false,
+          createdAt: c.createdAt,
+          updatedAt: c.updatedAt,
+        };
+      });
+    return res.json({ comments });
+  } catch (err) {
+    console.error('Error fetching book discussions:', err.message);
+    return res.status(500).json({ error: 'Nie udało się pobrać komentarzy o książce.' });
+  }
+});
+
+// POST /api/books/discussions
+app.post('/api/books/discussions', async (req, res) => {
+  const bookKey = String(req.body?.bookKey || '').trim();
+  const bookTitle = String(req.body?.bookTitle || '').trim();
+  const bookAuthor = String(req.body?.bookAuthor || '').trim();
+  const bookIsbn = String(req.body?.bookIsbn || '').trim();
+  const bookCoverUrl = req.body?.bookCoverUrl ? String(req.body.bookCoverUrl).trim() : null;
+  const userId = String(req.body?.userId || '').trim();
+  const userEmail = String(req.body?.userEmail || '').trim().toLowerCase();
+  const userNameInput = String(req.body?.userName || '').trim();
+  const comment = String(req.body?.comment || '').trim();
+  const parentId = req.body?.parentId ? String(req.body.parentId).trim() : null;
+
+  if (!bookKey || !bookTitle) {
+    return res.status(400).json({ error: 'Wymagany identyfikator i tytuł książki.' });
+  }
+  if (!userId) {
+    return res.status(401).json({ error: 'Zaloguj się, aby dodać komentarz.' });
+  }
+  if (!comment || comment.length < 2) {
+    return res.status(400).json({ error: 'Komentarz nie może być pusty.' });
+  }
+  if (comment.length > 1500) {
+    return res.status(400).json({ error: 'Komentarz może mieć maksymalnie 1500 znaków.' });
+  }
+
+  try {
+    let verifiedUser = null;
+    if (pool) {
+      const userRes = await pool.query(
+        'SELECT id, name, email, avatar_url, is_blocked FROM users WHERE id = $1 OR LOWER(email) = $2 LIMIT 1',
+        [userId, userEmail]
+      );
+      if (userRes.rows.length > 0) {
+        const u = userRes.rows[0];
+        if (u.is_blocked) {
+          return res.status(403).json({ error: 'Twoje konto zostało zablokowane.' });
+        }
+        verifiedUser = {
+          id: u.id,
+          name: u.name || userNameInput || 'Czytelnik',
+          email: u.email || userEmail,
+          avatarUrl: u.avatar_url || null,
+        };
+      }
+    } else {
+      const found = Object.values(inMemoryUsers).find(
+        u => u.id === userId || (userEmail && String(u.email || '').toLowerCase() === userEmail)
+      );
+      if (found) {
+        if (found.isBlocked) {
+          return res.status(403).json({ error: 'Twoje konto zostało zablokowane.' });
+        }
+        verifiedUser = {
+          id: found.id,
+          name: found.name || userNameInput || 'Czytelnik',
+          email: found.email || userEmail,
+          avatarUrl: found.avatarUrl || null,
+        };
+      }
+    }
+
+    if (!verifiedUser) {
+      verifiedUser = {
+        id: userId,
+        name: userNameInput || 'Czytelnik',
+        email: userEmail,
+        avatarUrl: null,
+      };
+    }
+
+    const id = `disc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const nowIso = new Date().toISOString();
+
+    if (pool) {
+      const { rows } = await pool.query(
+        `INSERT INTO book_discussions (
+           id, book_key, book_title, book_author, book_isbn, book_cover_url,
+           user_id, user_name, user_email, comment, parent_id, liked_by_json, created_at, updated_at
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, '[]'::jsonb, NOW(), NOW())
+         RETURNING id, book_key, book_title, book_author, book_isbn, book_cover_url,
+                   user_id, user_name, comment, parent_id, liked_by_json, created_at, updated_at`,
+        [
+          id,
+          bookKey,
+          bookTitle.slice(0, 300),
+          bookAuthor.slice(0, 240),
+          bookIsbn.slice(0, 64),
+          bookCoverUrl,
+          verifiedUser.id,
+          verifiedUser.name.slice(0, 120),
+          verifiedUser.email.slice(0, 180),
+          comment,
+          parentId,
+        ]
+      );
+      const r = rows[0];
+      return res.status(201).json({
+        comment: {
+          id: r.id,
+          bookKey: r.book_key,
+          bookTitle: r.book_title,
+          bookAuthor: r.book_author || '',
+          bookIsbn: r.book_isbn || '',
+          bookCoverUrl: r.book_cover_url || null,
+          userId: r.user_id,
+          userName: r.user_name,
+          userAvatarUrl: verifiedUser.avatarUrl,
+          comment: r.comment,
+          parentId: r.parent_id || null,
+          likesCount: 0,
+          likedByUser: false,
+          createdAt: r.created_at,
+          updatedAt: r.updated_at,
+        },
+      });
+    }
+
+    const saved = {
+      id,
+      bookKey,
+      bookTitle: bookTitle.slice(0, 300),
+      bookAuthor: bookAuthor.slice(0, 240),
+      bookIsbn: bookIsbn.slice(0, 64),
+      bookCoverUrl,
+      userId: verifiedUser.id,
+      userName: verifiedUser.name.slice(0, 120),
+      userEmail: verifiedUser.email,
+      comment,
+      parentId,
+      likedBy: [],
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    inMemoryBookDiscussions.push(saved);
+    return res.status(201).json({
+      comment: {
+        ...saved,
+        userAvatarUrl: verifiedUser.avatarUrl,
+        likesCount: 0,
+        likedByUser: false,
+      },
+    });
+  } catch (err) {
+    console.error('Error saving book discussion comment:', err.message);
+    return res.status(500).json({ error: 'Nie udało się dodać komentarza.' });
+  }
+});
+
+// POST /api/books/discussions/:commentId/like
+app.post('/api/books/discussions/:commentId/like', async (req, res) => {
+  const commentId = String(req.params.commentId || '').trim();
+  const userId = String(req.body?.userId || '').trim();
+  if (!commentId || !userId) {
+    return res.status(400).json({ error: 'Wymagane commentId i userId.' });
+  }
+
+  try {
+    if (pool) {
+      const existing = await pool.query(
+        'SELECT liked_by_json FROM book_discussions WHERE id = $1 LIMIT 1',
+        [commentId]
+      );
+      if (existing.rows.length === 0) {
+        return res.status(404).json({ error: 'Nie znaleziono komentarza.' });
+      }
+      const currentLikes = Array.isArray(existing.rows[0].liked_by_json)
+        ? existing.rows[0].liked_by_json
+        : [];
+      const alreadyLiked = currentLikes.includes(userId);
+      const nextLikes = alreadyLiked
+        ? currentLikes.filter(id => id !== userId)
+        : [...currentLikes, userId];
+
+      await pool.query(
+        'UPDATE book_discussions SET liked_by_json = $1::jsonb WHERE id = $2',
+        [JSON.stringify(nextLikes), commentId]
+      );
+      return res.json({
+        commentId,
+        likesCount: nextLikes.length,
+        likedByUser: !alreadyLiked,
+      });
+    }
+
+    const found = inMemoryBookDiscussions.find(c => c.id === commentId);
+    if (!found) {
+      return res.status(404).json({ error: 'Nie znaleziono komentarza.' });
+    }
+    const likes = Array.isArray(found.likedBy) ? found.likedBy : [];
+    const alreadyLiked = likes.includes(userId);
+    found.likedBy = alreadyLiked
+      ? likes.filter(id => id !== userId)
+      : [...likes, userId];
+    return res.json({
+      commentId,
+      likesCount: found.likedBy.length,
+      likedByUser: !alreadyLiked,
+    });
+  } catch (err) {
+    console.error('Error toggling discussion like:', err.message);
+    return res.status(500).json({ error: 'Nie udało się zaktualizować polubienia.' });
+  }
+});
+
+// DELETE /api/books/discussions/:commentId?userId=...&userEmail=...
+app.delete('/api/books/discussions/:commentId', async (req, res) => {
+  const commentId = String(req.params.commentId || '').trim();
+  const userId = String(req.query.userId || req.body?.userId || '').trim();
+  const userEmail = String(req.query.userEmail || req.body?.userEmail || '').trim().toLowerCase();
+  if (!commentId || !userId) {
+    return res.status(400).json({ error: 'Wymagane commentId i userId.' });
+  }
+
+  try {
+    let isAdmin = checkIsSuperAdminEmail(userEmail);
+    if (pool) {
+      if (!isAdmin) {
+        const uRes = await pool.query(
+          'SELECT is_admin, email FROM users WHERE id = $1 LIMIT 1',
+          [userId]
+        );
+        if (uRes.rows.length > 0) {
+          isAdmin = Boolean(uRes.rows[0].is_admin) || checkIsSuperAdminEmail(uRes.rows[0].email);
+        }
+      }
+      const existing = await pool.query(
+        'SELECT user_id FROM book_discussions WHERE id = $1 LIMIT 1',
+        [commentId]
+      );
+      if (existing.rows.length === 0) {
+        return res.status(404).json({ error: 'Nie znaleziono komentarza.' });
+      }
+      if (existing.rows[0].user_id !== userId && !isAdmin) {
+        return res.status(403).json({ error: 'Brak uprawnień do usunięcia komentarza.' });
+      }
+      await pool.query(
+        'DELETE FROM book_discussions WHERE id = $1 OR parent_id = $1',
+        [commentId]
+      );
+      return res.json({ deleted: true, commentId });
+    }
+
+    const found = inMemoryBookDiscussions.find(c => c.id === commentId);
+    if (!found) {
+      return res.status(404).json({ error: 'Nie znaleziono komentarza.' });
+    }
+    const memUser = Object.values(inMemoryUsers).find(u => u.id === userId);
+    isAdmin = isAdmin || Boolean(memUser?.isAdmin) || checkIsSuperAdminEmail(memUser?.email);
+    if (found.userId !== userId && !isAdmin) {
+      return res.status(403).json({ error: 'Brak uprawnień do usunięcia komentarza.' });
+    }
+    inMemoryBookDiscussions = inMemoryBookDiscussions.filter(
+      c => c.id !== commentId && c.parentId !== commentId
+    );
+    return res.json({ deleted: true, commentId });
+  } catch (err) {
+    console.error('Error deleting discussion comment:', err.message);
+    return res.status(500).json({ error: 'Nie udało się usunąć komentarza.' });
+  }
+});
+
+// GET /api/rankings/readers
+app.get('/api/rankings/readers', async (req, res) => {
+  try {
+    const userStatsMap = new Map();
+    const ensureUser = (id, defaults = {}) => {
+      if (!id) return null;
+      if (!userStatsMap.has(id)) {
+        userStatsMap.set(id, {
+          userId: id,
+          name: defaults.name || 'Czytelnik',
+          city: defaults.city || '',
+          avatarUrl: defaults.avatarUrl || null,
+          rating: Number(defaults.rating || 5.0),
+          completedExchanges: Number(defaults.completedExchanges || 0),
+          listingsCount: 0,
+          commentsCount: 0,
+          likesReceived: 0,
+          reviewsWrittenCount: 0,
+          sellerReviewsReceivedCount: 0,
+          sellerRatingSum: 0,
+          ordersAsSellerCount: 0,
+          ordersAsBuyerCount: 0,
+        });
+      } else {
+        const entry = userStatsMap.get(id);
+        if (defaults.name && entry.name === 'Czytelnik') entry.name = defaults.name;
+        if (defaults.city && !entry.city) entry.city = defaults.city;
+        if (defaults.avatarUrl && !entry.avatarUrl) entry.avatarUrl = defaults.avatarUrl;
+      }
+      return userStatsMap.get(id);
+    };
+
+    if (pool) {
+      const [usersRes, listingsRes, discRes, revRes, ordersRes] = await Promise.all([
+        pool.query(
+          `SELECT id, name, city, avatar_url, rating, completed_exchanges, is_blocked
+           FROM users`
+        ),
+        pool.query(
+          `SELECT seller_id, seller_name, raw_json FROM listings`
+        ),
+        pool.query(
+          `SELECT user_id, user_name, liked_by_json FROM book_discussions`
+        ),
+        pool.query(
+          `SELECT seller_id, reviewer_id, reviewer_name, rating FROM seller_reviews`
+        ),
+        pool.query(
+          `SELECT buyer_id, seller_id, status FROM orders`
+        ),
+      ]);
+
+      const blockedIds = new Set();
+      for (const u of usersRes.rows) {
+        if (u.is_blocked) {
+          blockedIds.add(u.id);
+          continue;
+        }
+        ensureUser(u.id, {
+          name: u.name,
+          city: u.city,
+          avatarUrl: u.avatar_url,
+          rating: u.rating,
+          completedExchanges: u.completed_exchanges,
+        });
+      }
+
+      for (const l of listingsRes.rows) {
+        if (blockedIds.has(l.seller_id)) continue;
+        const entry = ensureUser(l.seller_id, { name: l.seller_name });
+        if (entry) entry.listingsCount += 1;
+      }
+
+      for (const d of discRes.rows) {
+        if (blockedIds.has(d.user_id)) continue;
+        const entry = ensureUser(d.user_id, { name: d.user_name });
+        if (entry) {
+          entry.commentsCount += 1;
+          const likes = Array.isArray(d.liked_by_json) ? d.liked_by_json.length : 0;
+          entry.likesReceived += likes;
+        }
+      }
+
+      for (const r of revRes.rows) {
+        if (!blockedIds.has(r.reviewer_id)) {
+          const reviewer = ensureUser(r.reviewer_id, { name: r.reviewer_name });
+          if (reviewer) reviewer.reviewsWrittenCount += 1;
+        }
+        if (!blockedIds.has(r.seller_id)) {
+          const seller = ensureUser(r.seller_id);
+          if (seller) {
+            seller.sellerReviewsReceivedCount += 1;
+            seller.sellerRatingSum += Number(r.rating || 5);
+          }
+        }
+      }
+
+      for (const o of ordersRes.rows) {
+        const status = String(o.status || '').toLowerCase();
+        if (status === 'cancelled' || status === 'returned') continue;
+        if (o.seller_id && !blockedIds.has(o.seller_id)) {
+          const seller = ensureUser(o.seller_id);
+          if (seller) seller.ordersAsSellerCount += 1;
+        }
+        if (o.buyer_id && !blockedIds.has(o.buyer_id)) {
+          const buyer = ensureUser(o.buyer_id);
+          if (buyer) buyer.ordersAsBuyerCount += 1;
+        }
+      }
+    } else {
+      const blockedIds = new Set();
+      for (const u of Object.values(inMemoryUsers)) {
+        if (u.isBlocked) {
+          blockedIds.add(u.id);
+          continue;
+        }
+        ensureUser(u.id, {
+          name: u.name,
+          city: u.city,
+          avatarUrl: u.avatarUrl,
+          rating: u.rating,
+          completedExchanges: u.completedExchanges,
+        });
+      }
+      for (const l of inMemoryListings) {
+        if (blockedIds.has(l.sellerId)) continue;
+        const entry = ensureUser(l.sellerId, { name: l.sellerName });
+        if (entry) entry.listingsCount += 1;
+      }
+      for (const d of inMemoryBookDiscussions) {
+        if (blockedIds.has(d.userId)) continue;
+        const entry = ensureUser(d.userId, { name: d.userName });
+        if (entry) {
+          entry.commentsCount += 1;
+          entry.likesReceived += Array.isArray(d.likedBy) ? d.likedBy.length : 0;
+        }
+      }
+      for (const r of inMemorySellerReviews) {
+        if (!blockedIds.has(r.reviewerId)) {
+          const reviewer = ensureUser(r.reviewerId, { name: r.reviewerName });
+          if (reviewer) reviewer.reviewsWrittenCount += 1;
+        }
+        if (!blockedIds.has(r.sellerId)) {
+          const seller = ensureUser(r.sellerId);
+          if (seller) {
+            seller.sellerReviewsReceivedCount += 1;
+            seller.sellerRatingSum += Number(r.rating || 5);
+          }
+        }
+      }
+      for (const o of inMemoryOrders) {
+        const status = String(o.status || '').toLowerCase();
+        if (status === 'cancelled' || status === 'returned') continue;
+        if (o.sellerId && !blockedIds.has(o.sellerId)) {
+          const seller = ensureUser(o.sellerId);
+          if (seller) seller.ordersAsSellerCount += 1;
+        }
+        if (o.buyerId && !blockedIds.has(o.buyerId)) {
+          const buyer = ensureUser(o.buyerId);
+          if (buyer) buyer.ordersAsBuyerCount += 1;
+        }
+      }
+    }
+
+    const all = Array.from(userStatsMap.values()).map(u => {
+      const effectiveCompleted = Math.max(u.completedExchanges, u.ordersAsSellerCount);
+      const effectiveRating = u.sellerReviewsReceivedCount > 0
+        ? Number((u.sellerRatingSum / u.sellerReviewsReceivedCount).toFixed(2))
+        : Number((u.rating || 5.0).toFixed(2));
+      const activityScore =
+        u.commentsCount * 8 +
+        u.likesReceived * 3 +
+        u.reviewsWrittenCount * 10 +
+        u.listingsCount * 5 +
+        (effectiveCompleted + u.ordersAsBuyerCount) * 15;
+      const reviewerScore =
+        u.reviewsWrittenCount * 15 +
+        u.commentsCount * 10 +
+        u.likesReceived * 4;
+      const sellerScore =
+        effectiveCompleted * 20 +
+        u.sellerReviewsReceivedCount * 12 +
+        u.listingsCount * 4 +
+        (u.sellerReviewsReceivedCount > 0 ? Math.round(effectiveRating * 5) : 0);
+
+      return {
+        userId: u.userId,
+        name: u.name,
+        city: u.city,
+        avatarUrl: u.avatarUrl,
+        rating: effectiveRating,
+        completedExchanges: effectiveCompleted,
+        listingsCount: u.listingsCount,
+        commentsCount: u.commentsCount,
+        likesReceived: u.likesReceived,
+        reviewsWrittenCount: u.reviewsWrittenCount,
+        sellerReviewsReceivedCount: u.sellerReviewsReceivedCount,
+        activityScore,
+        reviewerScore,
+        sellerScore,
+      };
+    });
+
+    const mostActive = all
+      .filter(u => u.activityScore > 0)
+      .sort((a, b) => b.activityScore - a.activityScore || b.commentsCount - a.commentsCount)
+      .slice(0, 20);
+
+    const topReviewers = all
+      .filter(u => u.reviewerScore > 0)
+      .sort((a, b) => b.reviewerScore - a.reviewerScore || b.reviewsWrittenCount - a.reviewsWrittenCount)
+      .slice(0, 20);
+
+    const topSellers = all
+      .filter(u => u.listingsCount > 0 || u.completedExchanges > 0 || u.sellerReviewsReceivedCount > 0)
+      .sort((a, b) => b.sellerScore - a.sellerScore || b.rating - a.rating)
+      .slice(0, 20);
+
+    return res.json({
+      mostActive,
+      topReviewers,
+      topSellers,
+      totalUsers: all.length,
+    });
+  } catch (err) {
+    console.error('Error computing reader rankings:', err.message);
+    return res.status(500).json({ error: 'Nie udało się obliczyć rankingów czytelników.' });
   }
 });
 

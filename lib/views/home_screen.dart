@@ -16,6 +16,7 @@ import 'my_shelf_view.dart';
 import 'isbn_scanner_view.dart';
 import 'chat_list_view.dart';
 import 'chat_detail_screen.dart';
+import 'community_view.dart';
 import 'create_listing_dialog.dart';
 import '../widgets/apk_download_dialog.dart';
 import '../widgets/cookie_consent_banner.dart';
@@ -334,6 +335,8 @@ class _HomeScreenState extends State<HomeScreen> {
         return const IsbnScannerView();
       case 3:
         return const ChatListView();
+      case 4:
+        return const CommunityView();
       default:
         return ListingsView(
           onNavigate: (index) => setState(() => _currentIndex = index),
@@ -454,6 +457,13 @@ class _HomeScreenState extends State<HomeScreen> {
                                       activeIcon: Icons.chat_bubble,
                                       label: 'Czat',
                                       badgeCount: unreadChats,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    _buildDesktopNavButton(
+                                      index: 4,
+                                      icon: Icons.forum_outlined,
+                                      activeIcon: Icons.forum,
+                                      label: 'Społeczność',
                                     ),
 
                                     const SizedBox(width: 10),
@@ -860,6 +870,11 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: const Icon(Icons.chat_bubble),
                   ),
                   label: 'Czat',
+                ),
+                const NavigationDestination(
+                  icon: Icon(Icons.forum_outlined),
+                  selectedIcon: Icon(Icons.forum),
+                  label: 'Społeczność',
                 ),
               ],
             ),

@@ -14,7 +14,9 @@ import '../services/api_service.dart';
 import '../services/content_filter_service.dart';
 import '../services/distance_service.dart';
 import '../widgets/book_cover_widget.dart';
+import '../widgets/book_discussion_section.dart';
 import '../widgets/cover_image_input.dart';
+import '../widgets/report_abuse_dialog.dart';
 import '../widgets/cart_toast.dart';
 import 'chat_detail_screen.dart';
 import 'auth_dialog.dart';
@@ -1184,6 +1186,38 @@ $shareUrl'''
                   _buildSellerCard(context, provider),
                   const SizedBox(height: 12),
                   _buildSellerReviewsSection(context, provider),
+                  if (provider.currentUser?.id != _currentListing.sellerId) ...[
+                    const SizedBox(height: 10),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        icon: Icon(
+                          Icons.report_problem_outlined,
+                          size: 16,
+                          color: Colors.grey.shade600,
+                        ),
+                        label: Text(
+                          'Zgłoś oszustwo lub nieprawidłowość',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey.shade600,
+                          ),
+                        ),
+                        onPressed: () => ReportAbuseDialog.show(
+                          context,
+                          targetType: 'listing',
+                          targetId: _currentListing.id,
+                          targetLabel:
+                              'Ogłoszenie: ${_currentListing.book.title} (sprzedawca: ${_currentListing.sellerName})',
+                          reportedUserId: _currentListing.sellerId,
+                          reportedUserName: _currentListing.sellerName,
+                          reportedUserEmail: _currentListing.sellerEmail,
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  BookDiscussionSection(book: _currentListing.book),
                   const SizedBox(height: 40),
                 ],
               ),

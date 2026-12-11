@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../providers/czytella_provider.dart';
 import '../models/listing.dart';
 import '../models/user_profile.dart';
+import '../services/api_service.dart';
 import '../widgets/book_cover_widget.dart';
 
 class AdminPanelDialog extends StatefulWidget {
@@ -44,13 +45,28 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
   List<Map<String, dynamic>> _adminNotifications = [];
   bool _isLoadingNotifs = true;
 
+  // Moderation state (reviews & book comments)
+  List<Map<String, dynamic>> _modReviews = [];
+  List<Map<String, dynamic>> _modComments = [];
+  bool _isLoadingModeration = true;
+  int _modFilterType = 0; // 0: Wszystkie, 1: Recenzje, 2: Komentarze
+  final TextEditingController _modSearchController = TextEditingController();
+  String _modSearch = '';
+
+  // Fraud & irregularity reports state
+  List<Map<String, dynamic>> _reports = [];
+  bool _isLoadingReports = true;
+  String _reportStatusFilter = 'all';
+
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this);
+    _tabController = TabController(length: 6, vsync: this);
     _loadUsers();
     _loadStats();
     _loadAdminNotifications();
+    _loadModerationItems();
+    _loadReports();
   }
 
   @override
@@ -60,6 +76,7 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
     _listingSearchController.dispose();
     _notifTitleController.dispose();
     _notifMessageController.dispose();
+    _modSearchController.dispose();
     super.dispose();
   }
 
@@ -95,6 +112,29 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
       setState(() {
         _adminNotifications = list;
         _isLoadingNotifs = false;
+      });
+    }
+  }
+
+  Future<void> _loadModerationItems() async {
+    setState(() => _isLoadingModeration = true);
+    final data = await ApiService.fetchAdminModerationItems();
+    if (mounted) {
+      setState(() {
+        _modReviews = data['reviews'] ?? [];
+        _modComments = data['comments'] ?? [];
+        _isLoadingModeration = false;
+      });
+    }
+  }
+
+  Future<void> _loadReports() async {
+    setState(() => _isLoadingReports = true);
+    final list = await ApiService.fetchAdminReports();
+    if (mounted) {
+      setState(() {
+        _reports = list;
+        _isLoadingReports = false;
       });
     }
   }
@@ -407,6 +447,16 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
                     icon: Icon(Icons.notifications_active_outlined, size: 18),
                     text: 'Powiadomienia',
                   ),
+                  Tab(
+                    icon: const Icon(Icons.rate_review_outlined, size: 18),
+                    text:
+                        'Moderacja (${_modReviews.length + _modComments.length})',
+                  ),
+                  Tab(
+                    icon: const Icon(Icons.report_problem_outlined, size: 18),
+                    text:
+                        'Zgłoszenia (${_reports.where((r) => r['status'] == 'pending').length})',
+                  ),
                 ],
               ),
             ),
@@ -424,6 +474,12 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
 
                 // TAB 4: Powiadomienia użytkowników
                 _buildNotificationsTab(context, provider, isDark),
+
+                // TAB 5: Moderacja recenzji i komentarzy
+                _buildModerationTab(context, provider, isDark),
+
+                // TAB 6: Zgłoszenia oszustw i nieprawidłowości
+                _buildReportsTab(context, provider, isDark),
               ],
             ),
           ),
@@ -1549,6 +1605,646 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
             ),
         ],
       ),
+    );
+  }
+
+  // ==========================================
+  // TAB 5: MODERACJA RECENZJI I KOMENTARZY
+  // ==========================================
+  Widget _buildModerationTab(
+      BuildContext context, CzytellaProvider provider, bool isDark) {
+    final q = _modSearch.trim().toLowerCase();
+    final showReviews = _modFilterType == 0 || _modFilterType == 1;
+    final showComments = _modFilterType == 0 || _modFilterType == 2;
+
+    final filteredReviews = showReviews
+        ? _modReviews.where((r) {
+            if (q.isEmpty) return true;
+            return (r['comment']?.toString().toLowerCase().contains(q) ??
+                    false) ||
+                (r['reviewerName']?.toString().toLowerCase().contains(q) ??
+                    false) ||
+                (r['sellerName']?.toString().toLowerCase().contains(q) ??
+                    false);
+          }).toList()
+        : <Map<String, dynamic>>[];
+
+    final filteredComments = showComments
+        ? _modComments.where((c) {
+            if (q.isEmpty) return true;
+            return (c['comment']?.toString().toLowerCase().contains(q) ??
+                    false) ||
+                (c['userName']?.toString().toLowerCase().contains(q) ??
+                    false) ||
+                (c['bookTitle']?.toString().toLowerCase().contains(q) ?? false);
+          }).toList()
+        : <Map<String, dynamic>>[];
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _modSearchController,
+                  onChanged: (v) => setState(() => _modSearch = v),
+                  decoration: const InputDecoration(
+                    hintText: 'Szukaj po treści, autorze lub tytule książki...',
+                    prefixIcon: Icon(Icons.search, size: 20),
+                    isDense: true,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.zero),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton(
+                tooltip: 'Odśwież',
+                icon: const Icon(Icons.refresh),
+                onPressed: _loadModerationItems,
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Wrap(
+            spacing: 8,
+            children: [
+              ChoiceChip(
+                label: Text(
+                    'Wszystko (${_modReviews.length + _modComments.length})'),
+                selected: _modFilterType == 0,
+                onSelected: (_) => setState(() => _modFilterType = 0),
+              ),
+              ChoiceChip(
+                label: Text('Recenzje sprzedawców (${_modReviews.length})'),
+                selected: _modFilterType == 1,
+                onSelected: (_) => setState(() => _modFilterType = 1),
+              ),
+              ChoiceChip(
+                label: Text('Komentarze o książkach (${_modComments.length})'),
+                selected: _modFilterType == 2,
+                onSelected: (_) => setState(() => _modFilterType = 2),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        Expanded(
+          child: _isLoadingModeration
+              ? const Center(child: CircularProgressIndicator())
+              : (filteredReviews.isEmpty && filteredComments.isEmpty)
+                  ? const Center(
+                      child: Text('Brak recenzji ani komentarzy do wyświetlenia.'),
+                    )
+                  : ListView(
+                      padding: const EdgeInsets.all(16),
+                      children: [
+                        if (filteredReviews.isNotEmpty) ...[
+                          const Text(
+                            'RECENZJE SPRZEDAWCÓW',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12,
+                              letterSpacing: 0.6,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          for (final r in filteredReviews) ...[
+                            Container(
+                              margin: const EdgeInsets.only(bottom: 8),
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: isDark
+                                    ? Colors.white.withOpacity(0.04)
+                                    : Colors.white,
+                                border: Border.all(
+                                  color: isDark
+                                      ? Colors.grey.shade800
+                                      : Colors.grey.shade300,
+                                ),
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 6,
+                                                      vertical: 2),
+                                              color: Colors.amber.shade700,
+                                              child: Text(
+                                                '${r['rating'] ?? 5} ★',
+                                                style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w800,
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: Text(
+                                                '${r['reviewerName'] ?? 'Czytelnik'} → ${r['sellerName'] ?? 'Sprzedawca'}',
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.w700,
+                                                  fontSize: 13,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          (r['comment']?.toString().isNotEmpty ==
+                                                  true)
+                                              ? r['comment'].toString()
+                                              : '(Ocena bez komentarza)',
+                                          style: const TextStyle(fontSize: 12.5),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Usuń recenzję',
+                                    icon: const Icon(Icons.delete_outline,
+                                        color: Colors.red),
+                                    onPressed: () async {
+                                      final ok = await ApiService
+                                          .adminDeleteSellerReview(
+                                              r['id'].toString());
+                                      if (ok && mounted) {
+                                        _loadModerationItems();
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                          const SnackBar(
+                                              content: Text(
+                                                  'Recenzja została usunięta.')),
+                                        );
+                                      }
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 12),
+                        ],
+                        if (filteredComments.isNotEmpty) ...[
+                          const Text(
+                            'KOMENTARZE W DYSKUSJACH O KSIĄŻKACH',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12,
+                              letterSpacing: 0.6,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          for (final c in filteredComments) ...[
+                            Container(
+                              margin: const EdgeInsets.only(bottom: 8),
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: isDark
+                                    ? Colors.white.withOpacity(0.04)
+                                    : Colors.white,
+                                border: Border.all(
+                                  color: isDark
+                                      ? Colors.grey.shade800
+                                      : Colors.grey.shade300,
+                                ),
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          '${c['userName'] ?? 'Czytelnik'} • „${c['bookTitle'] ?? 'Książka'}”',
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          c['comment']?.toString() ?? '',
+                                          style: const TextStyle(fontSize: 12.5),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Usuń komentarz',
+                                    icon: const Icon(Icons.delete_outline,
+                                        color: Colors.red),
+                                    onPressed: () async {
+                                      final ok = await ApiService
+                                          .adminDeleteDiscussionComment(
+                                              c['id'].toString());
+                                      if (ok && mounted) {
+                                        _loadModerationItems();
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                          const SnackBar(
+                                              content: Text(
+                                                  'Komentarz został usunięty.')),
+                                        );
+                                      }
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ],
+                      ],
+                    ),
+        ),
+      ],
+    );
+  }
+
+  // ==========================================
+  // TAB 6: ZGŁOSZENIA OSZUSTW I NIEPRAWIDŁOWOŚCI
+  // ==========================================
+  String _reportCategoryLabel(String cat) {
+    switch (cat) {
+      case 'fraud':
+        return 'Oszustwo / wyłudzenie';
+      case 'counterfeit':
+        return 'Fałszywa / niezgodna książka';
+      case 'spam':
+        return 'Spam / reklama';
+      case 'harassment':
+        return 'Nękanie / obraźliwe treści';
+      default:
+        return 'Inna nieprawidłowość';
+    }
+  }
+
+  String _reportStatusLabel(String status) {
+    switch (status) {
+      case 'pending':
+        return 'Oczekujące';
+      case 'reviewed':
+        return 'W trakcie';
+      case 'resolved':
+        return 'Rozwiązane';
+      case 'dismissed':
+        return 'Odrzucone';
+      default:
+        return status;
+    }
+  }
+
+  Color _reportStatusColor(String status) {
+    switch (status) {
+      case 'pending':
+        return const Color(0xFFE4002B);
+      case 'reviewed':
+        return Colors.orange.shade700;
+      case 'resolved':
+        return Colors.green.shade700;
+      case 'dismissed':
+        return Colors.grey.shade600;
+      default:
+        return Colors.grey;
+    }
+  }
+
+  Future<void> _showUpdateReportDialog(
+    Map<String, dynamic> report,
+    CzytellaProvider provider,
+  ) async {
+    String selectedStatus = report['status']?.toString() ?? 'pending';
+    final noteController =
+        TextEditingController(text: report['adminNote']?.toString() ?? '');
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocalState) => AlertDialog(
+          title: const Text('Obsługa zgłoszenia'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<String>(
+                value: selectedStatus,
+                decoration: const InputDecoration(
+                  labelText: 'Status',
+                  border: OutlineInputBorder(borderRadius: BorderRadius.zero),
+                  isDense: true,
+                ),
+                items: const [
+                  DropdownMenuItem(value: 'pending', child: Text('Oczekujące')),
+                  DropdownMenuItem(
+                      value: 'reviewed', child: Text('W trakcie analizy')),
+                  DropdownMenuItem(value: 'resolved', child: Text('Rozwiązane')),
+                  DropdownMenuItem(value: 'dismissed', child: Text('Odrzucone')),
+                ],
+                onChanged: (v) {
+                  if (v != null) setLocalState(() => selectedStatus = v);
+                },
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: noteController,
+                minLines: 2,
+                maxLines: 4,
+                decoration: const InputDecoration(
+                  labelText: 'Notatka moderatora',
+                  border: OutlineInputBorder(borderRadius: BorderRadius.zero),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Anuluj'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Zapisz'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (saved == true && mounted) {
+      final updated = await ApiService.updateAdminReportStatus(
+        reportId: report['id'].toString(),
+        status: selectedStatus,
+        adminNote: noteController.text.trim(),
+        resolvedBy: provider.currentUser?.email ?? '',
+      );
+      if (updated != null && mounted) {
+        _loadReports();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Status zgłoszenia został zaktualizowany.')),
+        );
+      }
+    }
+    noteController.dispose();
+  }
+
+  Widget _buildReportsTab(
+      BuildContext context, CzytellaProvider provider, bool isDark) {
+    final filtered = _reports.where((r) {
+      if (_reportStatusFilter == 'all') return true;
+      return r['status'] == _reportStatusFilter;
+    }).toList();
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    ChoiceChip(
+                      label: Text('Wszystkie (${_reports.length})'),
+                      selected: _reportStatusFilter == 'all',
+                      onSelected: (_) =>
+                          setState(() => _reportStatusFilter = 'all'),
+                    ),
+                    ChoiceChip(
+                      label: Text(
+                          'Oczekujące (${_reports.where((r) => r['status'] == 'pending').length})'),
+                      selected: _reportStatusFilter == 'pending',
+                      onSelected: (_) =>
+                          setState(() => _reportStatusFilter = 'pending'),
+                    ),
+                    ChoiceChip(
+                      label: const Text('W trakcie'),
+                      selected: _reportStatusFilter == 'reviewed',
+                      onSelected: (_) =>
+                          setState(() => _reportStatusFilter = 'reviewed'),
+                    ),
+                    ChoiceChip(
+                      label: const Text('Rozwiązane'),
+                      selected: _reportStatusFilter == 'resolved',
+                      onSelected: (_) =>
+                          setState(() => _reportStatusFilter = 'resolved'),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'Odśwież zgłoszenia',
+                icon: const Icon(Icons.refresh),
+                onPressed: _loadReports,
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: _isLoadingReports
+              ? const Center(child: CircularProgressIndicator())
+              : filtered.isEmpty
+                  ? const Center(
+                      child: Text('Brak zgłoszeń w wybranej kategorii.'),
+                    )
+                  : ListView.separated(
+                      padding: const EdgeInsets.all(16),
+                      itemCount: filtered.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 10),
+                      itemBuilder: (ctx, i) {
+                        final r = filtered[i];
+                        final status = r['status']?.toString() ?? 'pending';
+                        final category = r['category']?.toString() ?? 'fraud';
+                        final targetType = r['targetType']?.toString() ?? '';
+                        final targetId = r['targetId']?.toString() ?? '';
+                        final reportedEmail =
+                            r['reportedUserEmail']?.toString() ?? '';
+                        final reportedName =
+                            r['reportedUserName']?.toString() ?? '';
+
+                        return Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? Colors.white.withOpacity(0.04)
+                                : Colors.white,
+                            border: Border.all(
+                              color: status == 'pending'
+                                  ? const Color(0xFFE4002B)
+                                  : (isDark
+                                      ? Colors.grey.shade800
+                                      : Colors.grey.shade300),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 3),
+                                    color: _reportStatusColor(status),
+                                    child: Text(
+                                      _reportStatusLabel(status).toUpperCase(),
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 3),
+                                    color: Colors.orange.withOpacity(0.15),
+                                    child: Text(
+                                      _reportCategoryLabel(category),
+                                      style: TextStyle(
+                                        color: Colors.orange.shade900,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  Text(
+                                    targetType.toUpperCase(),
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.grey.shade600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                r['targetLabel']?.toString() ?? '',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13.5,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                r['description']?.toString() ?? '',
+                                style: const TextStyle(fontSize: 12.5),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'Zgłosił: ${r['reporterName'] ?? 'Czytelnik'}'
+                                '${reportedName.isNotEmpty ? ' • Dotyczy użytkownika: $reportedName' : ''}',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: Colors.grey.shade600,
+                                ),
+                              ),
+                              if ((r['adminNote']?.toString() ?? '')
+                                  .isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.all(8),
+                                  color: Colors.blue.withOpacity(0.08),
+                                  child: Text(
+                                    'Notatka moderatora: ${r['adminNote']}',
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 6,
+                                children: [
+                                  OutlinedButton.icon(
+                                    icon: const Icon(Icons.edit_note, size: 16),
+                                    label: const Text('Zmień status / Notatka'),
+                                    onPressed: () =>
+                                        _showUpdateReportDialog(r, provider),
+                                  ),
+                                  if (reportedEmail.isNotEmpty)
+                                    OutlinedButton.icon(
+                                      icon: const Icon(Icons.block,
+                                          size: 16, color: Colors.red),
+                                      label: const Text(
+                                        'Zablokuj użytkownika',
+                                        style: TextStyle(color: Colors.red),
+                                      ),
+                                      onPressed: () async {
+                                        final ok = await provider
+                                            .toggleBlockUser(reportedEmail);
+                                        if (ok && mounted) {
+                                          _loadUsers();
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                  'Przełączono blokadę dla $reportedEmail.'),
+                                            ),
+                                          );
+                                        }
+                                      },
+                                    ),
+                                  if (targetId.isNotEmpty &&
+                                      (targetType == 'listing' ||
+                                          targetType == 'comment'))
+                                    OutlinedButton.icon(
+                                      icon: const Icon(Icons.delete_outline,
+                                          size: 16, color: Colors.red),
+                                      label: const Text(
+                                        'Usuń zgłoszoną treść',
+                                        style: TextStyle(color: Colors.red),
+                                      ),
+                                      onPressed: () async {
+                                        bool ok = false;
+                                        if (targetType == 'listing') {
+                                          ok = await provider
+                                              .adminDeleteListing(targetId);
+                                        } else if (targetType == 'comment') {
+                                          ok = await ApiService
+                                              .adminDeleteDiscussionComment(
+                                                  targetId);
+                                        }
+                                        if (ok && mounted) {
+                                          _loadModerationItems();
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                            const SnackBar(
+                                              content: Text(
+                                                  'Zgłoszona treść została usunięta.'),
+                                            ),
+                                          );
+                                        }
+                                      },
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+        ),
+      ],
     );
   }
 }
