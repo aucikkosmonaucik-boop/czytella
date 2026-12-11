@@ -241,7 +241,8 @@ class CzytellaApp extends StatelessWidget {
                 labelTextStyle: WidgetStateProperty.resolveWith((states) {
                   final selected = states.contains(WidgetState.selected);
                   return TextStyle(
-                    fontSize: 11.5,
+                    fontSize: 10.0,
+                    letterSpacing: -0.2,
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                     color: selected ? swissRed : swissMutedInk,
                     fontFamilyFallback: _fontFallback,
@@ -395,7 +396,8 @@ class CzytellaApp extends StatelessWidget {
                 labelTextStyle: WidgetStateProperty.resolveWith((states) {
                   final selected = states.contains(WidgetState.selected);
                   return TextStyle(
-                    fontSize: 11.5,
+                    fontSize: 10.0,
+                    letterSpacing: -0.2,
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                     color: selected ? swissRed : const Color(0xFFA1A1AA),
                     fontFamilyFallback: _fontFallback,

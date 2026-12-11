@@ -6657,7 +6657,7 @@ app.delete('/api/books/discussions/:commentId', async (req, res) => {
 app.get('/api/rankings/readers', async (req, res) => {
   try {
     const userStatsMap = new Map();
-    const ensureUser = (id, defaults = {}) => {
+    const registerRealUser = (id, defaults = {}) => {
       if (!id) return null;
       if (!userStatsMap.has(id)) {
         userStatsMap.set(id, {
@@ -6676,11 +6676,6 @@ app.get('/api/rankings/readers', async (req, res) => {
           ordersAsSellerCount: 0,
           ordersAsBuyerCount: 0,
         });
-      } else {
-        const entry = userStatsMap.get(id);
-        if (defaults.name && entry.name === 'Czytelnik') entry.name = defaults.name;
-        if (defaults.city && !entry.city) entry.city = defaults.city;
-        if (defaults.avatarUrl && !entry.avatarUrl) entry.avatarUrl = defaults.avatarUrl;
       }
       return userStatsMap.get(id);
     };
@@ -6688,30 +6683,27 @@ app.get('/api/rankings/readers', async (req, res) => {
     if (pool) {
       const [usersRes, listingsRes, discRes, revRes, ordersRes] = await Promise.all([
         pool.query(
-          `SELECT id, name, city, avatar_url, rating, completed_exchanges, is_blocked
-           FROM users`
+          `SELECT id, name, city, avatar_url, rating, completed_exchanges, is_blocked, is_verified
+           FROM users
+           WHERE COALESCE(is_blocked, false) = false
+             AND is_verified = true`
         ),
         pool.query(
-          `SELECT seller_id, seller_name, raw_json FROM listings`
+          `SELECT seller_id FROM listings`
         ),
         pool.query(
-          `SELECT user_id, user_name, liked_by_json FROM book_discussions`
+          `SELECT user_id, liked_by_json FROM book_discussions`
         ),
         pool.query(
-          `SELECT seller_id, reviewer_id, reviewer_name, rating FROM seller_reviews`
+          `SELECT seller_id, reviewer_id, rating FROM seller_reviews`
         ),
         pool.query(
           `SELECT buyer_id, items_json, status FROM orders`
         ),
       ]);
 
-      const blockedIds = new Set();
       for (const u of usersRes.rows) {
-        if (u.is_blocked) {
-          blockedIds.add(u.id);
-          continue;
-        }
-        ensureUser(u.id, {
+        registerRealUser(u.id, {
           name: u.name,
           city: u.city,
           avatarUrl: u.avatar_url,
@@ -6721,14 +6713,12 @@ app.get('/api/rankings/readers', async (req, res) => {
       }
 
       for (const l of listingsRes.rows) {
-        if (blockedIds.has(l.seller_id)) continue;
-        const entry = ensureUser(l.seller_id, { name: l.seller_name });
+        const entry = userStatsMap.get(l.seller_id);
         if (entry) entry.listingsCount += 1;
       }
 
       for (const d of discRes.rows) {
-        if (blockedIds.has(d.user_id)) continue;
-        const entry = ensureUser(d.user_id, { name: d.user_name });
+        const entry = userStatsMap.get(d.user_id);
         if (entry) {
           entry.commentsCount += 1;
           const likes = Array.isArray(d.liked_by_json) ? d.liked_by_json.length : 0;
@@ -6737,24 +6727,20 @@ app.get('/api/rankings/readers', async (req, res) => {
       }
 
       for (const r of revRes.rows) {
-        if (!blockedIds.has(r.reviewer_id)) {
-          const reviewer = ensureUser(r.reviewer_id, { name: r.reviewer_name });
-          if (reviewer) reviewer.reviewsWrittenCount += 1;
-        }
-        if (!blockedIds.has(r.seller_id)) {
-          const seller = ensureUser(r.seller_id);
-          if (seller) {
-            seller.sellerReviewsReceivedCount += 1;
-            seller.sellerRatingSum += Number(r.rating || 5);
-          }
+        const reviewer = userStatsMap.get(r.reviewer_id);
+        if (reviewer) reviewer.reviewsWrittenCount += 1;
+        const seller = userStatsMap.get(r.seller_id);
+        if (seller) {
+          seller.sellerReviewsReceivedCount += 1;
+          seller.sellerRatingSum += Number(r.rating || 5);
         }
       }
 
       for (const o of ordersRes.rows) {
         const status = String(o.status || '').toLowerCase();
         if (status === 'cancelled' || status === 'returned') continue;
-        if (o.buyer_id && !blockedIds.has(o.buyer_id)) {
-          const buyer = ensureUser(o.buyer_id);
+        if (o.buyer_id) {
+          const buyer = userStatsMap.get(o.buyer_id);
           if (buyer) buyer.ordersAsBuyerCount += 1;
         }
         const items = Array.isArray(o.items_json) ? o.items_json : [];
@@ -6762,20 +6748,16 @@ app.get('/api/rankings/readers', async (req, res) => {
           items.map(it => it && it.sellerId).filter(Boolean)
         );
         for (const sid of sellerIdsInOrder) {
-          if (!blockedIds.has(sid)) {
-            const seller = ensureUser(sid);
-            if (seller) seller.ordersAsSellerCount += 1;
-          }
+          const seller = userStatsMap.get(sid);
+          if (seller) seller.ordersAsSellerCount += 1;
         }
       }
     } else {
-      const blockedIds = new Set();
       for (const u of Object.values(inMemoryUsers)) {
-        if (u.isBlocked) {
-          blockedIds.add(u.id);
+        if (u.isBlocked || u.isVerified !== true) {
           continue;
         }
-        ensureUser(u.id, {
+        registerRealUser(u.id, {
           name: u.name,
           city: u.city,
           avatarUrl: u.avatarUrl,
@@ -6784,36 +6766,30 @@ app.get('/api/rankings/readers', async (req, res) => {
         });
       }
       for (const l of inMemoryListings) {
-        if (blockedIds.has(l.sellerId)) continue;
-        const entry = ensureUser(l.sellerId, { name: l.sellerName });
+        const entry = userStatsMap.get(l.sellerId);
         if (entry) entry.listingsCount += 1;
       }
       for (const d of inMemoryBookDiscussions) {
-        if (blockedIds.has(d.userId)) continue;
-        const entry = ensureUser(d.userId, { name: d.userName });
+        const entry = userStatsMap.get(d.userId);
         if (entry) {
           entry.commentsCount += 1;
           entry.likesReceived += Array.isArray(d.likedBy) ? d.likedBy.length : 0;
         }
       }
       for (const r of inMemorySellerReviews) {
-        if (!blockedIds.has(r.reviewerId)) {
-          const reviewer = ensureUser(r.reviewerId, { name: r.reviewerName });
-          if (reviewer) reviewer.reviewsWrittenCount += 1;
-        }
-        if (!blockedIds.has(r.sellerId)) {
-          const seller = ensureUser(r.sellerId);
-          if (seller) {
-            seller.sellerReviewsReceivedCount += 1;
-            seller.sellerRatingSum += Number(r.rating || 5);
-          }
+        const reviewer = userStatsMap.get(r.reviewerId);
+        if (reviewer) reviewer.reviewsWrittenCount += 1;
+        const seller = userStatsMap.get(r.sellerId);
+        if (seller) {
+          seller.sellerReviewsReceivedCount += 1;
+          seller.sellerRatingSum += Number(r.rating || 5);
         }
       }
       for (const o of inMemoryOrders) {
         const status = String(o.status || '').toLowerCase();
         if (status === 'cancelled' || status === 'returned') continue;
-        if (o.buyerId && !blockedIds.has(o.buyerId)) {
-          const buyer = ensureUser(o.buyerId);
+        if (o.buyerId) {
+          const buyer = userStatsMap.get(o.buyerId);
           if (buyer) buyer.ordersAsBuyerCount += 1;
         }
         const items = Array.isArray(o.items) ? o.items : [];
@@ -6821,10 +6797,8 @@ app.get('/api/rankings/readers', async (req, res) => {
           items.map(it => it && it.sellerId).filter(Boolean)
         );
         for (const sid of sellerIdsInOrder) {
-          if (!blockedIds.has(sid)) {
-            const seller = ensureUser(sid);
-            if (seller) seller.ordersAsSellerCount += 1;
-          }
+          const seller = userStatsMap.get(sid);
+          if (seller) seller.ordersAsSellerCount += 1;
         }
       }
     }
@@ -6868,10 +6842,20 @@ app.get('/api/rankings/readers', async (req, res) => {
       };
     });
 
-    const mostActive = all
+    const activeUsers = all
       .filter(u => u.activityScore > 0)
       .sort((a, b) => b.activityScore - a.activityScore || b.commentsCount - a.commentsCount)
       .slice(0, 20);
+
+    const mostActive = activeUsers.length > 0
+      ? activeUsers
+      : [...all]
+          .sort((a, b) =>
+            b.completedExchanges - a.completedExchanges ||
+            b.rating - a.rating ||
+            a.name.localeCompare(b.name, 'pl')
+          )
+          .slice(0, 20);
 
     const topReviewers = all
       .filter(u => u.reviewerScore > 0)

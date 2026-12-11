@@ -837,11 +837,18 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       bottomNavigationBar: isDesktop
           ? null
-          : NavigationBar(
-              selectedIndex: _currentIndex,
-              onDestinationSelected: (index) {
-                setState(() => _currentIndex = index);
-              },
+          : MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: MediaQuery.of(context)
+                    .textScaler
+                    .clamp(maxScaleFactor: 1.0),
+              ),
+              child: NavigationBar(
+                labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+                selectedIndex: _currentIndex,
+                onDestinationSelected: (index) {
+                  setState(() => _currentIndex = index);
+                },
               destinations: [
                 const NavigationDestination(
                   icon: Icon(Icons.explore_outlined),

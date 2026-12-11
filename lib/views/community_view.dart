@@ -361,14 +361,37 @@ class _CommunityViewState extends State<CommunityView>
                 unselectedLabelColor: theme.colorScheme.onSurfaceVariant,
                 indicatorColor: const Color(0xFFE4002B),
                 indicatorWeight: 3,
+                labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                labelStyle: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                ),
+                unselectedLabelStyle: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
                 tabs: const [
                   Tab(
                     icon: Icon(Icons.forum_outlined, size: 18),
-                    text: 'Dyskusje o książkach',
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        'Dyskusje o książkach',
+                        maxLines: 1,
+                        softWrap: false,
+                      ),
+                    ),
                   ),
                   Tab(
                     icon: Icon(Icons.emoji_events_outlined, size: 18),
-                    text: 'Rankingi czytelników',
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        'Rankingi czytelników',
+                        maxLines: 1,
+                        softWrap: false,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -954,11 +977,15 @@ class _CommunityViewState extends State<CommunityView>
                     ],
                     if (entry.city.isNotEmpty) ...[
                       const SizedBox(width: 8),
-                      Text(
-                        entry.city,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: theme.colorScheme.onSurfaceVariant,
+                      Flexible(
+                        child: Text(
+                          entry.city,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
                         ),
                       ),
                     ],
