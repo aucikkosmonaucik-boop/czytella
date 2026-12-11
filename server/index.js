@@ -5388,16 +5388,18 @@ app.get('/api/sellers/following', async (req, res) => {
   try {
     if (pool) {
       const { rows } = await pool.query(
-        `SELECT seller_id, seller_name, created_at
-         FROM seller_follows
-         WHERE follower_id = $1
-         ORDER BY created_at DESC`,
+        `SELECT sf.seller_id, sf.seller_name, sf.created_at, u.avatar_url AS seller_avatar_url
+         FROM seller_follows sf
+         LEFT JOIN users u ON u.id = sf.seller_id
+         WHERE sf.follower_id = $1
+         ORDER BY sf.created_at DESC`,
         [userId]
       );
       return res.json({
         following: rows.map(r => ({
           sellerId: r.seller_id,
           sellerName: r.seller_name,
+          sellerAvatarUrl: r.seller_avatar_url || null,
           followedAt: r.created_at,
         })),
       });
@@ -5405,11 +5407,15 @@ app.get('/api/sellers/following', async (req, res) => {
 
     const list = inMemorySellerFollows
       .filter(f => f.followerId === userId)
-      .map(f => ({
-        sellerId: f.sellerId,
-        sellerName: f.sellerName,
-        followedAt: f.createdAt,
-      }));
+      .map(f => {
+        const sellerUser = Object.values(inMemoryUsers).find(u => u.id === f.sellerId);
+        return {
+          sellerId: f.sellerId,
+          sellerName: f.sellerName,
+          sellerAvatarUrl: sellerUser?.avatarUrl || null,
+          followedAt: f.createdAt,
+        };
+      });
     return res.json({ following: list });
   } catch (err) {
     console.error('Error fetching followed sellers:', err.message);

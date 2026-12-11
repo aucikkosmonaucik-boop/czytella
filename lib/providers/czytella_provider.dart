@@ -1135,12 +1135,22 @@ class CzytellaProvider with ChangeNotifier {
   Future<bool> toggleFollowSeller({
     required String sellerId,
     required String sellerName,
+    String? sellerAvatarUrl,
   }) async {
     if (!isAuthenticated || _currentUser == null) return false;
     final cleanSellerId = sellerId.trim();
     if (cleanSellerId.isEmpty || cleanSellerId == _currentUser!.id) {
       return false;
     }
+
+    final resolvedAvatar = (sellerAvatarUrl != null && sellerAvatarUrl.trim().isNotEmpty)
+        ? sellerAvatarUrl.trim()
+        : listingsBySeller(cleanSellerId)
+            .map((l) => l.sellerAvatarUrl)
+            .firstWhere(
+              (url) => url != null && url.trim().isNotEmpty,
+              orElse: () => null,
+            );
 
     final existingIdx =
         _followedSellers.indexWhere((s) => s.sellerId == cleanSellerId);
@@ -1152,6 +1162,7 @@ class CzytellaProvider with ChangeNotifier {
         FollowedSeller(
           sellerId: cleanSellerId,
           sellerName: sellerName.trim().isNotEmpty ? sellerName.trim() : 'Sprzedawca',
+          sellerAvatarUrl: resolvedAvatar,
           followedAt: DateTime.now(),
         ),
       );
@@ -1176,6 +1187,7 @@ class CzytellaProvider with ChangeNotifier {
             sellerId: cleanSellerId,
             sellerName:
                 sellerName.trim().isNotEmpty ? sellerName.trim() : 'Sprzedawca',
+            sellerAvatarUrl: resolvedAvatar,
             followedAt: DateTime.now(),
           ),
         );

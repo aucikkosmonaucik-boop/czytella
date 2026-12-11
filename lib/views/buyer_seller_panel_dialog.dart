@@ -10,6 +10,7 @@ import '../services/content_filter_service.dart';
 import '../services/url_launcher_service.dart';
 import '../widgets/stripe_payment_dialog.dart';
 import '../widgets/book_cover_widget.dart';
+import '../widgets/user_avatar.dart';
 import 'auth_dialog.dart';
 import 'create_listing_dialog.dart';
 import 'listing_detail_screen.dart';
@@ -1108,6 +1109,17 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
       itemBuilder: (ctx, i) {
         final seller = sellers[i];
         final sellerListings = provider.listingsBySeller(seller.sellerId);
+        final listingAvatar = sellerListings
+            .map((l) => l.sellerAvatarUrl)
+            .firstWhere(
+              (url) => url != null && url.trim().isNotEmpty,
+              orElse: () => null,
+            );
+        final avatarUrl =
+            (seller.sellerAvatarUrl != null &&
+                    seller.sellerAvatarUrl!.trim().isNotEmpty)
+                ? seller.sellerAvatarUrl
+                : listingAvatar;
         return Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
@@ -1119,22 +1131,16 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
           ),
           child: Row(
             children: [
-              CircleAvatar(
+              UserAvatar(
+                avatarUrl: avatarUrl,
+                name: seller.sellerName.isNotEmpty ? seller.sellerName : 'S',
                 radius: 22,
                 backgroundColor: isDark
                     ? const Color(0xFF1C3A35)
                     : Colors.teal.shade100,
-                child: Text(
-                  seller.sellerName.isNotEmpty
-                      ? seller.sellerName[0].toUpperCase()
-                      : 'S',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: isDark
-                        ? const Color(0xFF80CBC4)
-                        : Colors.teal.shade800,
-                  ),
-                ),
+                textColor: isDark
+                    ? const Color(0xFF80CBC4)
+                    : Colors.teal.shade800,
               ),
               const SizedBox(width: 12),
               Expanded(
