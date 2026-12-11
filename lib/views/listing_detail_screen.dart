@@ -1211,7 +1211,6 @@ $shareUrl'''
                               'Ogłoszenie: ${_currentListing.book.title} (sprzedawca: ${_currentListing.sellerName})',
                           reportedUserId: _currentListing.sellerId,
                           reportedUserName: _currentListing.sellerName,
-                          reportedUserEmail: _currentListing.sellerEmail,
                         ),
                       ),
                     ),

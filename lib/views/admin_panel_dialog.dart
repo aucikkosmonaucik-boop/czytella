@@ -1779,13 +1779,14 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
                                     icon: const Icon(Icons.delete_outline,
                                         color: Colors.red),
                                     onPressed: () async {
+                                      final messenger =
+                                          ScaffoldMessenger.of(context);
                                       final ok = await ApiService
                                           .adminDeleteSellerReview(
                                               r['id'].toString());
                                       if (ok && mounted) {
                                         _loadModerationItems();
-                                        ScaffoldMessenger.of(context)
-                                            .showSnackBar(
+                                        messenger.showSnackBar(
                                           const SnackBar(
                                               content: Text(
                                                   'Recenzja została usunięta.')),
@@ -1851,13 +1852,14 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
                                     icon: const Icon(Icons.delete_outline,
                                         color: Colors.red),
                                     onPressed: () async {
+                                      final messenger =
+                                          ScaffoldMessenger.of(context);
                                       final ok = await ApiService
                                           .adminDeleteDiscussionComment(
                                               c['id'].toString());
                                       if (ok && mounted) {
                                         _loadModerationItems();
-                                        ScaffoldMessenger.of(context)
-                                            .showSnackBar(
+                                        messenger.showSnackBar(
                                           const SnackBar(
                                               content: Text(
                                                   'Komentarz został usunięty.')),
@@ -2190,12 +2192,13 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
                                         style: TextStyle(color: Colors.red),
                                       ),
                                       onPressed: () async {
+                                        final messenger =
+                                            ScaffoldMessenger.of(context);
                                         final ok = await provider
                                             .toggleBlockUser(reportedEmail);
                                         if (ok && mounted) {
                                           _loadUsers();
-                                          ScaffoldMessenger.of(context)
-                                              .showSnackBar(
+                                          messenger.showSnackBar(
                                             SnackBar(
                                               content: Text(
                                                   'Przełączono blokadę dla $reportedEmail.'),
@@ -2215,6 +2218,8 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
                                         style: TextStyle(color: Colors.red),
                                       ),
                                       onPressed: () async {
+                                        final messenger =
+                                            ScaffoldMessenger.of(context);
                                         bool ok = false;
                                         if (targetType == 'listing') {
                                           ok = await provider
@@ -2226,8 +2231,7 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
                                         }
                                         if (ok && mounted) {
                                           _loadModerationItems();
-                                          ScaffoldMessenger.of(context)
-                                              .showSnackBar(
+                                          messenger.showSnackBar(
                                             const SnackBar(
                                               content: Text(
                                                   'Zgłoszona treść została usunięta.'),

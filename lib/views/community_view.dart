@@ -87,9 +87,7 @@ class _CommunityViewState extends State<CommunityView>
                   child: Row(
                     children: [
                       BookCoverWidget(
-                        coverUrl: book.coverUrl,
-                        title: book.title,
-                        author: book.author,
+                        book: book,
                         width: 36,
                         height: 52,
                       ),
@@ -239,6 +237,7 @@ class _CommunityViewState extends State<CommunityView>
                             id: 'disc_${DateTime.now().millisecondsSinceEpoch}',
                             title: t,
                             author: a.isNotEmpty ? a : 'Autor nieznany',
+                            isbn: '',
                           ),
                         );
                       },
@@ -266,9 +265,7 @@ class _CommunityViewState extends State<CommunityView>
                             dense: true,
                             contentPadding: EdgeInsets.zero,
                             leading: BookCoverWidget(
-                              coverUrl: b.coverUrl,
-                              title: b.title,
-                              author: b.author,
+                              book: b,
                               width: 30,
                               height: 44,
                             ),
@@ -515,9 +512,13 @@ class _CommunityViewState extends State<CommunityView>
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   BookCoverWidget(
-                                    coverUrl: t.bookCoverUrl,
-                                    title: t.bookTitle,
-                                    author: t.bookAuthor,
+                                    book: Book(
+                                      id: t.bookKey,
+                                      title: t.bookTitle,
+                                      author: t.bookAuthor,
+                                      isbn: t.bookIsbn,
+                                      coverUrl: t.bookCoverUrl,
+                                    ),
                                     width: 48,
                                     height: 70,
                                   ),
