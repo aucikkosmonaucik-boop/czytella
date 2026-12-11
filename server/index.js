@@ -6701,7 +6701,7 @@ app.get('/api/rankings/readers', async (req, res) => {
           `SELECT seller_id, reviewer_id, reviewer_name, rating FROM seller_reviews`
         ),
         pool.query(
-          `SELECT buyer_id, seller_id, status FROM orders`
+          `SELECT buyer_id, items_json, status FROM orders`
         ),
       ]);
 
@@ -6753,13 +6753,19 @@ app.get('/api/rankings/readers', async (req, res) => {
       for (const o of ordersRes.rows) {
         const status = String(o.status || '').toLowerCase();
         if (status === 'cancelled' || status === 'returned') continue;
-        if (o.seller_id && !blockedIds.has(o.seller_id)) {
-          const seller = ensureUser(o.seller_id);
-          if (seller) seller.ordersAsSellerCount += 1;
-        }
         if (o.buyer_id && !blockedIds.has(o.buyer_id)) {
           const buyer = ensureUser(o.buyer_id);
           if (buyer) buyer.ordersAsBuyerCount += 1;
+        }
+        const items = Array.isArray(o.items_json) ? o.items_json : [];
+        const sellerIdsInOrder = new Set(
+          items.map(it => it && it.sellerId).filter(Boolean)
+        );
+        for (const sid of sellerIdsInOrder) {
+          if (!blockedIds.has(sid)) {
+            const seller = ensureUser(sid);
+            if (seller) seller.ordersAsSellerCount += 1;
+          }
         }
       }
     } else {
@@ -6806,13 +6812,19 @@ app.get('/api/rankings/readers', async (req, res) => {
       for (const o of inMemoryOrders) {
         const status = String(o.status || '').toLowerCase();
         if (status === 'cancelled' || status === 'returned') continue;
-        if (o.sellerId && !blockedIds.has(o.sellerId)) {
-          const seller = ensureUser(o.sellerId);
-          if (seller) seller.ordersAsSellerCount += 1;
-        }
         if (o.buyerId && !blockedIds.has(o.buyerId)) {
           const buyer = ensureUser(o.buyerId);
           if (buyer) buyer.ordersAsBuyerCount += 1;
+        }
+        const items = Array.isArray(o.items) ? o.items : [];
+        const sellerIdsInOrder = new Set(
+          items.map(it => it && it.sellerId).filter(Boolean)
+        );
+        for (const sid of sellerIdsInOrder) {
+          if (!blockedIds.has(sid)) {
+            const seller = ensureUser(sid);
+            if (seller) seller.ordersAsSellerCount += 1;
+          }
         }
       }
     }
