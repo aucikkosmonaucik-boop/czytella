@@ -60,7 +60,7 @@ class DesktopFooter extends StatelessWidget {
                   textSecondary: textSecondary,
                   brandColor: brandColor,
                 ),
-              const SizedBox(height: 28),
+              SizedBox(height: isDesktop ? 28 : 40),
               Divider(
                 color: isDark
                     ? Colors.white.withOpacity(0.12)

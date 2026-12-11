@@ -323,37 +323,48 @@ class _CommunityViewState extends State<CommunityView>
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
-    return Column(
-      children: [
-        Container(
-          width: double.infinity,
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
-            border: Border(
-              bottom: BorderSide(color: theme.dividerColor, width: 1),
-            ),
-          ),
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Icon(
-                    Icons.groups_rounded,
-                    color: Color(0xFFE4002B),
-                    size: 22,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'SPOŁECZNOŚĆ CZYTELLI',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 0.6,
-                    ),
-                  ),
-                ],
+    return SafeArea(
+      bottom: false,
+      child: Column(
+        children: [
+          Container(
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surface,
+              border: Border(
+                bottom: BorderSide(color: theme.dividerColor, width: 1),
               ),
+            ),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.groups_rounded,
+                      color: Color(0xFFE4002B),
+                      size: 22,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'SPOŁECZNOŚĆ CZYTELLI',
+                          maxLines: 1,
+                          softWrap: false,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 0.4,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               const SizedBox(height: 10),
               TabBar(
                 controller: _tabController,
@@ -408,6 +419,7 @@ class _CommunityViewState extends State<CommunityView>
           ),
         ),
       ],
+      ),
     );
   }
 

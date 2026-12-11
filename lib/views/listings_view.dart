@@ -783,7 +783,7 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
             ),
 
           const SliverToBoxAdapter(
-            child: SizedBox(height: 24),
+            child: SizedBox(height: 56),
           ),
 
           // Mobile Footer
