@@ -304,10 +304,11 @@ class CzytellaApp extends StatelessWidget {
                 ),
               ),
               snackBarTheme: const SnackBarThemeData(
+                behavior: SnackBarBehavior.floating,
                 backgroundColor: swissInk,
                 contentTextStyle: TextStyle(
                   color: Colors.white,
-                  fontSize: 14,
+                  fontSize: 13.5,
                   fontWeight: FontWeight.w500,
                 ),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.zero),
@@ -442,14 +443,33 @@ class CzytellaApp extends StatelessWidget {
                 ),
               ),
               snackBarTheme: const SnackBarThemeData(
+                behavior: SnackBarBehavior.floating,
                 backgroundColor: swissDarkSurface,
                 contentTextStyle: TextStyle(
                   color: Colors.white,
-                  fontSize: 14,
+                  fontSize: 13.5,
                   fontWeight: FontWeight.w500,
                 ),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.zero),
               ),
             ),
+            builder: (context, child) {
+              final screenWidth = MediaQuery.sizeOf(context).width;
+              final theme = Theme.of(context);
+              return Theme(
+                data: theme.copyWith(
+                  snackBarTheme: theme.snackBarTheme.copyWith(
+                    behavior: SnackBarBehavior.floating,
+                    width: screenWidth >= 520 ? 400.0 : null,
+                    insetPadding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 14,
+                    ),
+                  ),
+                ),
+                child: child ?? const SizedBox.shrink(),
+              );
+            },
             home: const HomeScreen(),
           );
         },
