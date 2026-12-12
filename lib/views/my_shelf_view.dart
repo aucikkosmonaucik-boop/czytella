@@ -482,6 +482,7 @@ class _MyShelfViewState extends State<MyShelfView>
 
   Future<void> _openEditUserBookModal(
       BuildContext context, CzytellaProvider provider, UserBook ub) async {
+    final formKey = GlobalKey<FormState>();
     final titleCtrl = TextEditingController(text: ub.book.title);
     final authorCtrl = TextEditingController(text: ub.book.author);
     final double? initialPrice = ub.price;
@@ -494,12 +495,24 @@ class _MyShelfViewState extends State<MyShelfView>
           ? initialOriginalPrice.toStringAsFixed(0)
           : '',
     );
+    final buyNowPriceCtrl = TextEditingController(
+      text: ub.buyNowPrice != null ? ub.buyNowPrice!.toStringAsFixed(0) : '',
+    );
+    final rarityNoteCtrl = TextEditingController(text: ub.rarityNote ?? '');
     bool discountClearedManually = false;
     final coverCtrl = TextEditingController(text: ub.book.coverUrl ?? '');
 
     UserBookType selectedType = ub.type;
     BookCondition selectedCondition = ub.book.condition;
     bool isListed = ub.isListed;
+    double minBidIncrement = const [2.0, 5.0, 10.0, 20.0, 50.0]
+            .contains(ub.minBidIncrement)
+        ? ub.minBidIncrement
+        : 5.0;
+    int auctionDurationDays =
+        const [1, 3, 7, 14].contains(ub.auctionDurationDays)
+            ? ub.auctionDurationDays
+            : 7;
 
     await showDialog<void>(
       context: context,
@@ -576,68 +589,216 @@ class _MyShelfViewState extends State<MyShelfView>
                       onSelected: (_) => setSheetState(
                           () => selectedType = UserBookType.forExchange),
                     ),
+                    ChoiceChip(
+                      label: const Text('Aukcja'),
+                      selected: selectedType == UserBookType.auction,
+                      selectedColor: const Color(0xFFFCE8EC),
+                      onSelected: (_) => setSheetState(
+                          () => selectedType = UserBookType.auction),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 14),
 
-                // Cena
+                // Cena / Aukcja
                 if (selectedType != UserBookType.forExchange) ...[
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: priceCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'Nowa cena (PLN)',
-                            suffixText: 'zł',
-                            border: OutlineInputBorder(),
-                            prefixIcon: Icon(Icons.payments_outlined),
-                          ),
-                          onChanged: (val) {
-                            final newVal = double.tryParse(val.trim());
-                            if (!discountClearedManually &&
-                                initialPrice != null &&
-                                newVal != null &&
-                                newVal > 0 &&
-                                newVal < initialPrice &&
-                                originalPriceCtrl.text.trim().isEmpty) {
-                              final baseOrig = (initialOriginalPrice != null &&
-                                      initialOriginalPrice > initialPrice)
-                                  ? initialOriginalPrice
-                                  : initialPrice;
-                              originalPriceCtrl.text =
-                                  baseOrig.toStringAsFixed(0);
-                            }
-                            setSheetState(() {});
-                          },
+                  Form(
+                    key: formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextFormField(
+                                controller: priceCtrl,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                        decimal: true),
+                                decoration: InputDecoration(
+                                  labelText:
+                                      selectedType == UserBookType.auction
+                                          ? 'Cena wywoławcza (PLN) *'
+                                          : 'Nowa cena (PLN)',
+                                  suffixText: 'zł',
+                                  border: const OutlineInputBorder(),
+                                  prefixIcon: Icon(
+                                    selectedType == UserBookType.auction
+                                        ? Icons.gavel_rounded
+                                        : Icons.payments_outlined,
+                                  ),
+                                ),
+                                validator: (val) {
+                                  if (selectedType == UserBookType.auction) {
+                                    if (val == null || val.trim().isEmpty) {
+                                      return 'Podaj cenę wywoławczą';
+                                    }
+                                    final parsed = double.tryParse(
+                                        val.trim().replaceAll(',', '.'));
+                                    if (parsed == null || parsed <= 0) {
+                                      return 'Nieprawidłowa kwota';
+                                    }
+                                  }
+                                  return null;
+                                },
+                                onChanged: (val) {
+                                  final newVal = double.tryParse(
+                                      val.trim().replaceAll(',', '.'));
+                                  if (selectedType != UserBookType.auction &&
+                                      !discountClearedManually &&
+                                      initialPrice != null &&
+                                      newVal != null &&
+                                      newVal > 0 &&
+                                      newVal < initialPrice &&
+                                      originalPriceCtrl.text.trim().isEmpty) {
+                                    final baseOrig =
+                                        (initialOriginalPrice != null &&
+                                                initialOriginalPrice >
+                                                    initialPrice)
+                                            ? initialOriginalPrice
+                                            : initialPrice;
+                                    originalPriceCtrl.text =
+                                        baseOrig.toStringAsFixed(0);
+                                  }
+                                  setSheetState(() {});
+                                },
+                              ),
+                            ),
+                            if (selectedType != UserBookType.auction) ...[
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: TextField(
+                                  controller: originalPriceCtrl,
+                                  keyboardType: TextInputType.number,
+                                  decoration: InputDecoration(
+                                    labelText: 'Stara cena (opcj.)',
+                                    suffixText: 'zł',
+                                    border: const OutlineInputBorder(),
+                                    suffixIcon:
+                                        originalPriceCtrl.text.isNotEmpty
+                                            ? IconButton(
+                                                icon: const Icon(Icons.clear,
+                                                    size: 18),
+                                                tooltip: 'Usuń starą cenę',
+                                                onPressed: () {
+                                                  originalPriceCtrl.clear();
+                                                  discountClearedManually =
+                                                      true;
+                                                  setSheetState(() {});
+                                                },
+                                              )
+                                            : null,
+                                  ),
+                                  onChanged: (_) => setSheetState(() {}),
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          controller: originalPriceCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: InputDecoration(
-                            labelText: 'Stara cena (opcj.)',
-                            suffixText: 'zł',
-                            border: const OutlineInputBorder(),
-                            suffixIcon: originalPriceCtrl.text.isNotEmpty
-                                ? IconButton(
-                                    icon: const Icon(Icons.clear, size: 18),
-                                    tooltip: 'Usuń starą cenę',
-                                    onPressed: () {
-                                      originalPriceCtrl.clear();
-                                      discountClearedManually = true;
-                                      setSheetState(() {});
-                                    },
-                                  )
-                                : null,
+                        if (selectedType == UserBookType.auction) ...[
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: DropdownButtonFormField<double>(
+                                  value: minBidIncrement,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Min. postąpienie',
+                                    border: OutlineInputBorder(),
+                                  ),
+                                  items: const [
+                                    DropdownMenuItem(
+                                        value: 2.0, child: Text('2 zł')),
+                                    DropdownMenuItem(
+                                        value: 5.0, child: Text('5 zł')),
+                                    DropdownMenuItem(
+                                        value: 10.0, child: Text('10 zł')),
+                                    DropdownMenuItem(
+                                        value: 20.0, child: Text('20 zł')),
+                                    DropdownMenuItem(
+                                        value: 50.0, child: Text('50 zł')),
+                                  ],
+                                  onChanged: (val) {
+                                    if (val != null) {
+                                      setSheetState(
+                                          () => minBidIncrement = val);
+                                    }
+                                  },
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: DropdownButtonFormField<int>(
+                                  value: auctionDurationDays,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Czas trwania',
+                                    border: OutlineInputBorder(),
+                                  ),
+                                  items: const [
+                                    DropdownMenuItem(
+                                        value: 1, child: Text('24 godziny')),
+                                    DropdownMenuItem(
+                                        value: 3, child: Text('3 dni')),
+                                    DropdownMenuItem(
+                                        value: 7, child: Text('7 dni')),
+                                    DropdownMenuItem(
+                                        value: 14, child: Text('14 dni')),
+                                  ],
+                                  onChanged: (val) {
+                                    if (val != null) {
+                                      setSheetState(
+                                          () => auctionDurationDays = val);
+                                    }
+                                  },
+                                ),
+                              ),
+                            ],
                           ),
-                          onChanged: (_) => setSheetState(() {}),
-                        ),
-                      ),
-                    ],
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            controller: buyNowPriceCtrl,
+                            keyboardType:
+                                const TextInputType.numberWithOptions(
+                                    decimal: true),
+                            decoration: const InputDecoration(
+                              labelText: 'Cena „Kup teraz” (opcjonalnie)',
+                              border: OutlineInputBorder(),
+                              prefixIcon: Icon(Icons.flash_on_outlined),
+                              suffixText: 'zł',
+                            ),
+                            validator: (val) {
+                              if (selectedType == UserBookType.auction &&
+                                  val != null &&
+                                  val.trim().isNotEmpty) {
+                                final buyNow = double.tryParse(
+                                    val.trim().replaceAll(',', '.'));
+                                final start = double.tryParse(priceCtrl.text
+                                    .trim()
+                                    .replaceAll(',', '.'));
+                                if (buyNow == null || buyNow <= 0) {
+                                  return 'Nieprawidłowa kwota';
+                                }
+                                if (start != null && buyNow <= start) {
+                                  return 'Musi być wyższa niż cena wywoławcza';
+                                }
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            controller: rarityNoteCtrl,
+                            maxLines: 2,
+                            decoration: const InputDecoration(
+                              labelText:
+                                  'Nota o rzadkości / wydaniu (opcjonalnie)',
+                              border: OutlineInputBorder(),
+                              prefixIcon: Icon(Icons.auto_awesome_outlined),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                   Builder(builder: (_) {
                     final newP = double.tryParse(priceCtrl.text.trim());
@@ -776,8 +937,12 @@ class _MyShelfViewState extends State<MyShelfView>
                       style: FilledButton.styleFrom(
                           backgroundColor: const Color(0xFFE4002B)),
                       onPressed: () {
+                        if (selectedType == UserBookType.auction &&
+                            !(formKey.currentState?.validate() ?? false)) {
+                          return;
+                        }
                         final modResult = ContentFilterService.checkFields(
-                          [titleCtrl.text, authorCtrl.text],
+                          [titleCtrl.text, authorCtrl.text, rarityNoteCtrl.text],
                           imageUrls: [coverCtrl.text],
                         );
                         if (!modResult.isAllowed) {
@@ -791,11 +956,20 @@ class _MyShelfViewState extends State<MyShelfView>
                           );
                           return;
                         }
-                        final priceVal = double.tryParse(priceCtrl.text.trim());
-                        final origVal =
-                            double.tryParse(originalPriceCtrl.text.trim());
+                        final priceVal = double.tryParse(
+                            priceCtrl.text.trim().replaceAll(',', '.'));
+                        final origVal = double.tryParse(
+                            originalPriceCtrl.text.trim().replaceAll(',', '.'));
+                        final buyNowVal = selectedType == UserBookType.auction &&
+                                buyNowPriceCtrl.text.trim().isNotEmpty
+                            ? double.tryParse(buyNowPriceCtrl.text
+                                .trim()
+                                .replaceAll(',', '.'))
+                            : null;
+                        final rarityNote = rarityNoteCtrl.text.trim();
                         final double? finalOriginalPrice =
                             (selectedType == UserBookType.forExchange ||
+                                    selectedType == UserBookType.auction ||
                                     origVal == null ||
                                     priceVal == null ||
                                     origVal <= priceVal)
@@ -824,6 +998,21 @@ class _MyShelfViewState extends State<MyShelfView>
                           originalPrice: finalOriginalPrice,
                           clearOriginalPrice: finalOriginalPrice == null,
                           isListed: isListed,
+                          minBidIncrement: selectedType == UserBookType.auction
+                              ? minBidIncrement
+                              : 5.0,
+                          buyNowPrice: buyNowVal,
+                          clearBuyNowPrice:
+                              selectedType != UserBookType.auction ||
+                                  buyNowVal == null,
+                          auctionDurationDays:
+                              selectedType == UserBookType.auction
+                                  ? auctionDurationDays
+                                  : 7,
+                          rarityNote: selectedType == UserBookType.auction &&
+                                  rarityNote.isNotEmpty
+                              ? rarityNote
+                              : null,
                         );
 
                         provider.updateUserBook(updatedUserBook);
@@ -898,7 +1087,9 @@ class _MyShelfViewState extends State<MyShelfView>
                           decoration: BoxDecoration(
                             color: ub.type == UserBookType.forExchange
                                 ? Colors.indigo.shade50
-                                : Colors.teal.shade50,
+                                : ub.type == UserBookType.auction
+                                    ? Colors.amber.shade50
+                                    : Colors.teal.shade50,
                             borderRadius: BorderRadius.zero,
                           ),
                           child: Text(
@@ -908,7 +1099,9 @@ class _MyShelfViewState extends State<MyShelfView>
                               fontWeight: FontWeight.bold,
                               color: ub.type == UserBookType.forExchange
                                   ? Colors.indigo.shade800
-                                  : Colors.teal.shade900,
+                                  : ub.type == UserBookType.auction
+                                      ? Colors.amber.shade900
+                                      : Colors.teal.shade900,
                             ),
                           ),
                         ),
@@ -1083,7 +1276,9 @@ class _MyShelfViewState extends State<MyShelfView>
                                       ? ListingType.exchange
                                       : ub.type == UserBookType.forSale
                                           ? ListingType.sale
-                                          : ListingType.both,
+                                          : ub.type == UserBookType.auction
+                                              ? ListingType.auction
+                                              : ListingType.both,
                                 );
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   const SnackBar(

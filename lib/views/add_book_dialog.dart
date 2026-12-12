@@ -23,11 +23,15 @@ class _AddBookDialogState extends State<AddBookDialog> {
   final _authorController = TextEditingController();
   final _isbnController = TextEditingController();
   final _priceOrBudgetController = TextEditingController();
+  final _buyNowPriceController = TextEditingController();
+  final _rarityNoteController = TextEditingController();
   final _notesController = TextEditingController();
 
   UserBookType _bookType = UserBookType.both;
   BookCondition _condition = BookCondition.veryGood;
   WishlistPriority _priority = WishlistPriority.medium;
+  double _minBidIncrement = 5.0;
+  int _auctionDurationDays = 7;
 
   @override
   void dispose() {
@@ -35,6 +39,8 @@ class _AddBookDialogState extends State<AddBookDialog> {
     _authorController.dispose();
     _isbnController.dispose();
     _priceOrBudgetController.dispose();
+    _buyNowPriceController.dispose();
+    _rarityNoteController.dispose();
     _notesController.dispose();
     super.dispose();
   }
@@ -205,6 +211,10 @@ class _AddBookDialogState extends State<AddBookDialog> {
                       value: UserBookType.both,
                       label: Text('Obie opcje', style: TextStyle(fontSize: 11)),
                     ),
+                    ButtonSegment(
+                      value: UserBookType.auction,
+                      label: Text('Aukcja', style: TextStyle(fontSize: 11)),
+                    ),
                   ],
                   selected: {_bookType},
                   onSelectionChanged: (set) {
@@ -215,13 +225,119 @@ class _AddBookDialogState extends State<AddBookDialog> {
                 if (_bookType != UserBookType.forExchange)
                   TextFormField(
                     controller: _priceOrBudgetController,
-                    keyboardType: TextInputType.number,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(
+                      labelText: _bookType == UserBookType.auction
+                          ? 'Cena wywoławcza w PLN *'
+                          : 'Cena w PLN',
+                      border: const OutlineInputBorder(),
+                      suffixText: 'zł',
+                    ),
+                    validator: (val) {
+                      if (_bookType == UserBookType.auction) {
+                        if (val == null || val.trim().isEmpty) {
+                          return 'Podaj cenę wywoławczą';
+                        }
+                        final parsed = double.tryParse(
+                            val.trim().replaceAll(',', '.'));
+                        if (parsed == null || parsed <= 0) {
+                          return 'Nieprawidłowa kwota';
+                        }
+                      }
+                      return null;
+                    },
+                  ),
+                if (_bookType == UserBookType.auction) ...[
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: DropdownButtonFormField<double>(
+                          value: _minBidIncrement,
+                          decoration: const InputDecoration(
+                            labelText: 'Min. postąpienie',
+                            border: OutlineInputBorder(),
+                          ),
+                          items: const [
+                            DropdownMenuItem(value: 2.0, child: Text('2 zł')),
+                            DropdownMenuItem(value: 5.0, child: Text('5 zł')),
+                            DropdownMenuItem(value: 10.0, child: Text('10 zł')),
+                            DropdownMenuItem(value: 20.0, child: Text('20 zł')),
+                            DropdownMenuItem(value: 50.0, child: Text('50 zł')),
+                          ],
+                          onChanged: (val) {
+                            if (val != null) {
+                              setState(() => _minBidIncrement = val);
+                            }
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: DropdownButtonFormField<int>(
+                          value: _auctionDurationDays,
+                          decoration: const InputDecoration(
+                            labelText: 'Czas trwania',
+                            border: OutlineInputBorder(),
+                          ),
+                          items: const [
+                            DropdownMenuItem(
+                                value: 1, child: Text('24 godziny')),
+                            DropdownMenuItem(value: 3, child: Text('3 dni')),
+                            DropdownMenuItem(value: 7, child: Text('7 dni')),
+                            DropdownMenuItem(value: 14, child: Text('14 dni')),
+                          ],
+                          onChanged: (val) {
+                            if (val != null) {
+                              setState(() => _auctionDurationDays = val);
+                            }
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _buyNowPriceController,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
                     decoration: const InputDecoration(
-                      labelText: 'Cena w PLN',
+                      labelText: 'Cena „Kup teraz” (opcjonalnie)',
                       border: OutlineInputBorder(),
                       suffixText: 'zł',
                     ),
+                    validator: (val) {
+                      if (_bookType == UserBookType.auction &&
+                          val != null &&
+                          val.trim().isNotEmpty) {
+                        final buyNow = double.tryParse(
+                            val.trim().replaceAll(',', '.'));
+                        final start = double.tryParse(_priceOrBudgetController
+                            .text
+                            .trim()
+                            .replaceAll(',', '.'));
+                        if (buyNow == null || buyNow <= 0) {
+                          return 'Nieprawidłowa kwota';
+                        }
+                        if (start != null && buyNow <= start) {
+                          return 'Musi być wyższa niż cena wywoławcza';
+                        }
+                      }
+                      return null;
+                    },
                   ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _rarityNoteController,
+                    maxLines: 2,
+                    decoration: const InputDecoration(
+                      labelText: 'Nota o rzadkości / wydaniu (opcjonalnie)',
+                      border: OutlineInputBorder(),
+                    ),
+                    validator: ContentFilterService.validateField,
+                  ),
+                ],
               ],
 
               // Fields specific to Tab 2 (Wishlist)
@@ -282,8 +398,17 @@ class _AddBookDialogState extends State<AddBookDialog> {
                       final title = _titleController.text.trim();
                       final author = _authorController.text.trim();
                       final isbn = _isbnController.text.trim();
-                      final amount =
-                          double.tryParse(_priceOrBudgetController.text);
+                      final amount = double.tryParse(
+                          _priceOrBudgetController.text
+                              .trim()
+                              .replaceAll(',', '.'));
+                      final buyNow = _bookType == UserBookType.auction &&
+                              _buyNowPriceController.text.trim().isNotEmpty
+                          ? double.tryParse(_buyNowPriceController.text
+                              .trim()
+                              .replaceAll(',', '.'))
+                          : null;
+                      final rarityNote = _rarityNoteController.text.trim();
                       final notes = _notesController.text.trim();
 
                       final coverUrl = isbn.isNotEmpty
@@ -316,7 +441,23 @@ class _AddBookDialogState extends State<AddBookDialog> {
                               coverUrl: coverUrl,
                             ),
                             type: _bookType,
-                            price: amount,
+                            price: _bookType == UserBookType.forExchange
+                                ? null
+                                : amount,
+                            minBidIncrement: _bookType == UserBookType.auction
+                                ? _minBidIncrement
+                                : 5.0,
+                            buyNowPrice: _bookType == UserBookType.auction
+                                ? buyNow
+                                : null,
+                            auctionDurationDays:
+                                _bookType == UserBookType.auction
+                                    ? _auctionDurationDays
+                                    : 7,
+                            rarityNote: _bookType == UserBookType.auction &&
+                                    rarityNote.isNotEmpty
+                                ? rarityNote
+                                : null,
                           ),
                         );
                       }

@@ -889,7 +889,9 @@ class CzytellaProvider with ChangeNotifier {
           ? UserBookType.forExchange
           : type == ListingType.sale
               ? UserBookType.forSale
-              : UserBookType.both;
+              : type == ListingType.auction
+                  ? UserBookType.auction
+                  : UserBookType.both;
       _userBooks[index] = _userBooks[index].copyWith(
         isListed: true,
         price: price,
@@ -897,6 +899,8 @@ class CzytellaProvider with ChangeNotifier {
         preferredExchangeGenres: exchangePreferences,
       );
     }
+
+    final isAuction = type == ListingType.auction;
 
     // 2. Add to marketplace listings
     final newListing = Listing(
@@ -916,6 +920,14 @@ class CzytellaProvider with ChangeNotifier {
       originalPrice: userBook.originalPrice,
       exchangePreferences: exchangePreferences,
       isUserListing: _currentUser != null,
+      startingPrice: isAuction ? price : null,
+      minBidIncrement: isAuction ? userBook.minBidIncrement : 5.0,
+      buyNowPrice: isAuction ? userBook.buyNowPrice : null,
+      auctionEndsAt: isAuction
+          ? DateTime.now().add(Duration(days: userBook.auctionDurationDays))
+          : null,
+      rarityNote: isAuction ? userBook.rarityNote : null,
+      auctionStatus: isAuction ? 'active' : null,
     );
 
     _listings.insert(0, newListing);
@@ -971,12 +983,17 @@ class CzytellaProvider with ChangeNotifier {
       book: book,
       type: type == ListingType.exchange
           ? UserBookType.forExchange
-          : (type == ListingType.sale || type == ListingType.auction)
+          : type == ListingType.sale
               ? UserBookType.forSale
-              : UserBookType.both,
+              : type == ListingType.auction
+                  ? UserBookType.auction
+                  : UserBookType.both,
       price: type == ListingType.auction ? (startingPrice ?? price) : price,
       isListed: true,
       preferredExchangeGenres: exchangePreferences,
+      minBidIncrement: type == ListingType.auction ? minBidIncrement : 5.0,
+      buyNowPrice: type == ListingType.auction ? buyNowPrice : null,
+      rarityNote: type == ListingType.auction ? rarityNote : null,
     );
     _userBooks.insert(0, userBook);
 
@@ -1073,8 +1090,14 @@ class CzytellaProvider with ChangeNotifier {
               ? UserBookType.forExchange
               : updatedListing.type == ListingType.sale
                   ? UserBookType.forSale
-                  : UserBookType.both,
+                  : updatedListing.type == ListingType.auction
+                      ? UserBookType.auction
+                      : UserBookType.both,
           preferredExchangeGenres: updatedListing.exchangePreferences,
+          minBidIncrement: updatedListing.minBidIncrement,
+          buyNowPrice: updatedListing.buyNowPrice,
+          clearBuyNowPrice: updatedListing.buyNowPrice == null,
+          rarityNote: updatedListing.rarityNote,
         );
       }
       notifyListeners();
@@ -1106,7 +1129,9 @@ class CzytellaProvider with ChangeNotifier {
           final removed = _listings.removeAt(listingIndex);
           ApiService.deleteListing(removed.id);
         } else {
-          final updatedListing = _listings[listingIndex].copyWith(
+          final isAuction = updatedUserBook.type == UserBookType.auction;
+          final existingListing = _listings[listingIndex];
+          final updatedListing = existingListing.copyWith(
             book: updatedUserBook.book,
             price: updatedUserBook.price,
             clearPrice: updatedUserBook.price == null,
@@ -1116,8 +1141,27 @@ class CzytellaProvider with ChangeNotifier {
                 ? ListingType.exchange
                 : updatedUserBook.type == UserBookType.forSale
                     ? ListingType.sale
-                    : ListingType.both,
+                    : isAuction
+                        ? ListingType.auction
+                        : ListingType.both,
             exchangePreferences: updatedUserBook.preferredExchangeGenres,
+            startingPrice: isAuction
+                ? (existingListing.bidsCount > 0
+                    ? existingListing.startingPrice
+                    : updatedUserBook.price)
+                : null,
+            minBidIncrement:
+                isAuction ? updatedUserBook.minBidIncrement : 5.0,
+            buyNowPrice: isAuction ? updatedUserBook.buyNowPrice : null,
+            clearBuyNowPrice: !isAuction || updatedUserBook.buyNowPrice == null,
+            auctionEndsAt: isAuction
+                ? (existingListing.auctionEndsAt ??
+                    DateTime.now().add(
+                        Duration(days: updatedUserBook.auctionDurationDays)))
+                : null,
+            rarityNote: isAuction ? updatedUserBook.rarityNote : null,
+            auctionStatus:
+                isAuction ? (existingListing.auctionStatus ?? 'active') : null,
           );
           _listings[listingIndex] = updatedListing;
           ApiService.updateListing(updatedListing);
@@ -1879,7 +1923,9 @@ class CzytellaProvider with ChangeNotifier {
           ? UserBookType.forExchange
           : listing.type == ListingType.sale
               ? UserBookType.forSale
-              : UserBookType.both;
+              : listing.type == ListingType.auction
+                  ? UserBookType.auction
+                  : UserBookType.both;
 
       if (index == -1) {
         final importedUserBook = UserBook(

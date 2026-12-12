@@ -4,6 +4,7 @@ enum UserBookType {
   forExchange,
   forSale,
   both,
+  auction,
 }
 
 extension UserBookTypeExtension on UserBookType {
@@ -15,6 +16,8 @@ extension UserBookTypeExtension on UserBookType {
         return 'Na sprzedaż';
       case UserBookType.both:
         return 'Wymiana lub sprzedaż';
+      case UserBookType.auction:
+        return 'Aukcja';
     }
   }
 
@@ -26,6 +29,9 @@ extension UserBookTypeExtension on UserBookType {
       case 'forSale':
       case 'Na sprzedaż':
         return UserBookType.forSale;
+      case 'auction':
+      case 'Aukcja':
+        return UserBookType.auction;
       case 'both':
       case 'Wymiana lub sprzedaż':
       default:
@@ -43,6 +49,10 @@ class UserBook {
   final bool isListed;
   final DateTime addedAt;
   final String? preferredExchangeGenres;
+  final double minBidIncrement;
+  final double? buyNowPrice;
+  final int auctionDurationDays;
+  final String? rarityNote;
 
   UserBook({
     required this.id,
@@ -53,6 +63,10 @@ class UserBook {
     this.isListed = false,
     DateTime? addedAt,
     this.preferredExchangeGenres,
+    this.minBidIncrement = 5.0,
+    this.buyNowPrice,
+    this.auctionDurationDays = 7,
+    this.rarityNote,
   }) : addedAt = addedAt ?? DateTime.now();
 
   bool get hasDiscount =>
@@ -78,6 +92,11 @@ class UserBook {
     bool? isListed,
     DateTime? addedAt,
     String? preferredExchangeGenres,
+    double? minBidIncrement,
+    double? buyNowPrice,
+    bool clearBuyNowPrice = false,
+    int? auctionDurationDays,
+    String? rarityNote,
   }) {
     return UserBook(
       id: id ?? this.id,
@@ -90,6 +109,11 @@ class UserBook {
       addedAt: addedAt ?? this.addedAt,
       preferredExchangeGenres:
           preferredExchangeGenres ?? this.preferredExchangeGenres,
+      minBidIncrement: minBidIncrement ?? this.minBidIncrement,
+      buyNowPrice:
+          clearBuyNowPrice ? null : (buyNowPrice ?? this.buyNowPrice),
+      auctionDurationDays: auctionDurationDays ?? this.auctionDurationDays,
+      rarityNote: rarityNote ?? this.rarityNote,
     );
   }
 
@@ -103,6 +127,10 @@ class UserBook {
       'isListed': isListed,
       'addedAt': addedAt.toIso8601String(),
       'preferredExchangeGenres': preferredExchangeGenres,
+      'minBidIncrement': minBidIncrement,
+      'buyNowPrice': buyNowPrice,
+      'auctionDurationDays': auctionDurationDays,
+      'rarityNote': rarityNote,
     };
   }
 
@@ -118,6 +146,10 @@ class UserBook {
           ? DateTime.parse(json['addedAt'])
           : DateTime.now(),
       preferredExchangeGenres: json['preferredExchangeGenres'],
+      minBidIncrement: (json['minBidIncrement'] as num?)?.toDouble() ?? 5.0,
+      buyNowPrice: (json['buyNowPrice'] as num?)?.toDouble(),
+      auctionDurationDays: (json['auctionDurationDays'] as num?)?.toInt() ?? 7,
+      rarityNote: json['rarityNote'],
     );
   }
 }

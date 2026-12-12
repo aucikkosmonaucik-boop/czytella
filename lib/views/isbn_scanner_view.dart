@@ -1391,10 +1391,20 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
 
                       final userBookType = selectedType == ListingType.exchange
                           ? UserBookType.forExchange
-                          : (selectedType == ListingType.sale ||
-                                  selectedType == ListingType.auction)
+                          : selectedType == ListingType.sale
                               ? UserBookType.forSale
-                              : UserBookType.both;
+                              : selectedType == ListingType.auction
+                                  ? UserBookType.auction
+                                  : UserBookType.both;
+
+                      final buyNowVal =
+                          selectedType == ListingType.auction &&
+                                  buyNowPriceController.text.trim().isNotEmpty
+                              ? double.tryParse(buyNowPriceController.text
+                                  .trim()
+                                  .replaceAll(',', '.'))
+                              : null;
+                      final rarityNote = rarityNoteController.text.trim();
 
                       provider.addUserBook(
                         UserBook(
@@ -1409,6 +1419,18 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
                               prefController.text.trim().isNotEmpty
                                   ? prefController.text.trim()
                                   : null,
+                          minBidIncrement: selectedType == ListingType.auction
+                              ? minBidIncrement
+                              : 5.0,
+                          buyNowPrice: buyNowVal,
+                          auctionDurationDays:
+                              selectedType == ListingType.auction
+                                  ? auctionDurationDays
+                                  : 7,
+                          rarityNote: selectedType == ListingType.auction &&
+                                  rarityNote.isNotEmpty
+                              ? rarityNote
+                              : null,
                         ),
                       );
                       Navigator.pop(ctx);
