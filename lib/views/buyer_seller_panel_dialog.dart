@@ -181,71 +181,26 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
             _buildHeader(context, provider, isDark),
             if (!provider.isAuthenticated)
               Expanded(child: _buildUnauthenticated(context))
-            else if (_roleIndex == 0) ...[
-              _buildSubTabBar(provider, theme, isDark),
+            else if (_roleIndex == 0)
               Expanded(
-                child: _buyerTab == 0
-                    ? _buildBuyerOrdersTab(context, provider, theme, isDark)
-                    : _buyerTab == 1
-                        ? _buildWatchedListingsTab(
-                            context, provider, theme, isDark)
-                        : _buyerTab == 2
-                            ? _buildFollowedSellersTab(
-                                context, provider, theme, isDark)
-                            : _buyerTab == 3
-                                ? _buildRecentlyViewedTab(
-                                    context, provider, theme, isDark)
-                                : _buildMyAuctionsTab(
-                                    context, provider, theme, isDark),
-              ),
-            ] else
+                child: _buildResponsiveVerticalTabLayout(
+                  items: _buyerTabItems(provider),
+                  selectedIndex: _buyerTab,
+                  onSelect: (i) => setState(() => _buyerTab = i),
+                  body: _buildBuyerTabBody(context, provider, theme, isDark),
+                  theme: theme,
+                  isDark: isDark,
+                ),
+              )
+            else
               Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final isWide = constraints.maxWidth >= 620;
-                    if (isWide) {
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          SizedBox(
-                            width: 225,
-                            child: _buildSellerVerticalTabBar(
-                              provider,
-                              theme,
-                              isDark,
-                              isSidebar: true,
-                            ),
-                          ),
-                          Expanded(
-                            child: _buildSellerTabBody(
-                              context,
-                              provider,
-                              theme,
-                              isDark,
-                            ),
-                          ),
-                        ],
-                      );
-                    }
-                    return Column(
-                      children: [
-                        _buildSellerVerticalTabBar(
-                          provider,
-                          theme,
-                          isDark,
-                          isSidebar: false,
-                        ),
-                        Expanded(
-                          child: _buildSellerTabBody(
-                            context,
-                            provider,
-                            theme,
-                            isDark,
-                          ),
-                        ),
-                      ],
-                    );
-                  },
+                child: _buildResponsiveVerticalTabLayout(
+                  items: _sellerTabItems(provider),
+                  selectedIndex: _sellerTab,
+                  onSelect: (i) => setState(() => _sellerTab = i),
+                  body: _buildSellerTabBody(context, provider, theme, isDark),
+                  theme: theme,
+                  isDark: isDark,
                 ),
               ),
           ],
@@ -399,12 +354,10 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
     );
   }
 
-  Widget _buildSubTabBar(
+  List<({String label, IconData icon, int? count})> _buyerTabItems(
     CzytellaProvider provider,
-    ThemeData theme,
-    bool isDark,
   ) {
-    final items = [
+    return [
       (
         label: 'Historia zakupów',
         icon: Icons.shopping_bag_outlined,
@@ -431,62 +384,12 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
         count: provider.myParticipatingAuctions.length,
       ),
     ];
-
-    Widget buildTile(int i, {bool expandLabel = true}) {
-      final item = items[i];
-      return _subTabTile(
-        label: item.label,
-        icon: item.icon,
-        count: item.count,
-        selected: _buyerTab == i,
-        isDark: isDark,
-        expandLabel: expandLabel,
-        onTap: () => setState(() => _buyerTab = i),
-      );
-    }
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: isDark ? Colors.white.withOpacity(0.03) : Colors.grey.shade100,
-        border: Border(bottom: BorderSide(color: theme.dividerColor)),
-      ),
-      child: LayoutBuilder(
-        builder: (ctx, constraints) {
-          if (constraints.maxWidth >= 560) {
-            return Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (var i = 0; i < items.length; i++)
-                  buildTile(i, expandLabel: false),
-              ],
-            );
-          }
-          return SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (var i = 0; i < items.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 6),
-                  buildTile(i, expandLabel: false),
-                ],
-              ],
-            ),
-          );
-        },
-      ),
-    );
   }
 
-  Widget _buildSellerVerticalTabBar(
+  List<({String label, IconData icon, int? count})> _sellerTabItems(
     CzytellaProvider provider,
-    ThemeData theme,
-    bool isDark, {
-    required bool isSidebar,
-  }) {
-    final items = [
+  ) {
+    return [
       (
         label: 'Zamówienia i wysyłki',
         icon: Icons.local_shipping_outlined,
@@ -505,7 +408,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
       (
         label: 'Rozliczenia',
         icon: Icons.account_balance_wallet_outlined,
-        count: null as int?,
+        count: null,
       ),
       (
         label: 'Moje aukcje',
@@ -513,7 +416,78 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
         count: provider.mySellerAuctions.length,
       ),
     ];
+  }
 
+  Widget _buildBuyerTabBody(
+    BuildContext context,
+    CzytellaProvider provider,
+    ThemeData theme,
+    bool isDark,
+  ) {
+    return switch (_buyerTab) {
+      0 => _buildBuyerOrdersTab(context, provider, theme, isDark),
+      1 => _buildWatchedListingsTab(context, provider, theme, isDark),
+      2 => _buildFollowedSellersTab(context, provider, theme, isDark),
+      3 => _buildRecentlyViewedTab(context, provider, theme, isDark),
+      _ => _buildMyAuctionsTab(context, provider, theme, isDark),
+    };
+  }
+
+  Widget _buildResponsiveVerticalTabLayout({
+    required List<({String label, IconData icon, int? count})> items,
+    required int selectedIndex,
+    required ValueChanged<int> onSelect,
+    required Widget body,
+    required ThemeData theme,
+    required bool isDark,
+  }) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth >= 620;
+        if (isWide) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                width: 225,
+                child: _buildVerticalTabBar(
+                  items: items,
+                  selectedIndex: selectedIndex,
+                  onSelect: onSelect,
+                  theme: theme,
+                  isDark: isDark,
+                  isSidebar: true,
+                ),
+              ),
+              Expanded(child: body),
+            ],
+          );
+        }
+        return Column(
+          children: [
+            _buildVerticalTabBar(
+              items: items,
+              selectedIndex: selectedIndex,
+              onSelect: onSelect,
+              theme: theme,
+              isDark: isDark,
+              isSidebar: false,
+            ),
+            Expanded(child: body),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildVerticalTabBar({
+    required List<({String label, IconData icon, int? count})> items,
+    required int selectedIndex,
+    required ValueChanged<int> onSelect,
+    required ThemeData theme,
+    required bool isDark,
+    required bool isSidebar,
+  }) {
     final tilesColumn = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -524,9 +498,9 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
             label: items[i].label,
             icon: items[i].icon,
             count: items[i].count,
-            selected: _sellerTab == i,
+            selected: selectedIndex == i,
             isDark: isDark,
-            onTap: () => setState(() => _sellerTab = i),
+            onTap: () => onSelect(i),
           ),
         ],
       ],
@@ -551,7 +525,6 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
     required int? count,
     required bool selected,
     required bool isDark,
-    bool expandLabel = true,
     required VoidCallback onTap,
   }) {
     final activeColor =
@@ -581,34 +554,21 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
             ),
           ),
           child: Row(
-            mainAxisSize: expandLabel ? MainAxisSize.max : MainAxisSize.min,
             children: [
               Icon(icon, size: 17, color: textColor),
               const SizedBox(width: 6),
-              if (expandLabel)
-                Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                      color: textColor,
-                    ),
-                  ),
-                )
-              else
-                Text(
+              Expanded(
+                child: Text(
                   label,
                   maxLines: 1,
-                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 11.5,
+                    fontSize: 12,
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
                     color: textColor,
                   ),
                 ),
+              ),
               if (count != null) ...[
                 const SizedBox(width: 6),
                 Container(
