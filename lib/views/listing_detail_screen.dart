@@ -2169,9 +2169,16 @@ $shareUrl'''
 
   void _handleRateSellerTap(BuildContext context, CzytellaProvider provider) {
     if (!provider.isAuthenticated) {
+      final isWide = MediaQuery.of(context).size.width >= 520;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Tylko zarejestrowani użytkownicy mogą wystawiać oceny i komentarze.'),
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          width: isWide ? 380 : null,
+          duration: const Duration(seconds: 2),
+          content: const Text(
+            'Zaloguj się, aby wystawiać oceny i komentarze.',
+            textAlign: TextAlign.center,
+          ),
         ),
       );
       AuthDialog.show(context);

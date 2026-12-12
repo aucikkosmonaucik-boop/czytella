@@ -455,12 +455,12 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
       child: LayoutBuilder(
         builder: (ctx, constraints) {
           if (constraints.maxWidth >= 560) {
-            return Row(
+            return Wrap(
+              spacing: 6,
+              runSpacing: 6,
               children: [
-                for (var i = 0; i < items.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 8),
-                  Expanded(child: buildTile(i, expandLabel: true)),
-                ],
+                for (var i = 0; i < items.length; i++)
+                  buildTile(i, expandLabel: false),
               ],
             );
           }
@@ -469,7 +469,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
             child: Row(
               children: [
                 for (var i = 0; i < items.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 8),
+                  if (i > 0) const SizedBox(width: 6),
                   buildTile(i, expandLabel: false),
                 ],
               ],
@@ -567,7 +567,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
         onTap: onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
           decoration: BoxDecoration(
             color: selected
                 ? const Color(0xFFE4002B).withOpacity(isDark ? 0.30 : 0.12)
@@ -604,7 +604,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                   maxLines: 1,
                   softWrap: false,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 11.5,
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
                     color: textColor,
                   ),
