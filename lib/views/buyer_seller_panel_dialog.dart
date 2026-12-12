@@ -2445,13 +2445,32 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
     final titleCtrl = TextEditingController(text: listing.book.title);
     final authorCtrl = TextEditingController(text: listing.book.author);
     final priceCtrl = TextEditingController(
-      text: listing.price != null ? listing.price!.toStringAsFixed(2) : '',
+      text: (listing.isAuction
+                  ? listing.startingPrice ?? listing.price
+                  : listing.price) !=
+              null
+          ? (listing.isAuction
+                  ? listing.startingPrice ?? listing.price
+                  : listing.price)!
+              .toStringAsFixed(2)
+          : '',
     );
+    final buyNowCtrl = TextEditingController(
+      text: listing.buyNowPrice != null
+          ? listing.buyNowPrice!.toStringAsFixed(2)
+          : '',
+    );
+    final rarityNoteCtrl = TextEditingController(text: listing.rarityNote ?? '');
     final coverCtrl = TextEditingController(text: listing.book.coverUrl ?? '');
     final prefsCtrl =
         TextEditingController(text: listing.exchangePreferences ?? '');
     var type = listing.type;
     var condition = listing.book.condition;
+    double minBidIncrement = const [2.0, 5.0, 10.0, 20.0, 50.0]
+            .contains(listing.minBidIncrement)
+        ? listing.minBidIncrement
+        : 5.0;
+    int auctionDurationDays = 7;
     final formKey = GlobalKey<FormState>();
 
     final saved = await showDialog<bool>(
@@ -2498,8 +2517,115 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                       controller: priceCtrl,
                       keyboardType:
                           const TextInputType.numberWithOptions(decimal: true),
+                      decoration: InputDecoration(
+                        labelText: type == ListingType.auction
+                            ? 'Cena wywoławcza (PLN) *'
+                            : 'Cena (PLN)',
+                        border: const OutlineInputBorder(),
+                      ),
+                      validator: (v) {
+                        if (type == ListingType.auction) {
+                          if (v == null || v.trim().isEmpty) {
+                            return 'Podaj cenę wywoławczą';
+                          }
+                          final p =
+                              double.tryParse(v.replaceAll(',', '.').trim());
+                          if (p == null || p <= 0) {
+                            return 'Nieprawidłowa kwota';
+                          }
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  if (type == ListingType.auction) ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: DropdownButtonFormField<double>(
+                            value: minBidIncrement,
+                            decoration: const InputDecoration(
+                              labelText: 'Min. postąpienie',
+                              border: OutlineInputBorder(),
+                            ),
+                            items: const [
+                              DropdownMenuItem(value: 2.0, child: Text('2 zł')),
+                              DropdownMenuItem(value: 5.0, child: Text('5 zł')),
+                              DropdownMenuItem(
+                                  value: 10.0, child: Text('10 zł')),
+                              DropdownMenuItem(
+                                  value: 20.0, child: Text('20 zł')),
+                              DropdownMenuItem(
+                                  value: 50.0, child: Text('50 zł')),
+                            ],
+                            onChanged: (v) {
+                              if (v != null) setS(() => minBidIncrement = v);
+                            },
+                          ),
+                        ),
+                        if (listing.auctionEndsAt == null) ...[
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: DropdownButtonFormField<int>(
+                              value: auctionDurationDays,
+                              decoration: const InputDecoration(
+                                labelText: 'Czas trwania',
+                                border: OutlineInputBorder(),
+                              ),
+                              items: const [
+                                DropdownMenuItem(
+                                    value: 1, child: Text('24 godz.')),
+                                DropdownMenuItem(
+                                    value: 3, child: Text('3 dni')),
+                                DropdownMenuItem(
+                                    value: 7, child: Text('7 dni')),
+                                DropdownMenuItem(
+                                    value: 14, child: Text('14 dni')),
+                              ],
+                              onChanged: (v) {
+                                if (v != null) {
+                                  setS(() => auctionDurationDays = v);
+                                }
+                              },
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    TextFormField(
+                      controller: buyNowCtrl,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
                       decoration: const InputDecoration(
-                        labelText: 'Cena (PLN)',
+                        labelText: 'Cena „Kup teraz” (opcjonalnie)',
+                        border: OutlineInputBorder(),
+                      ),
+                      validator: (v) {
+                        if (type == ListingType.auction &&
+                            v != null &&
+                            v.trim().isNotEmpty) {
+                          final buyNow =
+                              double.tryParse(v.replaceAll(',', '.').trim());
+                          final start = double.tryParse(
+                              priceCtrl.text.replaceAll(',', '.').trim());
+                          if (buyNow == null || buyNow <= 0) {
+                            return 'Nieprawidłowa kwota';
+                          }
+                          if (start != null && buyNow <= start) {
+                            return 'Musi być wyższa niż wywoławcza';
+                          }
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                    TextFormField(
+                      controller: rarityNoteCtrl,
+                      maxLines: 2,
+                      decoration: const InputDecoration(
+                        labelText: 'Nota o rzadkości / wydaniu (opcjonalnie)',
                         border: OutlineInputBorder(),
                       ),
                     ),
@@ -2562,6 +2688,11 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
       final newPrice = type == ListingType.exchange
           ? null
           : double.tryParse(priceCtrl.text.replaceAll(',', '.').trim());
+      final buyNowVal = type == ListingType.auction &&
+              buyNowCtrl.text.trim().isNotEmpty
+          ? double.tryParse(buyNowCtrl.text.replaceAll(',', '.').trim())
+          : null;
+      final rarityNote = rarityNoteCtrl.text.trim();
       final updatedBook = listing.book.copyWith(
         title: titleCtrl.text.trim(),
         author: authorCtrl.text.trim(),
@@ -2575,7 +2706,24 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
         book: updatedBook,
         type: type,
         price: newPrice,
+        clearPrice: type == ListingType.exchange,
         exchangePreferences: prefsCtrl.text.trim(),
+        startingPrice: type == ListingType.auction
+            ? (listing.bidsCount > 0 ? listing.startingPrice : newPrice)
+            : null,
+        minBidIncrement: type == ListingType.auction ? minBidIncrement : 5.0,
+        buyNowPrice: buyNowVal,
+        clearBuyNowPrice: type != ListingType.auction || buyNowVal == null,
+        auctionEndsAt: type == ListingType.auction
+            ? (listing.auctionEndsAt ??
+                DateTime.now().add(Duration(days: auctionDurationDays)))
+            : null,
+        rarityNote: type == ListingType.auction && rarityNote.isNotEmpty
+            ? rarityNote
+            : null,
+        auctionStatus: type == ListingType.auction
+            ? (listing.auctionStatus ?? 'active')
+            : null,
       ));
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

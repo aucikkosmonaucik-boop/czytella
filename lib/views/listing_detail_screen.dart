@@ -311,9 +311,11 @@ $shareUrl'''
       );
       return;
     }
+    final formKey = GlobalKey<FormState>();
     final titleCtrl = TextEditingController(text: _currentListing.book.title);
     final authorCtrl = TextEditingController(text: _currentListing.book.author);
-    final double? initialPrice = _currentListing.price;
+    final double? initialPrice =
+        _currentListing.isAuction ? _currentListing.startingPrice ?? _currentListing.price : _currentListing.price;
     final double? initialOriginalPrice = _currentListing.originalPrice;
     final priceCtrl = TextEditingController(
       text: initialPrice != null ? initialPrice.toStringAsFixed(0) : '20',
@@ -322,6 +324,14 @@ $shareUrl'''
       text: initialOriginalPrice != null
           ? initialOriginalPrice.toStringAsFixed(0)
           : '',
+    );
+    final buyNowPriceCtrl = TextEditingController(
+      text: _currentListing.buyNowPrice != null
+          ? _currentListing.buyNowPrice!.toStringAsFixed(0)
+          : '',
+    );
+    final rarityNoteCtrl = TextEditingController(
+      text: _currentListing.rarityNote ?? '',
     );
     bool discountClearedManually = false;
     final prefCtrl = TextEditingController(
@@ -337,6 +347,11 @@ $shareUrl'''
     ListingType selectedType = _currentListing.type;
     BookCondition selectedCondition = _currentListing.book.condition;
     String selectedCity = _currentListing.city;
+    double minBidIncrement = const [2.0, 5.0, 10.0, 20.0, 50.0]
+            .contains(_currentListing.minBidIncrement)
+        ? _currentListing.minBidIncrement
+        : 5.0;
+    int auctionDurationDays = 7;
 
     await showDialog(
       context: context,
@@ -443,150 +458,316 @@ $shareUrl'''
                         onSelected: (_) => setSheetState(
                             () => selectedType = ListingType.exchange),
                       ),
+                      ChoiceChip(
+                        label: const Text('Aukcja'),
+                        selected: selectedType == ListingType.auction,
+                        selectedColor: isDark
+                            ? const Color(0xFF2E6B32)
+                            : const Color(0xFFFCE8EC),
+                        onSelected: (_) => setSheetState(
+                            () => selectedType = ListingType.auction),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 14),
 
-                  // Price (if sale or both)
+                  // Price & Auction (if sale, both, or auction)
                   if (selectedType != ListingType.exchange) ...[
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: priceCtrl,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'Nowa cena (PLN)',
-                              suffixText: 'zł',
-                              border: OutlineInputBorder(),
-                              prefixIcon: Icon(Icons.payments_outlined),
-                            ),
-                            onChanged: (val) {
-                              final newVal = double.tryParse(val.trim());
-                              if (!discountClearedManually &&
-                                  initialPrice != null &&
-                                  newVal != null &&
-                                  newVal > 0 &&
-                                  newVal < initialPrice &&
-                                  originalPriceCtrl.text.trim().isEmpty) {
-                                final baseOrig = (initialOriginalPrice != null &&
-                                        initialOriginalPrice > initialPrice)
-                                    ? initialOriginalPrice
-                                    : initialPrice;
-                                originalPriceCtrl.text =
-                                    baseOrig.toStringAsFixed(0);
-                              }
-                              setSheetState(() {});
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: TextField(
-                            controller: originalPriceCtrl,
-                            keyboardType: TextInputType.number,
-                            decoration: InputDecoration(
-                              labelText: 'Stara cena (opcj.)',
-                              suffixText: 'zł',
-                              border: const OutlineInputBorder(),
-                              suffixIcon: originalPriceCtrl.text.isNotEmpty
-                                  ? IconButton(
-                                      icon: const Icon(Icons.clear, size: 18),
-                                      tooltip: 'Usuń starą cenę',
-                                      onPressed: () {
-                                        originalPriceCtrl.clear();
-                                        discountClearedManually = true;
-                                        setSheetState(() {});
-                                      },
-                                    )
-                                  : null,
-                            ),
-                            onChanged: (_) => setSheetState(() {}),
-                          ),
-                        ),
-                      ],
-                    ),
-                    Builder(builder: (_) {
-                      final newP = double.tryParse(priceCtrl.text.trim());
-                      final oldP =
-                          double.tryParse(originalPriceCtrl.text.trim());
-                      if (newP != null &&
-                          oldP != null &&
-                          oldP > newP &&
-                          newP > 0) {
-                        final pct =
-                            (((oldP - newP) / oldP) * 100).round().clamp(1, 99);
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Row(
+                    Form(
+                      key: formKey,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
                             children: [
-                              const Text(
-                                'Podgląd: ',
-                                style: TextStyle(
-                                    fontSize: 12, color: Colors.grey),
-                              ),
-                              Text(
-                                '${oldP.toStringAsFixed(0)} zł',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: Colors.grey,
-                                  decoration: TextDecoration.lineThrough,
+                              Expanded(
+                                child: TextFormField(
+                                  controller: priceCtrl,
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                          decimal: true),
+                                  decoration: InputDecoration(
+                                    labelText:
+                                        selectedType == ListingType.auction
+                                            ? 'Cena wywoławcza (PLN) *'
+                                            : 'Nowa cena (PLN)',
+                                    suffixText: 'zł',
+                                    border: const OutlineInputBorder(),
+                                    prefixIcon: Icon(
+                                      selectedType == ListingType.auction
+                                          ? Icons.gavel_rounded
+                                          : Icons.payments_outlined,
+                                    ),
+                                  ),
+                                  validator: (val) {
+                                    if (selectedType == ListingType.auction) {
+                                      if (val == null || val.trim().isEmpty) {
+                                        return 'Podaj cenę wywoławczą';
+                                      }
+                                      final parsed = double.tryParse(
+                                          val.trim().replaceAll(',', '.'));
+                                      if (parsed == null || parsed <= 0) {
+                                        return 'Nieprawidłowa kwota';
+                                      }
+                                    }
+                                    return null;
+                                  },
+                                  onChanged: (val) {
+                                    final newVal = double.tryParse(
+                                        val.trim().replaceAll(',', '.'));
+                                    if (selectedType != ListingType.auction &&
+                                        !discountClearedManually &&
+                                        initialPrice != null &&
+                                        newVal != null &&
+                                        newVal > 0 &&
+                                        newVal < initialPrice &&
+                                        originalPriceCtrl.text.trim().isEmpty) {
+                                      final baseOrig =
+                                          (initialOriginalPrice != null &&
+                                                  initialOriginalPrice >
+                                                      initialPrice)
+                                              ? initialOriginalPrice
+                                              : initialPrice;
+                                      originalPriceCtrl.text =
+                                          baseOrig.toStringAsFixed(0);
+                                    }
+                                    setSheetState(() {});
+                                  },
                                 ),
                               ),
-                              const SizedBox(width: 6),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 5, vertical: 1),
-                                color: Colors.green.shade700,
-                                child: Text(
-                                  '-$pct%',
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.white,
+                              if (selectedType != ListingType.auction) ...[
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: TextField(
+                                    controller: originalPriceCtrl,
+                                    keyboardType: TextInputType.number,
+                                    decoration: InputDecoration(
+                                      labelText: 'Stara cena (opcj.)',
+                                      suffixText: 'zł',
+                                      border: const OutlineInputBorder(),
+                                      suffixIcon:
+                                          originalPriceCtrl.text.isNotEmpty
+                                              ? IconButton(
+                                                  icon: const Icon(Icons.clear,
+                                                      size: 18),
+                                                  tooltip: 'Usuń starą cenę',
+                                                  onPressed: () {
+                                                    originalPriceCtrl.clear();
+                                                    discountClearedManually =
+                                                        true;
+                                                    setSheetState(() {});
+                                                  },
+                                                )
+                                              : null,
+                                    ),
+                                    onChanged: (_) => setSheetState(() {}),
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                '${newP.toStringAsFixed(0)} zł',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.green.shade700,
-                                ),
-                              ),
+                              ],
                             ],
                           ),
-                        );
-                      }
-                      return const SizedBox.shrink();
-                    }),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 6,
-                      children: ['10', '15', '20', '25', '30', '50'].map((p) {
-                        return ActionChip(
-                          label: Text('$p zł'),
-                          onPressed: () {
-                            priceCtrl.text = p;
-                            final newVal = double.tryParse(p);
-                            if (!discountClearedManually &&
-                                initialPrice != null &&
-                                newVal != null &&
-                                newVal < initialPrice &&
-                                originalPriceCtrl.text.trim().isEmpty) {
-                              final baseOrig = (initialOriginalPrice != null &&
-                                      initialOriginalPrice > initialPrice)
-                                  ? initialOriginalPrice
-                                  : initialPrice;
-                              originalPriceCtrl.text =
-                                  baseOrig.toStringAsFixed(0);
-                            }
-                            setSheetState(() {});
-                          },
-                        );
-                      }).toList(),
+                          if (selectedType != ListingType.auction)
+                            Builder(builder: (_) {
+                              final newP = double.tryParse(
+                                  priceCtrl.text.trim().replaceAll(',', '.'));
+                              final oldP = double.tryParse(originalPriceCtrl
+                                  .text
+                                  .trim()
+                                  .replaceAll(',', '.'));
+                              if (newP != null &&
+                                  oldP != null &&
+                                  oldP > newP &&
+                                  newP > 0) {
+                                final pct = (((oldP - newP) / oldP) * 100)
+                                    .round()
+                                    .clamp(1, 99);
+                                return Padding(
+                                  padding: const EdgeInsets.only(top: 8),
+                                  child: Row(
+                                    children: [
+                                      const Text(
+                                        'Podgląd: ',
+                                        style: TextStyle(
+                                            fontSize: 12, color: Colors.grey),
+                                      ),
+                                      Text(
+                                        '${oldP.toStringAsFixed(0)} zł',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: Colors.grey,
+                                          decoration:
+                                              TextDecoration.lineThrough,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 5, vertical: 1),
+                                        color: Colors.green.shade700,
+                                        child: Text(
+                                          '-$pct%',
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        '${newP.toStringAsFixed(0)} zł',
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.bold,
+                                          color: Colors.green.shade700,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              }
+                              return const SizedBox.shrink();
+                            }),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 6,
+                            children:
+                                ['10', '15', '20', '25', '30', '50'].map((p) {
+                              return ActionChip(
+                                label: Text('$p zł'),
+                                onPressed: () {
+                                  priceCtrl.text = p;
+                                  final newVal = double.tryParse(p);
+                                  if (selectedType != ListingType.auction &&
+                                      !discountClearedManually &&
+                                      initialPrice != null &&
+                                      newVal != null &&
+                                      newVal < initialPrice &&
+                                      originalPriceCtrl.text.trim().isEmpty) {
+                                    final baseOrig =
+                                        (initialOriginalPrice != null &&
+                                                initialOriginalPrice >
+                                                    initialPrice)
+                                            ? initialOriginalPrice
+                                            : initialPrice;
+                                    originalPriceCtrl.text =
+                                        baseOrig.toStringAsFixed(0);
+                                  }
+                                  setSheetState(() {});
+                                },
+                              );
+                            }).toList(),
+                          ),
+                          if (selectedType == ListingType.auction) ...[
+                            const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: DropdownButtonFormField<double>(
+                                    value: minBidIncrement,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Min. postąpienie',
+                                      border: OutlineInputBorder(),
+                                    ),
+                                    items: const [
+                                      DropdownMenuItem(
+                                          value: 2.0, child: Text('2 zł')),
+                                      DropdownMenuItem(
+                                          value: 5.0, child: Text('5 zł')),
+                                      DropdownMenuItem(
+                                          value: 10.0, child: Text('10 zł')),
+                                      DropdownMenuItem(
+                                          value: 20.0, child: Text('20 zł')),
+                                      DropdownMenuItem(
+                                          value: 50.0, child: Text('50 zł')),
+                                    ],
+                                    onChanged: (val) {
+                                      if (val != null) {
+                                        setSheetState(
+                                            () => minBidIncrement = val);
+                                      }
+                                    },
+                                  ),
+                                ),
+                                if (_currentListing.auctionEndsAt == null) ...[
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: DropdownButtonFormField<int>(
+                                      value: auctionDurationDays,
+                                      decoration: const InputDecoration(
+                                        labelText: 'Czas trwania',
+                                        border: OutlineInputBorder(),
+                                      ),
+                                      items: const [
+                                        DropdownMenuItem(
+                                            value: 1,
+                                            child: Text('24 godziny')),
+                                        DropdownMenuItem(
+                                            value: 3, child: Text('3 dni')),
+                                        DropdownMenuItem(
+                                            value: 7, child: Text('7 dni')),
+                                        DropdownMenuItem(
+                                            value: 14, child: Text('14 dni')),
+                                      ],
+                                      onChanged: (val) {
+                                        if (val != null) {
+                                          setSheetState(
+                                              () => auctionDurationDays = val);
+                                        }
+                                      },
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            TextFormField(
+                              controller: buyNowPriceCtrl,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                      decimal: true),
+                              decoration: const InputDecoration(
+                                labelText: 'Cena „Kup teraz” (opcjonalnie)',
+                                hintText: 'Pozwala zakończyć aukcję natychmiast',
+                                border: OutlineInputBorder(),
+                                prefixIcon: Icon(Icons.flash_on_outlined),
+                                suffixText: 'zł',
+                              ),
+                              validator: (val) {
+                                if (selectedType == ListingType.auction &&
+                                    val != null &&
+                                    val.trim().isNotEmpty) {
+                                  final buyNow = double.tryParse(
+                                      val.trim().replaceAll(',', '.'));
+                                  final start = double.tryParse(priceCtrl.text
+                                      .trim()
+                                      .replaceAll(',', '.'));
+                                  if (buyNow == null || buyNow <= 0) {
+                                    return 'Nieprawidłowa kwota';
+                                  }
+                                  if (start != null && buyNow <= start) {
+                                    return 'Musi być wyższa niż cena wywoławcza';
+                                  }
+                                }
+                                return null;
+                              },
+                            ),
+                            const SizedBox(height: 12),
+                            TextFormField(
+                              controller: rarityNoteCtrl,
+                              maxLines: 2,
+                              decoration: const InputDecoration(
+                                labelText:
+                                    'Nota o rzadkości / wydaniu (opcjonalnie)',
+                                hintText:
+                                    'np. I wydanie z 1968 r., autograf autora, numerowany egzemplarz',
+                                border: OutlineInputBorder(),
+                                prefixIcon: Icon(Icons.auto_awesome_outlined),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 14),
                   ],
@@ -707,12 +888,17 @@ $shareUrl'''
                             horizontal: 20, vertical: 12),
                       ),
                       onPressed: () {
+                        if (selectedType == ListingType.auction &&
+                            !(formKey.currentState?.validate() ?? false)) {
+                          return;
+                        }
                         final modResult = ContentFilterService.checkFields(
                           [
                             titleCtrl.text,
                             authorCtrl.text,
                             descCtrl.text,
                             prefCtrl.text,
+                            rarityNoteCtrl.text,
                             selectedCity,
                           ],
                           imageUrls: [coverCtrl.text],
@@ -728,11 +914,19 @@ $shareUrl'''
                           );
                           return;
                         }
-                        final priceVal = double.tryParse(priceCtrl.text.trim());
-                        final origVal =
-                            double.tryParse(originalPriceCtrl.text.trim());
+                        final priceVal = double.tryParse(
+                            priceCtrl.text.trim().replaceAll(',', '.'));
+                        final origVal = double.tryParse(
+                            originalPriceCtrl.text.trim().replaceAll(',', '.'));
+                        final buyNowVal = buyNowPriceCtrl.text.trim().isNotEmpty
+                            ? double.tryParse(buyNowPriceCtrl.text
+                                .trim()
+                                .replaceAll(',', '.'))
+                            : null;
+                        final rarityNote = rarityNoteCtrl.text.trim();
                         final double? finalOriginalPrice =
                             (selectedType == ListingType.exchange ||
+                                    selectedType == ListingType.auction ||
                                     origVal == null ||
                                     priceVal == null ||
                                     origVal <= priceVal)
@@ -764,6 +958,32 @@ $shareUrl'''
                           city: selectedCity,
                           exchangePreferences: prefCtrl.text.trim().isNotEmpty
                               ? prefCtrl.text.trim()
+                              : null,
+                          startingPrice: selectedType == ListingType.auction
+                              ? (_currentListing.bidsCount > 0
+                                  ? _currentListing.startingPrice
+                                  : priceVal)
+                              : null,
+                          minBidIncrement: selectedType == ListingType.auction
+                              ? minBidIncrement
+                              : 5.0,
+                          buyNowPrice: selectedType == ListingType.auction
+                              ? buyNowVal
+                              : null,
+                          clearBuyNowPrice:
+                              selectedType != ListingType.auction ||
+                                  buyNowVal == null,
+                          auctionEndsAt: selectedType == ListingType.auction
+                              ? (_currentListing.auctionEndsAt ??
+                                  DateTime.now().add(
+                                      Duration(days: auctionDurationDays)))
+                              : null,
+                          rarityNote: selectedType == ListingType.auction &&
+                                  rarityNote.isNotEmpty
+                              ? rarityNote
+                              : null,
+                          auctionStatus: selectedType == ListingType.auction
+                              ? (_currentListing.auctionStatus ?? 'active')
                               : null,
                         );
 
