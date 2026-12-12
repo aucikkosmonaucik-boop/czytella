@@ -198,22 +198,52 @@ class _AddBookDialogState extends State<AddBookDialog> {
                 ),
                 const SizedBox(height: 12),
                 SegmentedButton<UserBookType>(
+                  showSelectedIcon: false,
+                  style: const ButtonStyle(
+                    padding: WidgetStatePropertyAll(
+                      EdgeInsets.symmetric(horizontal: 6),
+                    ),
+                  ),
                   segments: const [
                     ButtonSegment(
                       value: UserBookType.forExchange,
-                      label: Text('Wymiana', style: TextStyle(fontSize: 11)),
+                      label: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text('Wymiana',
+                            maxLines: 1,
+                            softWrap: false,
+                            style: TextStyle(fontSize: 11)),
+                      ),
                     ),
                     ButtonSegment(
                       value: UserBookType.forSale,
-                      label: Text('Sprzedaż', style: TextStyle(fontSize: 11)),
+                      label: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text('Sprzedaż',
+                            maxLines: 1,
+                            softWrap: false,
+                            style: TextStyle(fontSize: 11)),
+                      ),
                     ),
                     ButtonSegment(
                       value: UserBookType.both,
-                      label: Text('Obie opcje', style: TextStyle(fontSize: 11)),
+                      label: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text('Obie opcje',
+                            maxLines: 1,
+                            softWrap: false,
+                            style: TextStyle(fontSize: 11)),
+                      ),
                     ),
                     ButtonSegment(
                       value: UserBookType.auction,
-                      label: Text('Aukcja', style: TextStyle(fontSize: 11)),
+                      label: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text('Aukcja',
+                            maxLines: 1,
+                            softWrap: false,
+                            style: TextStyle(fontSize: 11)),
+                      ),
                     ),
                   ],
                   selected: {_bookType},

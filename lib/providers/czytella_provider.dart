@@ -71,6 +71,7 @@ class CzytellaProvider with ChangeNotifier {
   List<MarketplaceOrder> _orders = [];
   List<MarketplaceOrder> _sellerOrders = [];
   List<String> _recentlyViewedListingIds = [];
+  Set<String> _biddedAuctionIds = {};
   List<FollowedSeller> _followedSellers = [];
   bool _hasLoadedNotificationsOnce = false;
   static const int maxRecentlyViewedCount = 20;
@@ -126,6 +127,7 @@ class CzytellaProvider with ChangeNotifier {
   String get _readChatsPrefKey => 'czytella_read_chats_$_userScope';
   String get _cartPrefKey => 'czytella_cart_$_userScope';
   String get _viewHistoryPrefKey => 'czytella_view_history_$_userScope';
+  String get _biddedAuctionsPrefKey => 'czytella_bidded_auctions_$_userScope';
   String get _followedSellersPrefKey => 'czytella_followed_sellers_$_userScope';
 
   CzytellaProvider({bool? autoSync}) {
@@ -359,6 +361,56 @@ class CzytellaProvider with ChangeNotifier {
       _listings.where((l) => l.sellerId == sellerId).toList();
   List<Listing> get userListings =>
       _listings.where((l) => l.isUserListing).toList();
+
+  /// Auctions in which the current user participates as a bidder/winner.
+  List<Listing> get myParticipatingAuctions {
+    final userId = _currentUser?.id;
+    final items = _listings.where((l) {
+      if (!l.isAuction) return false;
+      if (l.isUserListing || (userId != null && l.sellerId == userId)) {
+        return false;
+      }
+      final isHighestBidder = userId != null && l.highestBidderId == userId;
+      final hasPlacedBid = _biddedAuctionIds.contains(l.id);
+      return isHighestBidder || hasPlacedBid;
+    }).toList();
+
+    int priority(Listing l) {
+      final isWinner = userId != null &&
+          l.isAuctionEnded &&
+          l.highestBidderId == userId &&
+          l.auctionStatus != 'sold';
+      if (isWinner) return 0;
+      if (l.isAuctionActive) return 1;
+      return 2;
+    }
+
+    items.sort((a, b) {
+      final pa = priority(a);
+      final pb = priority(b);
+      if (pa != pb) return pa.compareTo(pb);
+      final ea = a.auctionEndsAt;
+      final eb = b.auctionEndsAt;
+      if (ea != null && eb != null) return ea.compareTo(eb);
+      return b.createdAt.compareTo(a.createdAt);
+    });
+    return items;
+  }
+
+  /// Auctions created by the current user (seller perspective).
+  List<Listing> get mySellerAuctions {
+    final items = userListings.where((l) => l.isAuction).toList();
+    items.sort((a, b) {
+      if (a.isAuctionActive != b.isAuctionActive) {
+        return a.isAuctionActive ? -1 : 1;
+      }
+      final ea = a.auctionEndsAt;
+      final eb = b.auctionEndsAt;
+      if (ea != null && eb != null) return ea.compareTo(eb);
+      return b.createdAt.compareTo(a.createdAt);
+    });
+    return items;
+  }
   List<UserBook> get userBooks => _userBooks;
   List<WishlistBook> get wishlist => _wishlist;
   List<ChatConversation> get conversations => _conversations;
@@ -1048,6 +1100,8 @@ class CzytellaProvider with ChangeNotifier {
       amount: amount,
     );
     if (result.success && result.listing != null) {
+      _biddedAuctionIds.add(listingId);
+      _saveBiddedAuctions();
       final idx = _listings.indexWhere((l) => l.id == listingId);
       if (idx != -1) {
         _listings[idx] = result.listing!.copyWith(
@@ -1622,6 +1676,7 @@ class CzytellaProvider with ChangeNotifier {
     _loadReadConversationCounts(prefs);
     _loadCart(prefs);
     _loadRecentlyViewed(prefs);
+    _loadBiddedAuctions(prefs);
     _loadFollowedSellers(prefs);
     _hasLoadedNotificationsOnce = false;
     if (wasDifferentUser) {
@@ -2046,6 +2101,7 @@ class CzytellaProvider with ChangeNotifier {
     _loadReadConversationCounts(prefs);
     _loadCart(prefs);
     _loadRecentlyViewed(prefs);
+    _loadBiddedAuctions(prefs);
     await prefs.remove('czytella_user_profile');
     await prefs.setBool('czytella_is_logged_in', false);
     _recalculateListingOwnership();
@@ -2463,6 +2519,7 @@ class CzytellaProvider with ChangeNotifier {
       // Conversations
       _conversations = SampleData.getInitialConversations();
       _loadRecentlyViewed(prefs);
+      _loadBiddedAuctions(prefs);
       _loadFollowedSellers(prefs);
     } catch (e) {
       debugPrint('Error loading saved state: $e');
@@ -2726,6 +2783,33 @@ class CzytellaProvider with ChangeNotifier {
       await prefs.setString(
         _viewHistoryPrefKey,
         json.encode(_recentlyViewedListingIds),
+      );
+    } catch (_) {}
+  }
+
+  void _loadBiddedAuctions(SharedPreferences prefs) {
+    try {
+      final raw = prefs.getString(_biddedAuctionsPrefKey);
+      if (raw != null && raw.isNotEmpty) {
+        final List decoded = json.decode(raw);
+        _biddedAuctionIds = decoded
+            .map((e) => e.toString())
+            .where((id) => id.isNotEmpty)
+            .toSet();
+      } else {
+        _biddedAuctionIds = {};
+      }
+    } catch (_) {
+      _biddedAuctionIds = {};
+    }
+  }
+
+  Future<void> _saveBiddedAuctions() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _biddedAuctionsPrefKey,
+        json.encode(_biddedAuctionIds.toList()),
       );
     } catch (_) {}
   }

@@ -45,8 +45,8 @@ class BuyerSellerPanelDialog extends StatefulWidget {
 
 class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
   late int _roleIndex; // 0 = Kupujący, 1 = Sprzedawca
-  late int _buyerTab; // 0 = Historia zakupów, 1 = Obserwowane
-  late int _sellerTab; // 0 = Zamówienia, 1 = Ogłoszenia, 2 = Zwroty, 3 = Rozliczenia
+  late int _buyerTab; // 0 = Historia zakupów, 1 = Obserwowane, 2 = Sprzedawcy, 3 = Oglądane, 4 = Moje Aukcje
+  late int _sellerTab; // 0 = Zamówienia, 1 = Ogłoszenia, 2 = Zwroty, 3 = Rozliczenia, 4 = Moje aukcje
   String _settlementFilter = 'all'; // 'all' | 'payments' | 'fees'
   String? _busyOrderId;
   Map<String, dynamic>? _stripeConnectStatus;
@@ -56,8 +56,8 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
   void initState() {
     super.initState();
     _roleIndex = widget.initialRole.clamp(0, 1);
-    _buyerTab = _roleIndex == 0 ? widget.initialSubTab.clamp(0, 1) : 0;
-    _sellerTab = _roleIndex == 1 ? widget.initialSubTab.clamp(0, 3) : 0;
+    _buyerTab = _roleIndex == 0 ? widget.initialSubTab.clamp(0, 4) : 0;
+    _sellerTab = _roleIndex == 1 ? widget.initialSubTab.clamp(0, 4) : 0;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final provider = context.read<CzytellaProvider>();
@@ -192,8 +192,11 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                         : _buyerTab == 2
                             ? _buildFollowedSellersTab(
                                 context, provider, theme, isDark)
-                            : _buildRecentlyViewedTab(
-                                context, provider, theme, isDark),
+                            : _buyerTab == 3
+                                ? _buildRecentlyViewedTab(
+                                    context, provider, theme, isDark)
+                                : _buildMyAuctionsTab(
+                                    context, provider, theme, isDark),
               ),
             ] else
               Expanded(
@@ -422,9 +425,14 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
         icon: Icons.history_rounded,
         count: provider.recentlyViewedListings.length,
       ),
+      (
+        label: 'Moje Aukcje',
+        icon: Icons.gavel_rounded,
+        count: provider.myParticipatingAuctions.length,
+      ),
     ];
 
-    Widget buildTile(int i) {
+    Widget buildTile(int i, {bool expandLabel = true}) {
       final item = items[i];
       return _subTabTile(
         label: item.label,
@@ -432,6 +440,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
         count: item.count,
         selected: _buyerTab == i,
         isDark: isDark,
+        expandLabel: expandLabel,
         onTap: () => setState(() => _buyerTab = i),
       );
     }
@@ -450,7 +459,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
               children: [
                 for (var i = 0; i < items.length; i++) ...[
                   if (i > 0) const SizedBox(width: 8),
-                  Expanded(child: buildTile(i)),
+                  Expanded(child: buildTile(i, expandLabel: true)),
                 ],
               ],
             );
@@ -461,7 +470,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
               children: [
                 for (var i = 0; i < items.length; i++) ...[
                   if (i > 0) const SizedBox(width: 8),
-                  buildTile(i),
+                  buildTile(i, expandLabel: false),
                 ],
               ],
             ),
@@ -497,6 +506,11 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
         label: 'Rozliczenia',
         icon: Icons.account_balance_wallet_outlined,
         count: null as int?,
+      ),
+      (
+        label: 'Moje aukcje',
+        icon: Icons.gavel_rounded,
+        count: provider.mySellerAuctions.length,
       ),
     ];
 
@@ -537,6 +551,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
     required int? count,
     required bool selected,
     required bool isDark,
+    bool expandLabel = true,
     required VoidCallback onTap,
   }) {
     final activeColor =
@@ -566,21 +581,34 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
             ),
           ),
           child: Row(
+            mainAxisSize: expandLabel ? MainAxisSize.max : MainAxisSize.min,
             children: [
               Icon(icon, size: 17, color: textColor),
               const SizedBox(width: 6),
-              Expanded(
-                child: Text(
+              if (expandLabel)
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                      color: textColor,
+                    ),
+                  ),
+                )
+              else
+                Text(
                   label,
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  softWrap: false,
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
                     color: textColor,
                   ),
                 ),
-              ),
               if (count != null) ...[
                 const SizedBox(width: 6),
                 Container(
@@ -1355,6 +1383,199 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
     );
   }
 
+  String _formatAuctionRemaining(Listing listing) {
+    if (listing.auctionStatus == 'sold') return 'Sprzedana';
+    if (listing.isAuctionEnded) return 'Zakończona';
+    final rem = listing.auctionTimeRemaining;
+    if (rem == null) return 'Aktywna';
+    if (rem.inDays >= 1) return 'Do końca: ${rem.inDays}d ${rem.inHours % 24}h';
+    if (rem.inHours >= 1) return 'Do końca: ${rem.inHours}h ${rem.inMinutes % 60}m';
+    return 'Do końca: ${rem.inMinutes.clamp(1, 59)} min';
+  }
+
+  Widget _buildMyAuctionsTab(
+    BuildContext context,
+    CzytellaProvider provider,
+    ThemeData theme,
+    bool isDark,
+  ) {
+    final auctions = provider.myParticipatingAuctions;
+    final userId = provider.currentUser?.id;
+
+    if (auctions.isEmpty) {
+      return _emptyState(
+        icon: Icons.gavel_rounded,
+        title: 'Brak aktywnych aukcji',
+        subtitle:
+            'Złóż ofertę w dowolnej aukcji książkowej, aby śledzić tutaj jej przebieg, status licytacji oraz wygrane.',
+      );
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.all(16),
+      itemCount: auctions.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 10),
+      itemBuilder: (ctx, i) {
+        final listing = auctions[i];
+        final isHighest = userId != null && listing.highestBidderId == userId;
+        final isSold = listing.auctionStatus == 'sold';
+        final isWon = listing.isAuctionEnded && isHighest && !isSold;
+        final isOutbid = listing.isAuctionActive && !isHighest;
+
+        final String statusLabel;
+        final Color statusColor;
+        if (isWon) {
+          statusLabel = 'Wygrałeś aukcję!';
+          statusColor = Colors.green.shade700;
+        } else if (isSold) {
+          statusLabel = isHighest ? 'Wygrana • Opłacona' : 'Zakończona (Kup Teraz)';
+          statusColor = isHighest ? Colors.green.shade700 : Colors.grey.shade600;
+        } else if (listing.isAuctionEnded) {
+          statusLabel = 'Aukcja zakończona';
+          statusColor = Colors.grey.shade600;
+        } else if (isHighest) {
+          statusLabel = 'Prowadzisz';
+          statusColor = Colors.teal.shade700;
+        } else {
+          statusLabel = 'Przebito Cię';
+          statusColor = Colors.orange.shade800;
+        }
+
+        return Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: isDark ? Colors.white.withOpacity(0.04) : Colors.white,
+            borderRadius: BorderRadius.zero,
+            border: Border.all(
+              color: isWon
+                  ? Colors.green.shade600
+                  : (isOutbid
+                      ? Colors.orange.shade400
+                      : (isDark ? Colors.grey.shade800 : Colors.grey.shade300)),
+            ),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              BookCoverWidget(
+                book: listing.book,
+                width: 48,
+                height: 68,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 7, vertical: 2),
+                          color: statusColor.withOpacity(0.14),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.gavel_rounded,
+                                  size: 12, color: statusColor),
+                              const SizedBox(width: 4),
+                              Text(
+                                statusLabel,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  color: statusColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          _formatAuctionRemaining(listing),
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Colors.grey.shade600,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      listing.book.title,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 14),
+                    ),
+                    Text(
+                      '${listing.book.author} • ${listing.city}',
+                      style:
+                          TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                    ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          'Aktualna cena: ${listing.effectiveCurrentPrice.toStringAsFixed(2)} zł',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFFE4002B),
+                            fontSize: 12.5,
+                          ),
+                        ),
+                        Text(
+                          'Ofert: ${listing.bidsCount}',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: Colors.grey.shade600,
+                          ),
+                        ),
+                        if (listing.buyNowPrice != null)
+                          Text(
+                            'Kup Teraz: ${listing.buyNowPrice!.toStringAsFixed(2)} zł',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: Colors.grey.shade600,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: isWon
+                      ? Colors.green.shade700
+                      : (isOutbid
+                          ? const Color(0xFFE4002B)
+                          : theme.colorScheme.primary),
+                ),
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => ListingDetailScreen(listing: listing),
+                    ),
+                  );
+                },
+                child: Text(
+                  isWon
+                      ? 'Opłać'
+                      : (isOutbid ? 'Podbij' : 'Zobacz'),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildSellerTabBody(
     BuildContext context,
     CzytellaProvider provider,
@@ -1369,9 +1590,132 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
       case 2:
         return _buildSellerReturnsTab(context, provider, isDark);
       case 3:
-      default:
         return _buildSellerSettlementsTab(context, provider, isDark);
+      case 4:
+      default:
+        return _buildSellerAuctionsTab(context, provider, isDark);
     }
+  }
+
+  Widget _buildSellerAuctionsTab(
+    BuildContext context,
+    CzytellaProvider provider,
+    bool isDark,
+  ) {
+    final auctions = provider.mySellerAuctions;
+    if (auctions.isEmpty) {
+      return _emptyState(
+        icon: Icons.gavel_rounded,
+        title: 'Brak wystawionych aukcji',
+        subtitle:
+            'Wystaw książkę jako aukcję w „Dodaj ogłoszenie”, aby śledzić tutaj złożone oferty i czas do zakończenia.',
+      );
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.all(16),
+      itemCount: auctions.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 10),
+      itemBuilder: (ctx, i) {
+        final l = auctions[i];
+        final isSold = l.auctionStatus == 'sold';
+        final isEnded = l.isAuctionEnded;
+        final statusText = isSold
+            ? 'Sprzedana'
+            : (isEnded ? 'Zakończona' : _formatAuctionRemaining(l));
+        final statusColor = isSold
+            ? Colors.green.shade700
+            : (isEnded ? Colors.grey.shade600 : const Color(0xFFE4002B));
+
+        return Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: isDark ? Colors.white.withOpacity(0.04) : Colors.white,
+            borderRadius: BorderRadius.zero,
+            border: Border.all(
+              color: isDark ? Colors.grey.shade800 : Colors.grey.shade300,
+            ),
+          ),
+          child: Row(
+            children: [
+              BookCoverWidget(
+                book: l.book,
+                width: 44,
+                height: 64,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 7, vertical: 2),
+                          color: statusColor.withOpacity(0.14),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.gavel_rounded,
+                                  size: 12, color: statusColor),
+                              const SizedBox(width: 4),
+                              Text(
+                                statusText,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  color: statusColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Ofert: ${l.bidsCount}',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: Colors.grey.shade600,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      l.book.title,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 13.5),
+                    ),
+                    Text(
+                      'Aktualna cena: ${l.effectiveCurrentPrice.toStringAsFixed(2)} zł'
+                      '${l.highestBidderName != null ? ' • Prowadzi: ${l.highestBidderName}' : ''}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFFE4002B),
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'Otwórz aukcję',
+                icon: const Icon(Icons.open_in_new_rounded),
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => ListingDetailScreen(listing: l),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   Widget _buildSellerOrdersTab(

@@ -334,22 +334,52 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
               Text('Rodzaj oferty:', style: theme.textTheme.labelMedium),
               const SizedBox(height: 6),
               SegmentedButton<ListingType>(
+                showSelectedIcon: false,
+                style: const ButtonStyle(
+                  padding: WidgetStatePropertyAll(
+                    EdgeInsets.symmetric(horizontal: 6),
+                  ),
+                ),
                 segments: const [
                   ButtonSegment(
                     value: ListingType.exchange,
-                    label: Text('Wymiana', style: TextStyle(fontSize: 11.5)),
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Wymiana',
+                          maxLines: 1,
+                          softWrap: false,
+                          style: TextStyle(fontSize: 11.5)),
+                    ),
                   ),
                   ButtonSegment(
                     value: ListingType.sale,
-                    label: Text('Sprzedaż', style: TextStyle(fontSize: 11.5)),
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Sprzedaż',
+                          maxLines: 1,
+                          softWrap: false,
+                          style: TextStyle(fontSize: 11.5)),
+                    ),
                   ),
                   ButtonSegment(
                     value: ListingType.both,
-                    label: Text('Obie', style: TextStyle(fontSize: 11.5)),
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Obie',
+                          maxLines: 1,
+                          softWrap: false,
+                          style: TextStyle(fontSize: 11.5)),
+                    ),
                   ),
                   ButtonSegment(
                     value: ListingType.auction,
-                    label: Text('Aukcja', style: TextStyle(fontSize: 11.5)),
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Aukcja',
+                          maxLines: 1,
+                          softWrap: false,
+                          style: TextStyle(fontSize: 11.5)),
+                    ),
                   ),
                 ],
                 selected: {_type},

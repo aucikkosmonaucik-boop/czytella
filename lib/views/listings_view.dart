@@ -696,8 +696,12 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
                         // Type: Auction filter
                         FilterChip(
                           avatar: const Icon(Icons.gavel_rounded, size: 15),
+                          showCheckmark: false,
                           label: Text(
-                              'Aukcje (${provider.allListings.where((l) => l.isAuction).length})'),
+                            'Aukcje (${provider.allListings.where((l) => l.isAuction).length})',
+                            maxLines: 1,
+                            softWrap: false,
+                          ),
                           selected: provider.typeFilter == ListingType.auction,
                           onSelected: (selected) {
                             provider.setTypeFilter(

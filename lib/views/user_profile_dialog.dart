@@ -2716,6 +2716,26 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.gavel_rounded, size: 17),
+                      label: Text(
+                        'Moje Aukcje (${provider.myParticipatingAuctions.length})',
+                        style: const TextStyle(
+                            fontSize: 12, fontWeight: FontWeight.bold),
+                      ),
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        BuyerSellerPanelDialog.show(
+                          context,
+                          initialRole: 0,
+                          initialSubTab: 4,
+                        );
+                      },
+                    ),
+                  ),
                   const SizedBox(height: 20),
 
                   // Theme Mode Selector
