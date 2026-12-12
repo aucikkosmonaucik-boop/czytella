@@ -4,6 +4,7 @@ enum ListingType {
   exchange,
   sale,
   both,
+  auction,
 }
 
 extension ListingTypeExtension on ListingType {
@@ -15,6 +16,8 @@ extension ListingTypeExtension on ListingType {
         return 'Tylko sprzedaż';
       case ListingType.both:
         return 'Wymiana lub sprzedaż';
+      case ListingType.auction:
+        return 'Aukcja książkowa';
     }
   }
 
@@ -26,6 +29,8 @@ extension ListingTypeExtension on ListingType {
         return 'Sprzedaż';
       case ListingType.both:
         return 'Wymiana / Sprzedaż';
+      case ListingType.auction:
+        return 'Aukcja';
     }
   }
 
@@ -39,6 +44,10 @@ extension ListingTypeExtension on ListingType {
       case 'Tylko sprzedaż':
       case 'Sprzedaż':
         return ListingType.sale;
+      case 'auction':
+      case 'Aukcja':
+      case 'Aukcja książkowa':
+        return ListingType.auction;
       case 'both':
       case 'Wymiana lub sprzedaż':
       case 'Wymiana / Sprzedaż':
@@ -70,6 +79,18 @@ class Listing {
   final int favoritesCount;
   final bool isFavorited;
 
+  // Auction fields
+  final double? startingPrice;
+  final double? currentBid;
+  final double minBidIncrement;
+  final double? buyNowPrice;
+  final DateTime? auctionEndsAt;
+  final String? highestBidderId;
+  final String? highestBidderName;
+  final int bidsCount;
+  final String? rarityNote;
+  final String? auctionStatus;
+
   Listing({
     required this.id,
     required this.book,
@@ -91,9 +112,49 @@ class Listing {
     this.viewsCount = 0,
     this.favoritesCount = 0,
     this.isFavorited = false,
+    this.startingPrice,
+    this.currentBid,
+    this.minBidIncrement = 5.0,
+    this.buyNowPrice,
+    this.auctionEndsAt,
+    this.highestBidderId,
+    this.highestBidderName,
+    this.bidsCount = 0,
+    this.rarityNote,
+    this.auctionStatus,
   }) : createdAt = createdAt ?? DateTime.now();
 
+  bool get isAuction => type == ListingType.auction;
+
+  bool get isAuctionEnded {
+    if (!isAuction) return false;
+    if (auctionStatus == 'ended' || auctionStatus == 'sold') return true;
+    if (auctionEndsAt == null) return false;
+    return !DateTime.now().isBefore(auctionEndsAt!);
+  }
+
+  bool get isAuctionActive => isAuction && !isAuctionEnded;
+
+  double get effectiveCurrentPrice =>
+      currentBid ?? startingPrice ?? price ?? 0.0;
+
+  double get minimumNextBid {
+    if (currentBid != null) {
+      return double.parse(
+          (currentBid! + (minBidIncrement > 0 ? minBidIncrement : 5.0))
+              .toStringAsFixed(2));
+    }
+    return startingPrice ?? price ?? 1.0;
+  }
+
+  Duration? get auctionTimeRemaining {
+    if (!isAuction || auctionEndsAt == null) return null;
+    final diff = auctionEndsAt!.difference(DateTime.now());
+    return diff.isNegative ? Duration.zero : diff;
+  }
+
   bool get hasDiscount =>
+      !isAuction &&
       originalPrice != null &&
       price != null &&
       originalPrice! > price! &&
@@ -128,6 +189,17 @@ class Listing {
     int? viewsCount,
     int? favoritesCount,
     bool? isFavorited,
+    double? startingPrice,
+    double? currentBid,
+    double? minBidIncrement,
+    double? buyNowPrice,
+    bool clearBuyNowPrice = false,
+    DateTime? auctionEndsAt,
+    String? highestBidderId,
+    String? highestBidderName,
+    int? bidsCount,
+    String? rarityNote,
+    String? auctionStatus,
   }) {
     return Listing(
       id: id ?? this.id,
@@ -152,6 +224,17 @@ class Listing {
       viewsCount: viewsCount ?? this.viewsCount,
       favoritesCount: favoritesCount ?? this.favoritesCount,
       isFavorited: isFavorited ?? this.isFavorited,
+      startingPrice: startingPrice ?? this.startingPrice,
+      currentBid: currentBid ?? this.currentBid,
+      minBidIncrement: minBidIncrement ?? this.minBidIncrement,
+      buyNowPrice:
+          clearBuyNowPrice ? null : (buyNowPrice ?? this.buyNowPrice),
+      auctionEndsAt: auctionEndsAt ?? this.auctionEndsAt,
+      highestBidderId: highestBidderId ?? this.highestBidderId,
+      highestBidderName: highestBidderName ?? this.highestBidderName,
+      bidsCount: bidsCount ?? this.bidsCount,
+      rarityNote: rarityNote ?? this.rarityNote,
+      auctionStatus: auctionStatus ?? this.auctionStatus,
     );
   }
 
@@ -177,6 +260,17 @@ class Listing {
       'viewsCount': viewsCount,
       'favoritesCount': favoritesCount,
       'isFavorited': isFavorited,
+      if (startingPrice != null) 'startingPrice': startingPrice,
+      if (currentBid != null) 'currentBid': currentBid,
+      if (isAuction) 'minBidIncrement': minBidIncrement,
+      if (buyNowPrice != null) 'buyNowPrice': buyNowPrice,
+      if (auctionEndsAt != null)
+        'auctionEndsAt': auctionEndsAt!.toIso8601String(),
+      if (highestBidderId != null) 'highestBidderId': highestBidderId,
+      if (highestBidderName != null) 'highestBidderName': highestBidderName,
+      if (isAuction) 'bidsCount': bidsCount,
+      if (rarityNote != null) 'rarityNote': rarityNote,
+      if (auctionStatus != null) 'auctionStatus': auctionStatus,
     };
   }
 
@@ -204,6 +298,18 @@ class Listing {
       viewsCount: (json['viewsCount'] as num?)?.toInt() ?? 0,
       favoritesCount: (json['favoritesCount'] as num?)?.toInt() ?? 0,
       isFavorited: json['isFavorited'] == true,
+      startingPrice: (json['startingPrice'] as num?)?.toDouble(),
+      currentBid: (json['currentBid'] as num?)?.toDouble(),
+      minBidIncrement: (json['minBidIncrement'] as num?)?.toDouble() ?? 5.0,
+      buyNowPrice: (json['buyNowPrice'] as num?)?.toDouble(),
+      auctionEndsAt: json['auctionEndsAt'] != null
+          ? DateTime.tryParse(json['auctionEndsAt'].toString())
+          : null,
+      highestBidderId: json['highestBidderId'] as String?,
+      highestBidderName: json['highestBidderName'] as String?,
+      bidsCount: (json['bidsCount'] as num?)?.toInt() ?? 0,
+      rarityNote: json['rarityNote'] as String?,
+      auctionStatus: json['auctionStatus'] as String?,
     );
   }
 }

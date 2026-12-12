@@ -14,6 +14,7 @@ import '../services/api_service.dart';
 import '../services/content_filter_service.dart';
 import '../services/distance_service.dart';
 import '../widgets/book_cover_widget.dart';
+import '../widgets/auction_bidding_panel.dart';
 import '../widgets/book_discussion_section.dart';
 import '../widgets/cover_image_input.dart';
 import '../widgets/report_abuse_dialog.dart';
@@ -196,7 +197,9 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
         ? 'Tylko wymiana'
         : listing.type == ListingType.sale
             ? 'Sprzedaż: ${listing.price?.toStringAsFixed(0) ?? "--"} zł'
-            : 'Wymiana lub sprzedaż (${listing.price?.toStringAsFixed(0) ?? "--"} zł)';
+            : listing.type == ListingType.auction
+                ? 'Aukcja książkowa: aktualnie ${listing.effectiveCurrentPrice.toStringAsFixed(0)} zł'
+                : 'Wymiana lub sprzedaż (${listing.price?.toStringAsFixed(0) ?? "--"} zł)';
 
     final shareUrl = 'https://czytella.pl/?listing=${listing.id}';
     final shareText = '''
@@ -1127,6 +1130,18 @@ $shareUrl'''
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (_currentListing.isAuction) ...[
+                    AuctionBiddingPanel(
+                      listing: _currentListing,
+                      isOwner: _isMyListing(provider),
+                      onListingUpdated: (updated) {
+                        setState(() {
+                          _currentListing = updated;
+                        });
+                      },
+                    ),
+                    const SizedBox(height: 20),
+                  ],
                   // Description
                   if (_currentListing.book.description.trim().isNotEmpty) ...[
                     Text(
@@ -1399,7 +1414,8 @@ $shareUrl'''
                       ),
                     Row(
                       children: [
-                        if (_currentListing.type != ListingType.sale) ...[
+                        if (_currentListing.type != ListingType.sale &&
+                            _currentListing.type != ListingType.auction) ...[
                           // Propose Exchange Button
                           Expanded(
                             child: OutlinedButton.icon(
@@ -1479,7 +1495,35 @@ $shareUrl'''
   }
 
   Widget _buildDetailTypeBadge(Listing listing, bool isDark) {
-    if (listing.type == ListingType.exchange) {
+    if (listing.type == ListingType.auction) {
+      final accent =
+          isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309);
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: accent.withOpacity(0.16),
+          border: Border.all(color: accent.withOpacity(0.5)),
+          borderRadius: BorderRadius.zero,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.gavel_rounded, size: 13, color: accent),
+            const SizedBox(width: 5),
+            Text(
+              listing.isAuctionEnded
+                  ? 'Aukcja zakończona · ${listing.effectiveCurrentPrice.toStringAsFixed(0)} zł'
+                  : 'Aukcja · ${listing.effectiveCurrentPrice.toStringAsFixed(0)} zł',
+              style: TextStyle(
+                color: accent,
+                fontWeight: FontWeight.bold,
+                fontSize: 12,
+              ),
+            ),
+          ],
+        ),
+      );
+    } else if (listing.type == ListingType.exchange) {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(

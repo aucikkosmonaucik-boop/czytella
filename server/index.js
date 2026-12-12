@@ -54,6 +54,11 @@ const {
   verifyTotpCode,
   generateTotpQrDataUrl,
 } = require('./totp');
+const {
+  validateAuctionSetup,
+  validateBidInput,
+  applyBidToListing,
+} = require('./auctions');
 
 const app = express();
 const port = process.env.PORT || 8080;
@@ -210,6 +215,7 @@ let inMemorySellerFollows = [];
 let inMemoryLoginHistory = [];
 let inMemoryBookDiscussions = [];
 let inMemoryAbuseReports = [];
+let inMemoryAuctionBids = [];
 const inMemoryDeviceTokens = new Map();
 
 const SUPER_ADMIN_EMAILS = new Set([
@@ -437,6 +443,16 @@ async function initTables() {
       updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
     );
     CREATE INDEX IF NOT EXISTS idx_abuse_reports_status_created ON abuse_reports (status, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS auction_bids (
+      id VARCHAR(64) PRIMARY KEY,
+      listing_id VARCHAR(64) NOT NULL,
+      bidder_id VARCHAR(64) NOT NULL,
+      bidder_name VARCHAR(120) NOT NULL,
+      amount NUMERIC(10, 2) NOT NULL,
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_auction_bids_listing_amount ON auction_bids (listing_id, amount DESC, created_at DESC);
   `;
   try {
     await pool.query(sql);
@@ -1573,6 +1589,7 @@ app.post('/api/listings', async (req, res) => {
       category: bookPayload.category,
       description: bookPayload.description,
       exchangePreferences: listing.exchangePreferences,
+      rarityNote: listing.rarityNote,
       city: listing.city,
       district: listing.district,
       sellerName: listing.sellerName,
@@ -1586,6 +1603,10 @@ app.post('/api/listings', async (req, res) => {
       category: modResult.category,
       field: modResult.field,
     });
+  }
+  const auctionSetupCheck = validateAuctionSetup(listing);
+  if (!auctionSetupCheck.ok) {
+    return res.status(400).json({ error: auctionSetupCheck.error });
   }
   if (bookPayload.coverUrl) {
     const extImgCheck = await checkImageWithExternalApiIfConfigured(bookPayload.coverUrl);
@@ -1795,6 +1816,7 @@ app.delete('/api/listings/:id', async (req, res) => {
   if (pool) {
     try {
       await pool.query('DELETE FROM listing_favorites WHERE listing_id = $1', [id]);
+      await pool.query('DELETE FROM auction_bids WHERE listing_id = $1', [id]);
       await pool.query('DELETE FROM listings WHERE id = $1', [id]);
       return res.json({ success: true, id });
     } catch (err) {
@@ -1803,8 +1825,195 @@ app.delete('/api/listings/:id', async (req, res) => {
     }
   }
 
+  inMemoryAuctionBids = inMemoryAuctionBids.filter(b => b.listingId !== id);
   inMemoryListings = inMemoryListings.filter(l => l.id !== id);
   res.json({ success: true, id });
+});
+
+// GET /api/listings/:id/bids
+app.get('/api/listings/:id/bids', async (req, res) => {
+  const { id } = req.params;
+  if (pool) {
+    try {
+      const { rows } = await pool.query(
+        `SELECT b.id, b.listing_id, b.bidder_id, b.bidder_name, b.amount, b.created_at,
+                u.avatar_url AS bidder_avatar_url
+         FROM auction_bids b
+         LEFT JOIN users u ON u.id = b.bidder_id
+         WHERE b.listing_id = $1
+         ORDER BY b.amount DESC, b.created_at DESC
+         LIMIT 50`,
+        [id]
+      );
+      return res.json(rows.map(r => ({
+        id: r.id,
+        listingId: r.listing_id,
+        bidderId: r.bidder_id,
+        bidderName: r.bidder_name,
+        bidderAvatarUrl: r.bidder_avatar_url || null,
+        amount: Number(r.amount),
+        createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at,
+      })));
+    } catch (err) {
+      console.error('Error fetching auction bids:', err.message);
+      return res.status(500).json({ error: 'Nie udało się pobrać historii licytacji.' });
+    }
+  }
+
+  const bids = inMemoryAuctionBids
+    .filter(b => b.listingId === id)
+    .sort((a, b) => b.amount - a.amount || new Date(b.createdAt) - new Date(a.createdAt));
+  return res.json(bids);
+});
+
+// POST /api/listings/:id/bids
+app.post('/api/listings/:id/bids', async (req, res) => {
+  const { id } = req.params;
+  const { bidderId, bidderName, amount } = req.body || {};
+
+  if (pool) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const listingRes = await client.query(
+        'SELECT raw_json, is_sold, seller_id FROM listings WHERE id = $1 FOR UPDATE',
+        [id]
+      );
+      if (listingRes.rows.length === 0) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Nie znaleziono ogłoszenia.' });
+      }
+      const row = listingRes.rows[0];
+      const currentListing = {
+        ...(row.raw_json || {}),
+        id,
+        isSold: Boolean(row.is_sold),
+        sellerId: row.raw_json?.sellerId || row.seller_id,
+      };
+
+      const checkBlocked = await client.query(
+        'SELECT is_blocked FROM users WHERE id = $1 AND is_blocked = true LIMIT 1',
+        [String(bidderId || '')]
+      );
+      if (checkBlocked.rows.length > 0) {
+        await client.query('ROLLBACK');
+        return res.status(403).json({ error: 'Konto zostało zablokowane przez administratora.' });
+      }
+
+      const validation = validateBidInput({
+        listing: currentListing,
+        bidderId,
+        bidderName,
+        amount,
+      });
+      if (!validation.ok) {
+        await client.query('ROLLBACK');
+        return res.status(validation.status).json({
+          error: validation.error,
+          minNextBid: validation.minNextBid,
+        });
+      }
+
+      const prevBidderId = currentListing.highestBidderId;
+      const updatedListing = applyBidToListing(currentListing, {
+        bidderId: validation.bidderId,
+        bidderName: validation.bidderName,
+        amount: validation.amount,
+      });
+
+      const bidId = `bid_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const createdAt = new Date();
+      await client.query(
+        `INSERT INTO auction_bids (id, listing_id, bidder_id, bidder_name, amount, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [bidId, id, validation.bidderId, validation.bidderName, validation.amount, createdAt]
+      );
+      await client.query(
+        'UPDATE listings SET price = $1, raw_json = $2 WHERE id = $3',
+        [validation.amount, JSON.stringify(updatedListing), id]
+      );
+      await client.query('COMMIT');
+
+      const bookTitle = updatedListing.book?.title || 'Książka';
+      if (prevBidderId && prevBidderId !== validation.bidderId) {
+        const prevUser = await pool.query('SELECT email FROM users WHERE id = $1 LIMIT 1', [prevBidderId]);
+        if (prevUser.rows[0]?.email) {
+          createSystemNotification({
+            targetEmail: prevUser.rows[0].email,
+            title: '🔨 Przebito Twoją ofertę!',
+            message: `Ktoś przebił Twoją ofertę w aukcji „${bookTitle}”. Aktualna cena: ${validation.amount.toFixed(2)} zł.`,
+            type: 'warning',
+          }).catch(() => {});
+        }
+      }
+      if (updatedListing.sellerId) {
+        const sellerUser = await pool.query('SELECT email FROM users WHERE id = $1 LIMIT 1', [updatedListing.sellerId]);
+        if (sellerUser.rows[0]?.email) {
+          createSystemNotification({
+            targetEmail: sellerUser.rows[0].email,
+            title: '🔨 Nowa oferta w Twojej aukcji',
+            message: `${validation.bidderName} zalicytował(a) ${validation.amount.toFixed(2)} zł za „${bookTitle}”.`,
+            type: 'info',
+          }).catch(() => {});
+        }
+      }
+
+      return res.status(201).json({
+        listing: updatedListing,
+        bid: {
+          id: bidId,
+          listingId: id,
+          bidderId: validation.bidderId,
+          bidderName: validation.bidderName,
+          amount: validation.amount,
+          createdAt: createdAt.toISOString(),
+        },
+      });
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      console.error('Error placing auction bid:', err.message);
+      return res.status(500).json({ error: 'Nie udało się złożyć oferty.' });
+    } finally {
+      client.release();
+    }
+  }
+
+  const idx = inMemoryListings.findIndex(l => l.id === id);
+  if (idx === -1) {
+    return res.status(404).json({ error: 'Nie znaleziono ogłoszenia.' });
+  }
+  const currentListing = inMemoryListings[idx];
+  const validation = validateBidInput({
+    listing: currentListing,
+    bidderId,
+    bidderName,
+    amount,
+  });
+  if (!validation.ok) {
+    return res.status(validation.status).json({
+      error: validation.error,
+      minNextBid: validation.minNextBid,
+    });
+  }
+
+  const updatedListing = applyBidToListing(currentListing, {
+    bidderId: validation.bidderId,
+    bidderName: validation.bidderName,
+    amount: validation.amount,
+  });
+  inMemoryListings[idx] = updatedListing;
+
+  const bid = {
+    id: `bid_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    listingId: id,
+    bidderId: validation.bidderId,
+    bidderName: validation.bidderName,
+    amount: validation.amount,
+    createdAt: new Date().toISOString(),
+  };
+  inMemoryAuctionBids.unshift(bid);
+
+  return res.status(201).json({ listing: updatedListing, bid });
 });
 
 // POST /api/listings/:id/view

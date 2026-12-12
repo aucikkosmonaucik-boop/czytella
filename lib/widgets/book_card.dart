@@ -281,7 +281,52 @@ class _ListingCardState extends State<ListingCard> {
                         ),
                       ],
                     ),
-                    if (provider.canAddToCart(listing)) ...[
+                    if (listing.isAuction) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.gavel_rounded,
+                            size: 13,
+                            color: theme.brightness == Brightness.dark
+                                ? const Color(0xFFFBBF24)
+                                : const Color(0xFFB45309),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '${listing.bidsCount} ${listing.bidsCount == 1 ? 'oferta' : (listing.bidsCount >= 2 && listing.bidsCount <= 4 ? 'oferty' : 'ofert')}',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Icon(
+                            Icons.timer_outlined,
+                            size: 13,
+                            color: listing.isAuctionEnded
+                                ? Colors.redAccent
+                                : theme.colorScheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 3),
+                          Expanded(
+                            child: Text(
+                              _formatAuctionRemaining(listing),
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: listing.isAuctionEnded
+                                    ? Colors.redAccent
+                                    : theme.colorScheme.onSurfaceVariant,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ] else if (provider.canAddToCart(listing)) ...[
                       const SizedBox(height: 8),
                       Align(
                         alignment: Alignment.centerRight,
@@ -374,7 +419,35 @@ class _ListingCardState extends State<ListingCard> {
     final onSurface = theme.colorScheme.onSurface;
     final hairline = theme.dividerColor;
 
-    if (listing.type == ListingType.exchange) {
+    if (listing.type == ListingType.auction) {
+      final isDark = theme.brightness == Brightness.dark;
+      final auctionColor = listing.isAuctionEnded
+          ? (isDark ? Colors.grey.shade400 : Colors.grey.shade700)
+          : (isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309));
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+        color: auctionColor.withOpacity(0.15),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.gavel_rounded, size: 11, color: auctionColor),
+            const SizedBox(width: 4),
+            Text(
+              listing.isAuctionEnded
+                  ? 'AUKCJA ZAKOŃCZONA · ${listing.effectiveCurrentPrice.toStringAsFixed(0)} ZŁ'
+                  : 'AUKCJA · ${listing.effectiveCurrentPrice.toStringAsFixed(0)} ZŁ',
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.4,
+                fontFeatures: const [FontFeature.tabularFigures()],
+                color: auctionColor,
+              ),
+            ),
+          ],
+        ),
+      );
+    } else if (listing.type == ListingType.exchange) {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
         decoration: BoxDecoration(
@@ -535,5 +608,23 @@ class _ListingCardState extends State<ListingCard> {
         ),
       );
     }
+  }
+
+  String _formatAuctionRemaining(Listing listing) {
+    if (listing.isAuctionEnded) return 'Zakończona';
+    final rem = listing.auctionTimeRemaining;
+    if (rem == null) return 'Aktywna';
+    if (rem.inDays >= 1) {
+      final hours = rem.inHours % 24;
+      return '${rem.inDays}d ${hours}h';
+    }
+    if (rem.inHours >= 1) {
+      final mins = rem.inMinutes % 60;
+      return '${rem.inHours}h ${mins}m';
+    }
+    if (rem.inMinutes >= 1) {
+      return '${rem.inMinutes} min';
+    }
+    return '${rem.inSeconds} sek';
   }
 }

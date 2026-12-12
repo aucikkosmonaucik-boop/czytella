@@ -189,6 +189,16 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
                                 : ListingType.sale,
                           ),
                         ),
+                        _buildFilterPill(
+                          label:
+                              'Aukcje (${provider.allListings.where((l) => l.isAuction).length})',
+                          isSelected: provider.typeFilter == ListingType.auction,
+                          onTap: () => provider.setTypeFilter(
+                            provider.typeFilter == ListingType.auction
+                                ? null
+                                : ListingType.auction,
+                          ),
+                        ),
                         _buildGenreFilterMenu(context, provider),
 
                         // Clear filters button
@@ -679,6 +689,19 @@ class _ListingsViewState extends State<ListingsView> with WidgetsBindingObserver
                           onSelected: (selected) {
                             provider.setTypeFilter(
                                 selected ? ListingType.sale : null);
+                          },
+                        ),
+                        const SizedBox(width: 8),
+
+                        // Type: Auction filter
+                        FilterChip(
+                          avatar: const Icon(Icons.gavel_rounded, size: 15),
+                          label: Text(
+                              'Aukcje (${provider.allListings.where((l) => l.isAuction).length})'),
+                          selected: provider.typeFilter == ListingType.auction,
+                          onSelected: (selected) {
+                            provider.setTypeFilter(
+                                selected ? ListingType.auction : null);
                           },
                         ),
                         const SizedBox(width: 8),

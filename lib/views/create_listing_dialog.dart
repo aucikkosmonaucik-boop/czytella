@@ -38,6 +38,8 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
   final _coverUrlController = TextEditingController();
   final _descriptionController = TextEditingController();
   final _priceController = TextEditingController();
+  final _buyNowPriceController = TextEditingController();
+  final _rarityNoteController = TextEditingController();
   final _preferencesController = TextEditingController();
   final _cityController = TextEditingController();
   final _districtController = TextEditingController();
@@ -45,6 +47,8 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
 
   ListingType _type = ListingType.both;
   BookCondition _condition = BookCondition.veryGood;
+  double _minBidIncrement = 5.0;
+  int _auctionDurationDays = 7;
 
   @override
   void didChangeDependencies() {
@@ -67,6 +71,8 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
     _coverUrlController.dispose();
     _descriptionController.dispose();
     _priceController.dispose();
+    _buyNowPriceController.dispose();
+    _rarityNoteController.dispose();
     _preferencesController.dispose();
     _cityController.dispose();
     _districtController.dispose();
@@ -331,15 +337,19 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
                 segments: const [
                   ButtonSegment(
                     value: ListingType.exchange,
-                    label: Text('Wymiana', style: TextStyle(fontSize: 12)),
+                    label: Text('Wymiana', style: TextStyle(fontSize: 11.5)),
                   ),
                   ButtonSegment(
                     value: ListingType.sale,
-                    label: Text('Sprzedaż', style: TextStyle(fontSize: 12)),
+                    label: Text('Sprzedaż', style: TextStyle(fontSize: 11.5)),
                   ),
                   ButtonSegment(
                     value: ListingType.both,
-                    label: Text('Obie opcje', style: TextStyle(fontSize: 12)),
+                    label: Text('Obie', style: TextStyle(fontSize: 11.5)),
+                  ),
+                  ButtonSegment(
+                    value: ListingType.auction,
+                    label: Text('Aukcja', style: TextStyle(fontSize: 11.5)),
                   ),
                 ],
                 selected: {_type},
@@ -349,23 +359,30 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
               ),
               const SizedBox(height: 14),
 
-              // Price (if sale or both)
+              // Price (if sale, both, or auction starting price)
               if (_type != ListingType.exchange) ...[
                 TextFormField(
                   controller: _priceController,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Cena w PLN *',
-                    border: OutlineInputBorder(),
-                    prefixIcon: Icon(Icons.payments_outlined),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: _type == ListingType.auction
+                        ? 'Cena wywoławcza w PLN *'
+                        : 'Cena w PLN *',
+                    border: const OutlineInputBorder(),
+                    prefixIcon: Icon(_type == ListingType.auction
+                        ? Icons.gavel_rounded
+                        : Icons.payments_outlined),
                     suffixText: 'zł',
                   ),
                   validator: (val) {
                     if (_type != ListingType.exchange) {
                       if (val == null || val.trim().isEmpty) {
-                        return 'Podaj cenę sprzedaży';
+                        return _type == ListingType.auction
+                            ? 'Podaj cenę wywoławczą'
+                            : 'Podaj cenę sprzedaży';
                       }
-                      if (double.tryParse(val.replaceAll(',', '.')) == null) {
+                      final parsed = double.tryParse(val.replaceAll(',', '.'));
+                      if (parsed == null || parsed <= 0) {
                         return 'Nieprawidłowa kwota';
                       }
                     }
@@ -390,6 +407,96 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
                       style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
                     );
                   },
+                ),
+                const SizedBox(height: 12),
+              ],
+
+              // Auction-specific fields
+              if (_type == ListingType.auction) ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: DropdownButtonFormField<double>(
+                        value: _minBidIncrement,
+                        decoration: const InputDecoration(
+                          labelText: 'Min. postąpienie',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: const [
+                          DropdownMenuItem(value: 2.0, child: Text('2 zł')),
+                          DropdownMenuItem(value: 5.0, child: Text('5 zł')),
+                          DropdownMenuItem(value: 10.0, child: Text('10 zł')),
+                          DropdownMenuItem(value: 20.0, child: Text('20 zł')),
+                          DropdownMenuItem(value: 50.0, child: Text('50 zł')),
+                        ],
+                        onChanged: (val) {
+                          if (val != null) {
+                            setState(() => _minBidIncrement = val);
+                          }
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: DropdownButtonFormField<int>(
+                        value: _auctionDurationDays,
+                        decoration: const InputDecoration(
+                          labelText: 'Czas trwania',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: const [
+                          DropdownMenuItem(value: 1, child: Text('24 godziny')),
+                          DropdownMenuItem(value: 3, child: Text('3 dni')),
+                          DropdownMenuItem(value: 7, child: Text('7 dni')),
+                          DropdownMenuItem(value: 14, child: Text('14 dni')),
+                        ],
+                        onChanged: (val) {
+                          if (val != null) {
+                            setState(() => _auctionDurationDays = val);
+                          }
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _buyNowPriceController,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(
+                    labelText: 'Cena „Kup teraz” (opcjonalnie)',
+                    hintText: 'Pozwala zakończyć aukcję natychmiast',
+                    border: OutlineInputBorder(),
+                    prefixIcon: Icon(Icons.flash_on_outlined),
+                    suffixText: 'zł',
+                  ),
+                  validator: (val) {
+                    if (_type == ListingType.auction &&
+                        val != null &&
+                        val.trim().isNotEmpty) {
+                      final buyNow = double.tryParse(val.trim().replaceAll(',', '.'));
+                      final start = double.tryParse(
+                          _priceController.text.trim().replaceAll(',', '.'));
+                      if (buyNow == null || buyNow <= 0) {
+                        return 'Nieprawidłowa kwota';
+                      }
+                      if (start != null && buyNow <= start) {
+                        return 'Musi być wyższa niż cena wywoławcza';
+                      }
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _rarityNoteController,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Nota o rzadkości / wydaniu (opcjonalnie)',
+                    hintText: 'np. I wydanie z 1968 r., autograf autora, numerowany egzemplarz',
+                    border: OutlineInputBorder(),
+                    prefixIcon: Icon(Icons.auto_awesome_outlined),
+                  ),
                 ),
                 const SizedBox(height: 12),
               ],
@@ -588,7 +695,11 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
                       final title = _titleController.text.trim();
                       final author = _authorController.text.trim();
                       final isbn = _isbnController.text.trim();
-                      final price = double.tryParse(_priceController.text);
+                      final price = double.tryParse(
+                          _priceController.text.trim().replaceAll(',', '.'));
+                      final buyNowPrice = double.tryParse(
+                          _buyNowPriceController.text.trim().replaceAll(',', '.'));
+                      final rarityNote = _rarityNoteController.text.trim();
                       final city = _cityController.text.trim().isNotEmpty
                           ? _cityController.text.trim()
                           : provider.currentCity;
@@ -618,6 +729,15 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
                         city: city,
                         district: district.isNotEmpty ? district : null,
                         exchangePreferences: prefs.isNotEmpty ? prefs : null,
+                        startingPrice: _type == ListingType.auction ? price : null,
+                        minBidIncrement: _minBidIncrement,
+                        buyNowPrice: _type == ListingType.auction ? buyNowPrice : null,
+                        auctionEndsAt: _type == ListingType.auction
+                            ? DateTime.now().add(Duration(days: _auctionDurationDays))
+                            : null,
+                        rarityNote: _type == ListingType.auction && rarityNote.isNotEmpty
+                            ? rarityNote
+                            : null,
                       );
 
                       if (!context.mounted) {

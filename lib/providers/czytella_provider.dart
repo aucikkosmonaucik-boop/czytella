@@ -641,11 +641,20 @@ class CzytellaProvider with ChangeNotifier {
 
   bool canAddToCart(Listing listing) {
     if (listing.type == ListingType.exchange) return false;
-    if ((listing.price ?? 0) <= 0) return false;
     if (listing.isUserListing) return false;
     if (_currentUser != null && listing.sellerId == _currentUser!.id) {
       return false;
     }
+    if (listing.isAuction) {
+      if (listing.auctionStatus == 'sold') return false;
+      final isWinner = listing.isAuctionEnded &&
+          _currentUser != null &&
+          listing.highestBidderId == _currentUser!.id;
+      final canBuyNow =
+          listing.isAuctionActive && (listing.buyNowPrice ?? 0) > 0;
+      return isWinner || canBuyNow;
+    }
+    if ((listing.price ?? 0) <= 0) return false;
     return true;
   }
 
@@ -695,7 +704,7 @@ class CzytellaProvider with ChangeNotifier {
       }
     }
 
-    // 4. Offer Type Filter (exchange / sale)
+    // 4. Offer Type Filter (exchange / sale / auction)
     if (_typeFilter != null) {
       result = result.where((item) {
         if (_typeFilter == ListingType.exchange) {
@@ -703,6 +712,8 @@ class CzytellaProvider with ChangeNotifier {
               item.type == ListingType.both;
         } else if (_typeFilter == ListingType.sale) {
           return item.type == ListingType.sale || item.type == ListingType.both;
+        } else if (_typeFilter == ListingType.auction) {
+          return item.type == ListingType.auction;
         }
         return true;
       }).toList();
@@ -922,9 +933,22 @@ class CzytellaProvider with ChangeNotifier {
     String? city,
     double? latitude,
     double? longitude,
+    double? startingPrice,
+    double minBidIncrement = 5.0,
+    double? buyNowPrice,
+    DateTime? auctionEndsAt,
+    String? rarityNote,
   }) {
     final mod = ContentFilterService.checkFields(
-      [book.title, book.author, book.description, exchangePreferences, city, district],
+      [
+        book.title,
+        book.author,
+        book.description,
+        exchangePreferences,
+        rarityNote,
+        city,
+        district,
+      ],
       imageUrls: [book.coverUrl],
     );
     if (!mod.isAllowed) return;
@@ -947,14 +971,17 @@ class CzytellaProvider with ChangeNotifier {
       book: book,
       type: type == ListingType.exchange
           ? UserBookType.forExchange
-          : type == ListingType.sale
+          : (type == ListingType.sale || type == ListingType.auction)
               ? UserBookType.forSale
               : UserBookType.both,
-      price: price,
+      price: type == ListingType.auction ? (startingPrice ?? price) : price,
       isListed: true,
       preferredExchangeGenres: exchangePreferences,
     );
     _userBooks.insert(0, userBook);
+
+    final isAuction = type == ListingType.auction;
+    final effectiveStartPrice = isAuction ? (startingPrice ?? price) : null;
 
     // Add to listings
     final newListing = Listing(
@@ -970,15 +997,49 @@ class CzytellaProvider with ChangeNotifier {
       latitude: lat,
       longitude: lon,
       type: type,
-      price: price,
+      price: isAuction ? effectiveStartPrice : price,
       originalPrice: userBook.originalPrice,
       exchangePreferences: exchangePreferences,
       isUserListing: _currentUser != null,
+      startingPrice: effectiveStartPrice,
+      minBidIncrement: isAuction ? minBidIncrement : 5.0,
+      buyNowPrice: isAuction ? buyNowPrice : null,
+      auctionEndsAt: isAuction
+          ? (auctionEndsAt ?? DateTime.now().add(const Duration(days: 7)))
+          : null,
+      rarityNote: isAuction ? rarityNote : null,
+      auctionStatus: isAuction ? 'active' : null,
     );
     _listings.insert(0, newListing);
     notifyListeners();
     _saveState();
     ApiService.createListing(newListing);
+  }
+
+  Future<AuctionBidResult> placeAuctionBid(String listingId, double amount) async {
+    final user = _currentUser;
+    if (user == null) {
+      return const AuctionBidResult(
+        success: false,
+        error: 'Zaloguj się, aby licytować.',
+      );
+    }
+    final result = await ApiService.placeAuctionBid(
+      listingId: listingId,
+      bidderId: user.id,
+      bidderName: user.name,
+      amount: amount,
+    );
+    if (result.success && result.listing != null) {
+      final idx = _listings.indexWhere((l) => l.id == listingId);
+      if (idx != -1) {
+        _listings[idx] = result.listing!.copyWith(
+          isUserListing: _listings[idx].isUserListing,
+        );
+      }
+      notifyListeners();
+    }
+    return result;
   }
 
   void updateListing(Listing updatedListing) {

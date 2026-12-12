@@ -85,12 +85,17 @@ class CartItem {
   }) : addedAt = addedAt ?? DateTime.now();
 
   factory CartItem.fromListing(Listing listing) {
+    final effectivePrice = listing.isAuction
+        ? (listing.isAuctionActive && listing.buyNowPrice != null
+            ? listing.buyNowPrice!
+            : listing.effectiveCurrentPrice)
+        : (listing.price ?? 0.0);
     return CartItem(
       listingId: listing.id,
       title: listing.book.title,
       author: listing.book.author,
       coverUrl: listing.book.coverUrl,
-      price: listing.price ?? 0.0,
+      price: effectivePrice,
       sellerId: listing.sellerId,
       sellerName: listing.sellerName,
       sellerCity: listing.city,

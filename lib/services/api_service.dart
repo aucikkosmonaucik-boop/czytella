@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/auction_bid.dart';
 import '../models/book_discussion.dart';
 import '../models/listing.dart';
 import '../models/user_profile.dart';
@@ -47,6 +48,22 @@ class TwoFactorSetupResult {
     this.otpauthUrl,
     this.qrCodeDataUrl,
     this.error,
+  });
+}
+
+class AuctionBidResult {
+  final bool success;
+  final Listing? listing;
+  final AuctionBid? bid;
+  final String? error;
+  final double? minNextBid;
+
+  const AuctionBidResult({
+    required this.success,
+    this.listing,
+    this.bid,
+    this.error,
+    this.minNextBid,
   });
 }
 
@@ -362,6 +379,63 @@ class ApiService {
     } catch (e) {
       debugPrint('ApiService.deleteListing error: $e');
       return false;
+    }
+  }
+
+  /// Fetch bid history for an auction listing
+  static Future<List<AuctionBid>> fetchAuctionBids(String listingId) async {
+    try {
+      final uri = _getUri('/api/listings/$listingId/bids');
+      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      if (res.statusCode == 200) {
+        final List<dynamic> data = json.decode(utf8.decode(res.bodyBytes));
+        return data
+            .map((e) => AuctionBid.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }
+    } catch (e) {
+      debugPrint('ApiService.fetchAuctionBids error: $e');
+    }
+    return [];
+  }
+
+  /// Place a bid on an auction listing
+  static Future<AuctionBidResult> placeAuctionBid({
+    required String listingId,
+    required String bidderId,
+    required String bidderName,
+    required double amount,
+  }) async {
+    try {
+      final uri = _getUri('/api/listings/$listingId/bids');
+      final res = await _postJson(uri, {
+        'bidderId': bidderId,
+        'bidderName': bidderName,
+        'amount': amount,
+      });
+      final decoded = json.decode(utf8.decode(res.bodyBytes));
+      if (res.statusCode == 200 || res.statusCode == 201) {
+        return AuctionBidResult(
+          success: true,
+          listing: decoded['listing'] != null
+              ? Listing.fromJson(decoded['listing'] as Map<String, dynamic>)
+              : null,
+          bid: decoded['bid'] != null
+              ? AuctionBid.fromJson(decoded['bid'] as Map<String, dynamic>)
+              : null,
+        );
+      }
+      return AuctionBidResult(
+        success: false,
+        error: (decoded['error'] ?? 'Nie udało się złożyć oferty.').toString(),
+        minNextBid: (decoded['minNextBid'] as num?)?.toDouble(),
+      );
+    } catch (e) {
+      debugPrint('ApiService.placeAuctionBid error: $e');
+      return const AuctionBidResult(
+        success: false,
+        error: 'Błąd połączenia z serwerem podczas licytacji.',
+      );
     }
   }
   /// Register a new reader account (requires email verification before login)
