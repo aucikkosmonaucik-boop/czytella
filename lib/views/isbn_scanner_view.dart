@@ -588,12 +588,17 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
     final provider = context.read<CzytellaProvider>();
     Book currentBook = initialBook;
 
-    // Price controller
+    // Price & auction controllers
+    final formKey = GlobalKey<FormState>();
     final priceController = TextEditingController(text: '20');
+    final buyNowPriceController = TextEditingController();
+    final rarityNoteController = TextEditingController();
     final prefController = TextEditingController();
     final districtController = TextEditingController();
     ListingType selectedType = ListingType.both;
     BookCondition selectedCondition = currentBook.condition;
+    double minBidIncrement = 5.0;
+    int auctionDurationDays = 7;
 
     await showModalBottomSheet(
       context: context,
@@ -895,40 +900,188 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
                       onSelected: (_) => setSheetState(
                           () => selectedType = ListingType.exchange),
                     ),
+                    ChoiceChip(
+                      label: const Text('Aukcja'),
+                      selected: selectedType == ListingType.auction,
+                      selectedColor: const Color(0xFFFCE8EC),
+                      onSelected: (_) => setSheetState(
+                          () => selectedType = ListingType.auction),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 12),
 
-                // Price Section (if sale or both)
+                // Price & Auction Section (if sale, both, or auction)
                 if (selectedType != ListingType.exchange) ...[
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: priceController,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'Twoja proponowana cena (PLN)',
-                            suffixText: 'zł',
-                            border: OutlineInputBorder(),
-                            prefixIcon: Icon(Icons.payments_outlined),
-                            contentPadding: EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 10),
-                          ),
+                  Form(
+                    key: formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextFormField(
+                                controller: priceController,
+                                keyboardType: const TextInputType.numberWithOptions(
+                                    decimal: true),
+                                decoration: InputDecoration(
+                                  labelText: selectedType == ListingType.auction
+                                      ? 'Cena wywoławcza (PLN) *'
+                                      : 'Twoja proponowana cena (PLN)',
+                                  suffixText: 'zł',
+                                  border: const OutlineInputBorder(),
+                                  prefixIcon: Icon(
+                                    selectedType == ListingType.auction
+                                        ? Icons.gavel_rounded
+                                        : Icons.payments_outlined,
+                                  ),
+                                  contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 10),
+                                ),
+                                validator: (val) {
+                                  if (selectedType == ListingType.auction) {
+                                    if (val == null || val.trim().isEmpty) {
+                                      return 'Podaj cenę wywoławczą';
+                                    }
+                                    final parsed = double.tryParse(
+                                        val.trim().replaceAll(',', '.'));
+                                    if (parsed == null || parsed <= 0) {
+                                      return 'Nieprawidłowa kwota';
+                                    }
+                                  }
+                                  return null;
+                                },
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 6,
-                    children: ['10', '15', '20', '25', '30', '50'].map((p) {
-                      return ActionChip(
-                        label: Text('$p zł'),
-                        onPressed: () =>
-                            setSheetState(() => priceController.text = p),
-                      );
-                    }).toList(),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 6,
+                          children: ['10', '15', '20', '25', '30', '50'].map((p) {
+                            return ActionChip(
+                              label: Text('$p zł'),
+                              onPressed: () =>
+                                  setSheetState(() => priceController.text = p),
+                            );
+                          }).toList(),
+                        ),
+                        if (selectedType == ListingType.auction) ...[
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: DropdownButtonFormField<double>(
+                                  value: minBidIncrement,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Min. postąpienie',
+                                    border: OutlineInputBorder(),
+                                    contentPadding: EdgeInsets.symmetric(
+                                        horizontal: 12, vertical: 10),
+                                  ),
+                                  items: const [
+                                    DropdownMenuItem(
+                                        value: 2.0, child: Text('2 zł')),
+                                    DropdownMenuItem(
+                                        value: 5.0, child: Text('5 zł')),
+                                    DropdownMenuItem(
+                                        value: 10.0, child: Text('10 zł')),
+                                    DropdownMenuItem(
+                                        value: 20.0, child: Text('20 zł')),
+                                    DropdownMenuItem(
+                                        value: 50.0, child: Text('50 zł')),
+                                  ],
+                                  onChanged: (val) {
+                                    if (val != null) {
+                                      setSheetState(
+                                          () => minBidIncrement = val);
+                                    }
+                                  },
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: DropdownButtonFormField<int>(
+                                  value: auctionDurationDays,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Czas trwania',
+                                    border: OutlineInputBorder(),
+                                    contentPadding: EdgeInsets.symmetric(
+                                        horizontal: 12, vertical: 10),
+                                  ),
+                                  items: const [
+                                    DropdownMenuItem(
+                                        value: 1, child: Text('24 godziny')),
+                                    DropdownMenuItem(
+                                        value: 3, child: Text('3 dni')),
+                                    DropdownMenuItem(
+                                        value: 7, child: Text('7 dni')),
+                                    DropdownMenuItem(
+                                        value: 14, child: Text('14 dni')),
+                                  ],
+                                  onChanged: (val) {
+                                    if (val != null) {
+                                      setSheetState(
+                                          () => auctionDurationDays = val);
+                                    }
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            controller: buyNowPriceController,
+                            keyboardType: const TextInputType.numberWithOptions(
+                                decimal: true),
+                            decoration: const InputDecoration(
+                              labelText: 'Cena „Kup teraz” (opcjonalnie)',
+                              hintText: 'Pozwala zakończyć aukcję natychmiast',
+                              border: OutlineInputBorder(),
+                              prefixIcon: Icon(Icons.flash_on_outlined),
+                              suffixText: 'zł',
+                              contentPadding: EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 10),
+                            ),
+                            validator: (val) {
+                              if (selectedType == ListingType.auction &&
+                                  val != null &&
+                                  val.trim().isNotEmpty) {
+                                final buyNow = double.tryParse(
+                                    val.trim().replaceAll(',', '.'));
+                                final start = double.tryParse(priceController
+                                    .text
+                                    .trim()
+                                    .replaceAll(',', '.'));
+                                if (buyNow == null || buyNow <= 0) {
+                                  return 'Nieprawidłowa kwota';
+                                }
+                                if (start != null && buyNow <= start) {
+                                  return 'Musi być wyższa niż cena wywoławcza';
+                                }
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            controller: rarityNoteController,
+                            maxLines: 2,
+                            decoration: const InputDecoration(
+                              labelText:
+                                  'Nota o rzadkości / wydaniu (opcjonalnie)',
+                              hintText:
+                                  'np. I wydanie z 1968 r., autograf autora, numerowany egzemplarz',
+                              border: OutlineInputBorder(),
+                              prefixIcon: Icon(Icons.auto_awesome_outlined),
+                              contentPadding: EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 10),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 12),
                 ],
@@ -1153,7 +1306,18 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
                       if (!ctx.mounted) {
                         return;
                       }
-                      final priceVal = double.tryParse(priceController.text.trim());
+                      if (selectedType == ListingType.auction &&
+                          !(formKey.currentState?.validate() ?? false)) {
+                        return;
+                      }
+                      final priceVal = double.tryParse(
+                          priceController.text.trim().replaceAll(',', '.'));
+                      final buyNowVal = buyNowPriceController.text.trim().isNotEmpty
+                          ? double.tryParse(buyNowPriceController.text
+                              .trim()
+                              .replaceAll(',', '.'))
+                          : null;
+                      final rarityNote = rarityNoteController.text.trim();
                       final finalizedBook =
                           currentBook.copyWith(condition: selectedCondition);
 
@@ -1168,6 +1332,20 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
                             : 'Chętnie wymienię na inną książkę',
                         city: provider.currentCity,
                         district: districtController.text.trim().isNotEmpty ? districtController.text.trim() : null,
+                        startingPrice:
+                            selectedType == ListingType.auction ? priceVal : null,
+                        minBidIncrement: minBidIncrement,
+                        buyNowPrice: selectedType == ListingType.auction
+                            ? buyNowVal
+                            : null,
+                        auctionEndsAt: selectedType == ListingType.auction
+                            ? DateTime.now()
+                                .add(Duration(days: auctionDurationDays))
+                            : null,
+                        rarityNote: selectedType == ListingType.auction &&
+                                rarityNote.isNotEmpty
+                            ? rarityNote
+                            : null,
                       );
                       Navigator.pop(ctx);
                       if (widget.targetMode != ScannerTargetMode.general &&
@@ -1206,13 +1384,15 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
                           TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                     ),
                     onPressed: () {
-                      final priceVal = double.tryParse(priceController.text.trim());
+                      final priceVal = double.tryParse(
+                          priceController.text.trim().replaceAll(',', '.'));
                       final finalizedBook =
                           currentBook.copyWith(condition: selectedCondition);
 
                       final userBookType = selectedType == ListingType.exchange
                           ? UserBookType.forExchange
-                          : selectedType == ListingType.sale
+                          : (selectedType == ListingType.sale ||
+                                  selectedType == ListingType.auction)
                               ? UserBookType.forSale
                               : UserBookType.both;
 
