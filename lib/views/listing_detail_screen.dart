@@ -2127,16 +2127,26 @@ $shareUrl'''
   Future<void> _handleFollowSellerTap(
       BuildContext context, CzytellaProvider provider) async {
     if (!provider.isAuthenticated) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      final messenger = ScaffoldMessenger.of(context);
+      final screenWidth = MediaQuery.of(context).size.width;
+      messenger.hideCurrentSnackBar();
+      final controller = messenger.showSnackBar(
         SnackBar(
-          content: const Text(
-              'Zaloguj się, aby obserwować sprzedawcę i otrzymywać powiadomienia o nowych ofertach.'),
+          content: const Text('Zaloguj się, aby obserwować sprzedawcę.'),
+          behavior: SnackBarBehavior.floating,
+          width: screenWidth > 460 ? 400 : null,
+          duration: const Duration(seconds: 4),
           action: SnackBarAction(
             label: 'Zaloguj',
             onPressed: () => AuthDialog.show(context),
           ),
         ),
       );
+      Future.delayed(const Duration(seconds: 4), () {
+        try {
+          controller.close();
+        } catch (_) {}
+      });
       return;
     }
 
