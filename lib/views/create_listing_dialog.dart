@@ -7,6 +7,7 @@ import '../providers/czytella_provider.dart';
 import '../services/content_filter_service.dart';
 import '../services/distance_service.dart';
 import '../widgets/cover_image_input.dart';
+import '../widgets/exchange_preferences_input.dart';
 import 'auth_dialog.dart';
 
 class CreateListingDialog extends StatefulWidget {
@@ -690,14 +691,11 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
               const SizedBox(height: 12),
 
               // Preferences description
-              TextFormField(
+              ExchangePreferencesInput(
                 controller: _preferencesController,
+                labelText: 'Preferencje wymiany / opis dla czytelników',
+                hintText: 'np. Chętnie wymienię na Kinga lub Dukaja',
                 maxLines: 2,
-                decoration: const InputDecoration(
-                  labelText: 'Preferencje wymiany / opis dla czytelników',
-                  hintText: 'np. Chętnie wymienię na Kinga lub Dukaja',
-                  border: OutlineInputBorder(),
-                ),
                 validator: ContentFilterService.validateField,
               ),
               const SizedBox(height: 18),

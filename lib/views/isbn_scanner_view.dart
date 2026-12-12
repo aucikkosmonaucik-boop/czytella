@@ -13,6 +13,7 @@ import '../services/distance_service.dart';
 import '../widgets/apk_download_dialog.dart';
 import '../widgets/book_cover_widget.dart';
 import '../widgets/cover_image_input.dart';
+import '../widgets/exchange_preferences_input.dart';
 import 'auth_dialog.dart';
 
 enum ScannerTargetMode {
@@ -1267,15 +1268,12 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
                 const SizedBox(height: 12),
 
                 // Preferencje wymiany
-                TextField(
+                ExchangePreferencesInput(
                   controller: prefController,
-                  decoration: const InputDecoration(
-                    labelText: 'Preferencje wymiany (opcjonalnie)',
-                    hintText: 'np. chętnie wymienię na inną ciekawą powieść',
-                    border: OutlineInputBorder(),
-                    contentPadding:
-                        EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  ),
+                  labelText: 'Preferencje wymiany (opcjonalnie)',
+                  hintText: 'np. chętnie wymienię na inną ciekawą powieść',
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 ),
                 const SizedBox(height: 18),
 
@@ -1329,7 +1327,7 @@ class _IsbnScannerViewState extends State<IsbnScannerView>
                             : priceVal,
                         exchangePreferences: prefController.text.trim().isNotEmpty
                             ? prefController.text.trim()
-                            : 'Chętnie wymienię na inną książkę',
+                            : null,
                         city: provider.currentCity,
                         district: districtController.text.trim().isNotEmpty ? districtController.text.trim() : null,
                         startingPrice:

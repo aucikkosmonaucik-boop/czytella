@@ -184,6 +184,7 @@ class Listing {
     double? originalPrice,
     bool clearOriginalPrice = false,
     String? exchangePreferences,
+    bool clearExchangePreferences = false,
     DateTime? createdAt,
     bool? isUserListing,
     int? viewsCount,
@@ -218,7 +219,9 @@ class Listing {
       price: clearPrice ? null : (price ?? this.price),
       originalPrice:
           clearOriginalPrice ? null : (originalPrice ?? this.originalPrice),
-      exchangePreferences: exchangePreferences ?? this.exchangePreferences,
+      exchangePreferences: clearExchangePreferences
+          ? null
+          : (exchangePreferences ?? this.exchangePreferences),
       createdAt: createdAt ?? this.createdAt,
       isUserListing: isUserListing ?? this.isUserListing,
       viewsCount: viewsCount ?? this.viewsCount,

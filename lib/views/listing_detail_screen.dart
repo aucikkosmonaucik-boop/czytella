@@ -17,6 +17,7 @@ import '../widgets/book_cover_widget.dart';
 import '../widgets/auction_bidding_panel.dart';
 import '../widgets/book_discussion_section.dart';
 import '../widgets/cover_image_input.dart';
+import '../widgets/exchange_preferences_input.dart';
 import '../widgets/report_abuse_dialog.dart';
 import '../widgets/cart_toast.dart';
 import 'chat_detail_screen.dart';
@@ -842,13 +843,10 @@ $shareUrl'''
                 const SizedBox(height: 10),
 
                 // Exchange Preferences
-                TextField(
+                ExchangePreferencesInput(
                   controller: prefCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Preferencje wymiany (opcjonalnie)',
-                    hintText: 'np. chętnie wymienię na kryminał lub Kinga',
-                    border: OutlineInputBorder(),
-                  ),
+                  labelText: 'Preferencje wymiany (opcjonalnie)',
+                  hintText: 'np. chętnie wymienię na kryminał lub Kinga',
                 ),
                 const SizedBox(height: 10),
 
@@ -959,6 +957,8 @@ $shareUrl'''
                           exchangePreferences: prefCtrl.text.trim().isNotEmpty
                               ? prefCtrl.text.trim()
                               : null,
+                          clearExchangePreferences:
+                              prefCtrl.text.trim().isEmpty,
                           startingPrice: selectedType == ListingType.auction
                               ? (_currentListing.bidsCount > 0
                                   ? _currentListing.startingPrice

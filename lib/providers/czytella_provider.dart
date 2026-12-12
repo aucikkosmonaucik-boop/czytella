@@ -1148,6 +1148,8 @@ class CzytellaProvider with ChangeNotifier {
                       ? UserBookType.auction
                       : UserBookType.both,
           preferredExchangeGenres: updatedListing.exchangePreferences,
+          clearPreferredExchangeGenres:
+              updatedListing.exchangePreferences == null,
           minBidIncrement: updatedListing.minBidIncrement,
           buyNowPrice: updatedListing.buyNowPrice,
           clearBuyNowPrice: updatedListing.buyNowPrice == null,
@@ -1199,6 +1201,8 @@ class CzytellaProvider with ChangeNotifier {
                         ? ListingType.auction
                         : ListingType.both,
             exchangePreferences: updatedUserBook.preferredExchangeGenres,
+            clearExchangePreferences:
+                updatedUserBook.preferredExchangeGenres == null,
             startingPrice: isAuction
                 ? (existingListing.bidsCount > 0
                     ? existingListing.startingPrice

@@ -92,6 +92,7 @@ class UserBook {
     bool? isListed,
     DateTime? addedAt,
     String? preferredExchangeGenres,
+    bool clearPreferredExchangeGenres = false,
     double? minBidIncrement,
     double? buyNowPrice,
     bool clearBuyNowPrice = false,
@@ -107,8 +108,9 @@ class UserBook {
           clearOriginalPrice ? null : (originalPrice ?? this.originalPrice),
       isListed: isListed ?? this.isListed,
       addedAt: addedAt ?? this.addedAt,
-      preferredExchangeGenres:
-          preferredExchangeGenres ?? this.preferredExchangeGenres,
+      preferredExchangeGenres: clearPreferredExchangeGenres
+          ? null
+          : (preferredExchangeGenres ?? this.preferredExchangeGenres),
       minBidIncrement: minBidIncrement ?? this.minBidIncrement,
       buyNowPrice:
           clearBuyNowPrice ? null : (buyNowPrice ?? this.buyNowPrice),
