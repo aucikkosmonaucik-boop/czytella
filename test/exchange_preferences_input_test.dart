@@ -58,6 +58,8 @@ void main() {
       sellerId: 's1',
       sellerName: 'Sprzedający',
       city: 'Warszawa',
+      latitude: 52.2297,
+      longitude: 21.0122,
       type: ListingType.both,
       exchangePreferences: 'Chętnie wymienię na inną książkę',
       createdAt: DateTime(2026, 1, 1),
