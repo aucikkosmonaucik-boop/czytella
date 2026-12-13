@@ -63,6 +63,9 @@ const {
   buildMerchantFeedXml,
   resolveBaseUrl,
 } = require('./merchantFeed');
+const {
+  buildReturnPolicyHtml,
+} = require('./returnPolicyPage');
 
 const app = express();
 const port = process.env.PORT || 8080;
@@ -798,6 +801,15 @@ app.get(['/feed.xml', '/api/feed.xml'], async (req, res) => {
     console.error('Error generating Merchant Center feed:', err.message);
     return res.status(500).type('text/plain').send('Failed to generate product feed');
   }
+});
+
+// GET /zasady-zwrotow (public crawlable return policy page for Google Merchant Center)
+app.get(['/zasady-zwrotow', '/zasady-zwrot%C3%B3w'], (req, res) => {
+  const baseUrl = resolveBaseUrl(req, appBaseUrl || 'https://czytella.pl');
+  const html = buildReturnPolicyHtml({ baseUrl, contactEmail: 'admin@czytella.pl' });
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  return res.status(200).send(html);
 });
 
 // GET /api/listings/:id

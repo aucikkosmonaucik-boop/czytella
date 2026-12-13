@@ -12,6 +12,10 @@
       "dest": "https://czytella-production.up.railway.app/feed.xml"
     },
     {
+      "src": "/zasady-zwrotow",
+      "dest": "https://czytella-production.up.railway.app/zasady-zwrotow"
+    },
+    {
       "src": "/(.*)",
       "has": [
         {
