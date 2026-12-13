@@ -59,6 +59,10 @@ const {
   validateBidInput,
   applyBidToListing,
 } = require('./auctions');
+const {
+  buildMerchantFeedXml,
+  resolveBaseUrl,
+} = require('./merchantFeed');
 
 const app = express();
 const port = process.env.PORT || 8080;
@@ -745,6 +749,55 @@ app.get('/api/listings', async (req, res) => {
     }
   }
   res.json(inMemoryListings.filter(l => !l.isSold));
+});
+
+// GET /feed.xml and /api/feed.xml (Google Merchant Center RSS 2.0 XML product feed)
+app.get(['/feed.xml', '/api/feed.xml'], async (req, res) => {
+  try {
+    let listings = [];
+    if (pool) {
+      const { rows } = await pool.query(
+        `SELECT l.raw_json, l.id, l.title, l.author, l.isbn, l.cover_url,
+                l.category, l.condition, l.city, l.type, l.price, l.is_sold
+         FROM listings l
+         WHERE COALESCE(l.is_sold, false) = false
+           AND l.price IS NOT NULL
+           AND l.price > 0
+         ORDER BY l.created_at DESC`
+      );
+      listings = rows.map((r) => {
+        const raw = r.raw_json || {};
+        return {
+          ...raw,
+          id: raw.id || r.id,
+          city: raw.city || r.city,
+          type: raw.type || r.type,
+          price: raw.price != null ? raw.price : Number(r.price),
+          isSold: Boolean(r.is_sold || raw.isSold),
+          book: {
+            ...(raw.book || {}),
+            title: raw.book?.title || r.title,
+            author: raw.book?.author || r.author,
+            isbn: raw.book?.isbn || r.isbn,
+            coverUrl: raw.book?.coverUrl || r.cover_url,
+            category: raw.book?.category || r.category,
+            condition: raw.book?.condition || r.condition,
+          },
+        };
+      });
+    } else {
+      listings = inMemoryListings.filter((l) => !l.isSold);
+    }
+
+    const baseUrl = resolveBaseUrl(req, appBaseUrl || 'https://czytella.pl');
+    const xml = buildMerchantFeedXml(listings, { baseUrl });
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=900');
+    return res.status(200).send(xml);
+  } catch (err) {
+    console.error('Error generating Merchant Center feed:', err.message);
+    return res.status(500).type('text/plain').send('Failed to generate product feed');
+  }
 });
 
 // GET /api/listings/:id

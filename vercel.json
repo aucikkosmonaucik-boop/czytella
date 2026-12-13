@@ -8,6 +8,10 @@
       "dest": "https://czytella-production.up.railway.app/api/$1"
     },
     {
+      "src": "/feed.xml",
+      "dest": "https://czytella-production.up.railway.app/feed.xml"
+    },
+    {
       "src": "/(.*)",
       "has": [
         {
