@@ -344,6 +344,9 @@ $shareUrl'''
     final coverCtrl = TextEditingController(
       text: _currentListing.book.coverUrl ?? '',
     );
+    final quantityCtrl = TextEditingController(
+      text: '${_currentListing.quantity}',
+    );
 
     ListingType selectedType = _currentListing.type;
     BookCondition selectedCondition = _currentListing.book.condition;
@@ -794,6 +797,21 @@ $shareUrl'''
                   ),
                   const SizedBox(height: 14),
 
+                  // Quantity
+                  TextFormField(
+                    controller: quantityCtrl,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: const InputDecoration(
+                      labelText: 'Ilość sztuk',
+                      hintText: 'np. Dostępne 1 szt.',
+                      border: OutlineInputBorder(),
+                      prefixIcon: Icon(Icons.inventory_2_outlined),
+                      suffixText: 'szt.',
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+
                   // City
                   Row(
                     children: [
@@ -922,6 +940,12 @@ $shareUrl'''
                                 .replaceAll(',', '.'))
                             : null;
                         final rarityNote = rarityNoteCtrl.text.trim();
+                        final parsedQty =
+                            int.tryParse(quantityCtrl.text.trim());
+                        final finalQuantity =
+                            (parsedQty != null && parsedQty > 0)
+                                ? parsedQty
+                                : _currentListing.quantity;
                         final double? finalOriginalPrice =
                             (selectedType == ListingType.exchange ||
                                     selectedType == ListingType.auction ||
@@ -985,6 +1009,7 @@ $shareUrl'''
                           auctionStatus: selectedType == ListingType.auction
                               ? (_currentListing.auctionStatus ?? 'active')
                               : null,
+                          quantity: finalQuantity,
                         );
 
                         provider.updateListing(updatedListing);
@@ -1284,6 +1309,24 @@ $shareUrl'''
                                   color: isDark ? Colors.grey.shade300 : Colors.grey.shade800,
                                 ),
                                 overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+
+                        // Quantity
+                        Row(
+                          children: [
+                            Icon(Icons.inventory_2_outlined,
+                                size: 16, color: isDark ? Colors.grey.shade400 : Colors.grey.shade700),
+                            const SizedBox(width: 4),
+                            Text(
+                              'Dostępne: ${_currentListing.quantity} szt.',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                color: isDark ? Colors.grey.shade300 : Colors.grey.shade800,
                               ),
                             ),
                           ],

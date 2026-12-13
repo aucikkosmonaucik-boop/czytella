@@ -78,6 +78,7 @@ class Listing {
   final int viewsCount;
   final int favoritesCount;
   final bool isFavorited;
+  final int quantity;
 
   // Auction fields
   final double? startingPrice;
@@ -112,6 +113,7 @@ class Listing {
     this.viewsCount = 0,
     this.favoritesCount = 0,
     this.isFavorited = false,
+    this.quantity = 1,
     this.startingPrice,
     this.currentBid,
     this.minBidIncrement = 5.0,
@@ -190,6 +192,7 @@ class Listing {
     int? viewsCount,
     int? favoritesCount,
     bool? isFavorited,
+    int? quantity,
     double? startingPrice,
     double? currentBid,
     double? minBidIncrement,
@@ -227,6 +230,7 @@ class Listing {
       viewsCount: viewsCount ?? this.viewsCount,
       favoritesCount: favoritesCount ?? this.favoritesCount,
       isFavorited: isFavorited ?? this.isFavorited,
+      quantity: quantity ?? this.quantity,
       startingPrice: startingPrice ?? this.startingPrice,
       currentBid: currentBid ?? this.currentBid,
       minBidIncrement: minBidIncrement ?? this.minBidIncrement,
@@ -263,6 +267,7 @@ class Listing {
       'viewsCount': viewsCount,
       'favoritesCount': favoritesCount,
       'isFavorited': isFavorited,
+      'quantity': quantity,
       if (startingPrice != null) 'startingPrice': startingPrice,
       if (currentBid != null) 'currentBid': currentBid,
       if (isAuction) 'minBidIncrement': minBidIncrement,
@@ -301,6 +306,7 @@ class Listing {
       viewsCount: (json['viewsCount'] as num?)?.toInt() ?? 0,
       favoritesCount: (json['favoritesCount'] as num?)?.toInt() ?? 0,
       isFavorited: json['isFavorited'] == true,
+      quantity: ((json['quantity'] as num?)?.toInt() ?? 1).clamp(1, 9999),
       startingPrice: (json['startingPrice'] as num?)?.toDouble(),
       currentBid: (json['currentBid'] as num?)?.toDouble(),
       minBidIncrement: (json['minBidIncrement'] as num?)?.toDouble() ?? 5.0,

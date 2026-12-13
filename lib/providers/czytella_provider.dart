@@ -1002,6 +1002,7 @@ class CzytellaProvider with ChangeNotifier {
     double? buyNowPrice,
     DateTime? auctionEndsAt,
     String? rarityNote,
+    int quantity = 1,
   }) {
     final mod = ContentFilterService.checkFields(
       [
@@ -1078,6 +1079,7 @@ class CzytellaProvider with ChangeNotifier {
           : null,
       rarityNote: isAuction ? rarityNote : null,
       auctionStatus: isAuction ? 'active' : null,
+      quantity: quantity < 1 ? 1 : quantity,
     );
     _listings.insert(0, newListing);
     notifyListeners();

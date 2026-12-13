@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../models/book.dart';
 import '../models/listing.dart';
@@ -44,6 +45,7 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
   final _preferencesController = TextEditingController();
   final _cityController = TextEditingController();
   final _districtController = TextEditingController();
+  final _quantityController = TextEditingController(text: '1');
   bool _cityInitialized = false;
 
   ListingType _type = ListingType.both;
@@ -77,6 +79,7 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
     _preferencesController.dispose();
     _cityController.dispose();
     _districtController.dispose();
+    _quantityController.dispose();
     super.dispose();
   }
 
@@ -552,6 +555,31 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
               ),
               const SizedBox(height: 12),
 
+              // Quantity
+              TextFormField(
+                controller: _quantityController,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(
+                  labelText: 'Ilość sztuk',
+                  hintText: 'np. Dostępne 1 szt.',
+                  border: OutlineInputBorder(),
+                  prefixIcon: Icon(Icons.inventory_2_outlined),
+                  suffixText: 'szt.',
+                ),
+                validator: (val) {
+                  if (val == null || val.trim().isEmpty) {
+                    return 'Podaj ilość sztuk';
+                  }
+                  final parsed = int.tryParse(val.trim());
+                  if (parsed == null || parsed < 1) {
+                    return 'Minimalna ilość to 1 szt.';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 12),
+
               // ── Location Section ──
               Container(
                 padding: const EdgeInsets.all(12),
@@ -766,6 +794,8 @@ class _CreateListingDialogState extends State<CreateListingDialog> {
                         rarityNote: _type == ListingType.auction && rarityNote.isNotEmpty
                             ? rarityNote
                             : null,
+                        quantity:
+                            int.tryParse(_quantityController.text.trim()) ?? 1,
                       );
 
                       if (!context.mounted) {

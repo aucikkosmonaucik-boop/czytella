@@ -2768,6 +2768,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
     final coverCtrl = TextEditingController(text: listing.book.coverUrl ?? '');
     final prefsCtrl =
         TextEditingController(text: listing.exchangePreferences ?? '');
+    final quantityCtrl = TextEditingController(text: '${listing.quantity}');
     var type = listing.type;
     var condition = listing.book.condition;
     double minBidIncrement = const [2.0, 5.0, 10.0, 20.0, 50.0]
@@ -2950,6 +2951,26 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                   ),
                   const SizedBox(height: 10),
                   TextFormField(
+                    controller: quantityCtrl,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: const InputDecoration(
+                      labelText: 'Ilość sztuk',
+                      hintText: 'np. Dostępne 1 szt.',
+                      border: OutlineInputBorder(),
+                      prefixIcon: Icon(Icons.inventory_2_outlined),
+                      suffixText: 'szt.',
+                    ),
+                    validator: (v) {
+                      final parsed = int.tryParse((v ?? '').trim());
+                      if (parsed == null || parsed < 1) {
+                        return 'Minimalna ilość to 1 szt.';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  TextFormField(
                     controller: coverCtrl,
                     decoration: const InputDecoration(
                       labelText: 'Zdjęcie / okładka (URL)',
@@ -3028,6 +3049,7 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
         auctionStatus: type == ListingType.auction
             ? (listing.auctionStatus ?? 'active')
             : null,
+        quantity: int.tryParse(quantityCtrl.text.trim()) ?? listing.quantity,
       ));
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
