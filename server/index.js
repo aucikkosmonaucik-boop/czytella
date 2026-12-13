@@ -806,7 +806,7 @@ app.get(['/feed.xml', '/api/feed.xml'], async (req, res) => {
 // GET /zasady-zwrotow (public crawlable return policy page for Google Merchant Center)
 app.get(['/zasady-zwrotow', '/zasady-zwrot%C3%B3w'], (req, res) => {
   const baseUrl = resolveBaseUrl(req, appBaseUrl || 'https://czytella.pl');
-  const html = buildReturnPolicyHtml({ baseUrl, contactEmail: 'admin@czytella.pl' });
+  const html = buildReturnPolicyHtml({ baseUrl, contactEmail: 'konrad.grabarek@yahoo.com' });
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=3600');
   return res.status(200).send(html);

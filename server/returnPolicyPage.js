@@ -7,7 +7,7 @@
  */
 function buildReturnPolicyHtml(options = {}) {
   const baseUrl = String(options.baseUrl || 'https://czytella.pl').replace(/\/$/, '');
-  const contactEmail = String(options.contactEmail || 'admin@czytella.pl').trim();
+  const contactEmail = String(options.contactEmail || 'konrad.grabarek@yahoo.com').trim();
 
   return `<!DOCTYPE html>
 <html lang="pl">
