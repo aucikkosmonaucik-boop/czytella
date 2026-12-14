@@ -67,6 +67,20 @@ class AuctionBidResult {
   });
 }
 
+class AiChatResult {
+  final bool success;
+  final String reply;
+  final List<Listing> recommendedListings;
+  final String? error;
+
+  const AiChatResult({
+    required this.success,
+    this.reply = '',
+    this.recommendedListings = const [],
+    this.error,
+  });
+}
+
 class ApiService {
   static const String _defaultProductionUrl =
       'https://czytella-production.up.railway.app';
@@ -2078,5 +2092,53 @@ class ApiService {
       debugPrint('ApiService.updateAdminReportStatus error: $e');
     }
     return null;
+  }
+
+  /// Sends conversation history to the OpenAI-backed book advisor endpoint.
+  static Future<AiChatResult> sendAiBookChatMessage(
+    List<Map<String, String>> messages,
+  ) async {
+    try {
+      final uri = _getUri('/api/ai/chat');
+      final client = testHttpClient;
+      const headers = {'Content-Type': 'application/json; charset=utf-8'};
+      final encoded = json.encode({'messages': messages});
+      final future = client != null
+          ? client.post(uri, headers: headers, body: encoded)
+          : http.post(uri, headers: headers, body: encoded);
+      final res = await future.timeout(const Duration(seconds: 25));
+
+      final decoded = json.decode(utf8.decode(res.bodyBytes));
+      if (res.statusCode == 200 && decoded is Map) {
+        final reply = (decoded['reply'] ?? '').toString();
+        final rawListings = decoded['recommendedListings'];
+        final listings = <Listing>[];
+        if (rawListings is List) {
+          for (final item in rawListings) {
+            if (item is Map<String, dynamic>) {
+              listings.add(Listing.fromJson(item));
+            } else if (item is Map) {
+              listings.add(Listing.fromJson(Map<String, dynamic>.from(item)));
+            }
+          }
+        }
+        return AiChatResult(
+          success: true,
+          reply: reply,
+          recommendedListings: listings,
+        );
+      }
+
+      final errorMsg = (decoded is Map && decoded['error'] != null)
+          ? decoded['error'].toString()
+          : 'Błąd serwera (${res.statusCode}).';
+      return AiChatResult(success: false, error: errorMsg);
+    } catch (e) {
+      debugPrint('ApiService.sendAiBookChatMessage error: $e');
+      return const AiChatResult(
+        success: false,
+        error: 'Nie udało się połączyć z asystentem AI. Spróbuj ponownie.',
+      );
+    }
   }
 }

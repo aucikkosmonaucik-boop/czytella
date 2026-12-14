@@ -26,6 +26,7 @@ import 'admin_panel_dialog.dart';
 import 'notifications_dialog.dart';
 import 'cart_dialog.dart';
 import 'buyer_seller_panel_dialog.dart';
+import 'ai_book_advisor_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -468,6 +469,44 @@ class _HomeScreenState extends State<HomeScreen> {
 
                                     const SizedBox(width: 10),
 
+                                    // AI Book Advisor button
+                                    OutlinedButton.icon(
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: theme.colorScheme.primary,
+                                        side: BorderSide(
+                                          color: theme.colorScheme.primary.withValues(alpha: 0.6),
+                                          width: 1,
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 10, vertical: 8),
+                                        shape: const RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.zero,
+                                        ),
+                                      ),
+                                      icon: Icon(
+                                        Icons.auto_awesome,
+                                        size: 16,
+                                        color: theme.colorScheme.primary,
+                                      ),
+                                      label: const Text(
+                                        'Asystent AI',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                      onPressed: () {
+                                        Navigator.of(context).push(
+                                          MaterialPageRoute(
+                                            builder: (_) =>
+                                                const AiBookAdvisorScreen(),
+                                          ),
+                                        );
+                                      },
+                                    ),
+
+                                    const SizedBox(width: 8),
+
                                     // BuyCoffee support button
                                     OutlinedButton.icon(
                                       style: OutlinedButton.styleFrom(
@@ -835,6 +874,20 @@ class _HomeScreenState extends State<HomeScreen> {
           const CookieConsentBanner(),
         ],
       ),
+      floatingActionButton: isDesktop
+          ? null
+          : FloatingActionButton.extended(
+              heroTag: 'ai_book_advisor_fab',
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const AiBookAdvisorScreen(),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.auto_awesome),
+              label: const Text('Doradca AI'),
+            ),
       bottomNavigationBar: isDesktop
           ? null
           : MediaQuery(

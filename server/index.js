@@ -66,6 +66,9 @@ const {
 const {
   buildReturnPolicyHtml,
 } = require('./returnPolicyPage');
+const {
+  createChatbotRouter,
+} = require('./chatbot');
 
 const app = express();
 const port = process.env.PORT || 8080;
@@ -7994,6 +7997,12 @@ function injectOpenGraphTags(html, { title, description, imageUrl, pageUrl }) {
 
   return updated;
 }
+
+app.use('/api/ai', createChatbotRouter({
+  pool,
+  getInMemoryListings: () => inMemoryListings,
+  extractClientIp,
+}));
 
 // Serve static compiled assets (.js, .wasm, icons, css, etc.)
 // index: false ensures root '/' and SPA URLs reach our dynamic handler below
