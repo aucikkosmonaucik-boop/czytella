@@ -422,9 +422,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
                             // Right-aligned Navigation & Action controls
                             Expanded(
-                              child: SingleChildScrollView(
-                                scrollDirection: Axis.horizontal,
-                                reverse: true,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerRight,
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
@@ -960,7 +960,7 @@ class _HomeScreenState extends State<HomeScreen> {
       onTap: () => setState(() => _currentIndex = index),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 120),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
         decoration: BoxDecoration(
           border: Border(
             bottom: BorderSide(
@@ -982,7 +982,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 color: isSelected ? accent : muted,
               ),
             ),
-            const SizedBox(width: 7),
+            const SizedBox(width: 5),
             Text(
               label,
               style: TextStyle(
