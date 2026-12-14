@@ -876,17 +876,25 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       floatingActionButton: isDesktop
           ? null
-          : FloatingActionButton.extended(
-              heroTag: 'ai_book_advisor_fab',
-              onPressed: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => const AiBookAdvisorScreen(),
-                  ),
-                );
-              },
-              icon: const Icon(Icons.auto_awesome),
-              label: const Text('Doradca AI'),
+          : Padding(
+              padding: EdgeInsets.only(
+                bottom: (_currentIndex == 0 ||
+                        (_currentIndex == 1 && provider.isAuthenticated))
+                    ? 68
+                    : 0,
+              ),
+              child: FloatingActionButton.extended(
+                heroTag: 'ai_book_advisor_fab',
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const AiBookAdvisorScreen(),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.auto_awesome),
+                label: const Text('Doradca AI'),
+              ),
             ),
       bottomNavigationBar: isDesktop
           ? null

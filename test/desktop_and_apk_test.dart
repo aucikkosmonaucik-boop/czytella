@@ -411,4 +411,34 @@ void main() {
     provider.setRadiusFilter(5.0);
     expect(provider.filteredListings.map((l) => l.id).toList(), ['l_waw']);
   });
+
+  testWidgets('Mobile layout stacks Doradca AI FAB above Dodaj ogłoszenie FAB',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(const CzytellaApp());
+    await tester.pumpAndSettle(const Duration(milliseconds: 800));
+
+    final advisorFab = find.ancestor(
+      of: find.text('Doradca AI'),
+      matching: find.byType(FloatingActionButton),
+    );
+    final addListingFab = find.ancestor(
+      of: find.text('Dodaj ogłoszenie'),
+      matching: find.byType(FloatingActionButton),
+    );
+
+    expect(advisorFab, findsOneWidget);
+    expect(addListingFab, findsOneWidget);
+
+    final advisorRect = tester.getRect(advisorFab);
+    final addListingRect = tester.getRect(addListingFab);
+
+    expect(advisorRect.bottom, lessThan(addListingRect.top));
+    expect(advisorRect.right, closeTo(addListingRect.right, 1.0));
+    expect(advisorRect.top, greaterThan(0));
+  });
 }
