@@ -16,6 +16,7 @@ import '../services/api_service.dart';
 import '../services/chat_sse_client.dart';
 import '../services/content_filter_service.dart';
 import '../services/distance_service.dart';
+import '../services/google_customer_reviews_js.dart';
 import '../services/push_notification_service.dart';
 import '../services/sample_data.dart';
 import '../widgets/in_app_notification_banner.dart';
@@ -2954,6 +2955,7 @@ class CzytellaProvider with ChangeNotifier {
         _orders.insert(0, order);
         if (!order.isAwaitingPayment) {
           _listings.removeWhere((l) => purchasedIds.contains(l.id));
+          _triggerGoogleCustomerReviews(order);
         }
       }
       await _saveCart();
@@ -2990,9 +2992,32 @@ class CzytellaProvider with ChangeNotifier {
     );
   }
 
+  void _triggerGoogleCustomerReviews(MarketplaceOrder order) {
+    final email = order.buyerEmail.trim().isNotEmpty
+        ? order.buyerEmail.trim()
+        : (_currentUser?.email.trim() ?? '');
+    if (order.id.isEmpty || email.isEmpty) return;
+
+    final deliveryDays = order.deliveryProvider == 'odbior_osobisty' ? 2 : 4;
+    final eta = DateTime.now().add(Duration(days: deliveryDays));
+    final yyyy = eta.year.toString().padLeft(4, '0');
+    final mm = eta.month.toString().padLeft(2, '0');
+    final dd = eta.day.toString().padLeft(2, '0');
+
+    renderGoogleSurveyOptInJs(
+      orderId: order.id,
+      email: email,
+      deliveryCountry: 'PL',
+      estimatedDeliveryDate: '$yyyy-$mm-$dd',
+    );
+  }
+
   Future<Map<String, dynamic>> verifyStripeOrder(String orderId) async {
     final res = await _runOrderAction(() => ApiService.verifyStripeOrder(orderId));
     if (res['success'] == true && res['paid'] == true) {
+      if (res['order'] is MarketplaceOrder) {
+        _triggerGoogleCustomerReviews(res['order'] as MarketplaceOrder);
+      }
       await refreshListings();
     }
     return res;

@@ -167,6 +167,40 @@
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-YT0MPHNFGD"></script>
   <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-MSKZT23V"></script>
 
+  <!-- Opinie konsumenckie Google (Google Customer Reviews) -->
+  <script src="https://apis.google.com/js/platform.js" async defer></script>
+  <script>
+    window.__czytellaRenderedSurveyOrders = window.__czytellaRenderedSurveyOrders || {};
+    window.__czytellaRenderGoogleSurveyOptIn = function (orderId, email, deliveryCountry, estimatedDeliveryDate) {
+      if (!orderId || !email || !estimatedDeliveryDate) return;
+      if (window.__czytellaRenderedSurveyOrders[orderId]) return;
+
+      var attempts = 0;
+      function tryRender() {
+        if (window.gapi && typeof window.gapi.load === 'function') {
+          window.__czytellaRenderedSurveyOrders[orderId] = true;
+          window.gapi.load('surveyoptin', function () {
+            if (window.gapi && window.gapi.surveyoptin && typeof window.gapi.surveyoptin.render === 'function') {
+              window.gapi.surveyoptin.render({
+                'merchant_id': 5932099740,
+                'order_id': String(orderId),
+                'email': String(email),
+                'delivery_country': String(deliveryCountry || 'PL'),
+                'estimated_delivery_date': String(estimatedDeliveryDate)
+              });
+            }
+          });
+          return;
+        }
+        attempts += 1;
+        if (attempts < 15) {
+          setTimeout(tryRender, 300);
+        }
+      }
+      tryRender();
+    };
+  </script>
+
   <!-- Struktura danych Schema.org (JSON-LD) dla botów Google -->
   <script type="application/ld+json">
   {
