@@ -2089,6 +2089,7 @@ class CzytellaProvider with ChangeNotifier {
     if (previousEmail != null && previousEmail.isNotEmpty) {
       unawaited(PushNotificationService.instance.unregisterCurrentUser(previousEmail));
     }
+    await ApiService.clearAuthToken();
     _currentUser = null;
     _stopChatSse();
     _syncedConversationIds.clear();

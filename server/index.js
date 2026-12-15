@@ -64,14 +64,33 @@ const {
   resolveBaseUrl,
 } = require('./merchantFeed');
 const {
+  buildListingCanonicalUrl,
+  buildSitemapXml,
+  buildListingJsonLd,
+  injectSeoIntoHtml,
+} = require('./seo');
+const {
   buildReturnPolicyHtml,
 } = require('./returnPolicyPage');
 const {
   createChatbotRouter,
 } = require('./chatbot');
+const {
+  signAuthToken,
+  attachAuth,
+  requireAuth,
+  requireAdmin,
+  isOwnerOrAdmin,
+  createRateLimiter,
+  securityHeaders,
+  buildCorsOptions,
+} = require('./security');
 
 const app = express();
 const port = process.env.PORT || 8080;
+
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
 
 const stripeSecretKey = String(process.env.STRIPE_SECRET_KEY || '').trim();
 const stripePublishableKey = String(process.env.STRIPE_PUBLISHABLE_KEY || '').trim();
@@ -79,7 +98,30 @@ const stripeWebhookSecret = String(process.env.STRIPE_WEBHOOK_SECRET || '').trim
 const stripe = stripeSecretKey ? require('stripe')(stripeSecretKey) : null;
 const appBaseUrl = String(process.env.APP_BASE_URL || 'https://czytella.vercel.app').replace(/\/$/, '');
 
-app.use(cors());
+const authRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 25,
+  keyPrefix: 'auth',
+  message: 'Zbyt wiele prób logowania lub weryfikacji. Spróbuj ponownie za kilka minut.',
+});
+
+const accountSecurityRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  keyPrefix: 'acct-sec',
+  message: 'Zbyt wiele operacji bezpieczeństwa konta. Spróbuj ponownie za chwilę.',
+});
+
+const writeApiRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 120,
+  keyPrefix: 'api-write',
+  message: 'Zbyt wiele żądań w krótkim czasie. Zwolnij na chwilę.',
+});
+
+app.use(securityHeaders);
+app.use(cors(buildCorsOptions({ appBaseUrl })));
+app.use(attachAuth);
 
 // Stripe Webhook must receive raw body BEFORE express.json()
 app.post('/api/payments/webhook', express.raw({ type: 'application/json' }), async (req, res) => {
@@ -1572,7 +1614,7 @@ const uploadCoverMiddleware = multer({
 });
 
 // POST /api/uploads/cover - Upload book cover image to Firebase Storage
-app.post('/api/uploads/cover', (req, res) => {
+app.post('/api/uploads/cover', requireAuth(), writeApiRateLimiter, (req, res) => {
   uploadCoverMiddleware.single('file')(req, res, async (multerErr) => {
     if (multerErr) {
       if (multerErr.code === 'LIMIT_FILE_SIZE') {
@@ -1643,7 +1685,7 @@ app.post('/api/uploads/cover', (req, res) => {
 });
 
 // POST /api/listings
-app.post('/api/listings', async (req, res) => {
+app.post('/api/listings', requireAuth(), writeApiRateLimiter, async (req, res) => {
   const listing = req.body;
   if (!listing || !listing.id) {
     return res.status(400).json({ error: 'Invalid listing object' });
@@ -1782,9 +1824,17 @@ app.post('/api/listings', async (req, res) => {
 });
 
 // PUT /api/listings/:id
-app.put('/api/listings/:id', async (req, res) => {
+app.put('/api/listings/:id', requireAuth(), writeApiRateLimiter, async (req, res) => {
   const { id } = req.params;
   const listing = req.body;
+
+  const existingListing = await findListingById(id);
+  if (existingListing && !isOwnerOrAdmin(req, { userId: existingListing.sellerId })) {
+    return res.status(403).json({
+      error: 'Brak uprawnień do edycji tego ogłoszenia.',
+      code: 'FORBIDDEN',
+    });
+  }
 
   const bookPayload = (listing && listing.book) || {};
   const modResult = moderatePayload(
@@ -1879,8 +1929,15 @@ app.put('/api/listings/:id', async (req, res) => {
 });
 
 // DELETE /api/listings/:id
-app.delete('/api/listings/:id', async (req, res) => {
+app.delete('/api/listings/:id', requireAuth(), writeApiRateLimiter, async (req, res) => {
   const { id } = req.params;
+  const existingListing = await findListingById(id);
+  if (existingListing && !isOwnerOrAdmin(req, { userId: existingListing.sellerId })) {
+    return res.status(403).json({
+      error: 'Brak uprawnień do usunięcia tego ogłoszenia.',
+      code: 'FORBIDDEN',
+    });
+  }
   if (pool) {
     try {
       await pool.query('DELETE FROM listing_favorites WHERE listing_id = $1', [id]);
@@ -1935,7 +1992,7 @@ app.get('/api/listings/:id/bids', async (req, res) => {
 });
 
 // POST /api/listings/:id/bids
-app.post('/api/listings/:id/bids', async (req, res) => {
+app.post('/api/listings/:id/bids', requireAuth(), writeApiRateLimiter, async (req, res) => {
   const { id } = req.params;
   const { bidderId, bidderName, amount } = req.body || {};
 
@@ -2122,7 +2179,7 @@ app.post('/api/listings/:id/view', async (req, res) => {
 });
 
 // POST /api/listings/:id/favorite
-app.post('/api/listings/:id/favorite', async (req, res) => {
+app.post('/api/listings/:id/favorite', requireAuth(), writeApiRateLimiter, async (req, res) => {
   const { id } = req.params;
   const userId = (req.body?.userId || '').toString().trim();
   if (!userId) {
@@ -2176,7 +2233,7 @@ app.get('/googleaf4f33ce5f01eea5.html', (req, res) => {
 // ── Auth & Email Verification API ─────────────────────────────────────────────
 
 // POST /api/auth/register
-app.post('/api/auth/register', async (req, res) => {
+app.post('/api/auth/register', authRateLimiter, async (req, res) => {
   const { name, email, password, city, bio } = req.body || {};
   const cleanEmail = (email || '').trim().toLowerCase();
   const cleanName = (name || '').trim();
@@ -2407,7 +2464,8 @@ async function handleVerifyEmail(email, code) {
         [JSON.stringify(verifiedUser), cleanEmail]
       );
 
-      return { status: 200, body: { success: true, user: verifiedUser } };
+      const token = signAuthToken(verifiedUser);
+      return { status: 200, body: { success: true, user: verifiedUser, token } };
     } catch (err) {
       console.error('Error verifying user in DB:', err.message);
       return { status: 500, body: { error: 'Błąd serwera podczas weryfikacji.' } };
@@ -2437,11 +2495,13 @@ async function handleVerifyEmail(email, code) {
   user.isVerified = true;
   user.verificationCode = null;
   user.verificationExpiresAt = null;
-  return { status: 200, body: { success: true, user: sanitizeUserProfile(user) } };
+  const safeVerifiedUser = sanitizeUserProfile(user);
+  const token = signAuthToken(safeVerifiedUser);
+  return { status: 200, body: { success: true, user: safeVerifiedUser, token } };
 }
 
 // POST /api/auth/verify
-app.post('/api/auth/verify', async (req, res) => {
+app.post('/api/auth/verify', authRateLimiter, async (req, res) => {
   const { email, code } = req.body || {};
   const result = await handleVerifyEmail(email, code);
   res.status(result.status).json(result.body);
@@ -2483,7 +2543,7 @@ app.get('/api/auth/verify', async (req, res) => {
 });
 
 // POST /api/auth/resend-code
-app.post('/api/auth/resend-code', async (req, res) => {
+app.post('/api/auth/resend-code', authRateLimiter, async (req, res) => {
   const cleanEmail = ((req.body && req.body.email) || '').trim().toLowerCase();
   if (!isValidEmail(cleanEmail)) {
     return res.status(400).json({ error: 'Podaj poprawny adres e-mail.' });
@@ -2596,7 +2656,7 @@ async function recordLoginHistory({ userId, email, req, status = 'success' }) {
 }
 
 // POST /api/auth/login
-app.post('/api/auth/login', async (req, res) => {
+app.post('/api/auth/login', authRateLimiter, async (req, res) => {
   const { email, password, totpCode } = req.body || {};
   const cleanEmail = (email || '').trim().toLowerCase();
 
@@ -2680,7 +2740,8 @@ app.post('/api/auth/login', async (req, res) => {
 
       await recordLoginHistory({ userId: row.id, email: cleanEmail, req, status: 'success' });
 
-      return res.json({ success: true, user: userJson });
+      const token = signAuthToken(userJson);
+      return res.json({ success: true, user: userJson, token });
     } catch (err) {
       console.error('Error logging in user:', err.message);
       return res.status(500).json({ error: 'Błąd serwera podczas logowania.' });
@@ -2729,20 +2790,22 @@ app.post('/api/auth/login', async (req, res) => {
 
   await recordLoginHistory({ userId: user.id, email: cleanEmail, req, status: 'success' });
 
+  const loggedInUser = sanitizeUserProfile({
+    ...user,
+    isAdmin: isSuperAdminEmail || !!user.isAdmin,
+    isBlocked: isSuperAdminEmail ? false : !!user.isBlocked,
+    isVerified: true,
+    twoFactorEnabled: !!user.twoFactorEnabled,
+  });
   return res.json({
     success: true,
-    user: sanitizeUserProfile({
-      ...user,
-      isAdmin: isSuperAdminEmail || !!user.isAdmin,
-      isBlocked: isSuperAdminEmail ? false : !!user.isBlocked,
-      isVerified: true,
-      twoFactorEnabled: !!user.twoFactorEnabled,
-    }),
+    user: loggedInUser,
+    token: signAuthToken(loggedInUser),
   });
 });
 
 // POST /api/auth/forgot-password
-app.post('/api/auth/forgot-password', async (req, res) => {
+app.post('/api/auth/forgot-password', authRateLimiter, async (req, res) => {
   const cleanEmail = ((req.body && req.body.email) || '').trim().toLowerCase();
   if (!isValidEmail(cleanEmail)) {
     return res.status(400).json({ error: 'Podaj poprawny adres e-mail.' });
@@ -2824,7 +2887,7 @@ app.post('/api/auth/forgot-password', async (req, res) => {
 });
 
 // POST /api/auth/reset-password
-app.post('/api/auth/reset-password', async (req, res) => {
+app.post('/api/auth/reset-password', authRateLimiter, async (req, res) => {
   const { email, code, newPassword } = req.body || {};
   const cleanEmail = (email || '').trim().toLowerCase();
   const cleanCode = (code || '').trim();
@@ -2943,7 +3006,7 @@ app.post('/api/auth/reset-password', async (req, res) => {
 });
 
 // POST /api/auth/change-password
-app.post('/api/auth/change-password', async (req, res) => {
+app.post('/api/auth/change-password', requireAuth(), accountSecurityRateLimiter, async (req, res) => {
   const { email, currentPassword, newPassword } = req.body || {};
   const cleanEmail = (email || '').trim().toLowerCase();
 
@@ -3015,7 +3078,7 @@ app.post('/api/auth/change-password', async (req, res) => {
 });
 
 // POST /api/auth/2fa/setup
-app.post('/api/auth/2fa/setup', async (req, res) => {
+app.post('/api/auth/2fa/setup', requireAuth(), accountSecurityRateLimiter, async (req, res) => {
   const { email, password } = req.body || {};
   const cleanEmail = (email || '').trim().toLowerCase();
 
@@ -3078,7 +3141,7 @@ app.post('/api/auth/2fa/setup', async (req, res) => {
 });
 
 // POST /api/auth/2fa/enable
-app.post('/api/auth/2fa/enable', async (req, res) => {
+app.post('/api/auth/2fa/enable', requireAuth(), accountSecurityRateLimiter, async (req, res) => {
   const { email, code } = req.body || {};
   const cleanEmail = (email || '').trim().toLowerCase();
   const cleanCode = String(code || '').trim();
@@ -3174,7 +3237,7 @@ app.post('/api/auth/2fa/enable', async (req, res) => {
 });
 
 // POST /api/auth/2fa/disable
-app.post('/api/auth/2fa/disable', async (req, res) => {
+app.post('/api/auth/2fa/disable', requireAuth(), accountSecurityRateLimiter, async (req, res) => {
   const { email, password, code } = req.body || {};
   const cleanEmail = (email || '').trim().toLowerCase();
   const cleanCode = String(code || '').trim();
@@ -3275,10 +3338,13 @@ app.post('/api/auth/2fa/disable', async (req, res) => {
 });
 
 // GET /api/auth/login-history
-app.get('/api/auth/login-history', async (req, res) => {
+app.get('/api/auth/login-history', requireAuth(), async (req, res) => {
   const cleanEmail = String((req.query && req.query.email) || '').trim().toLowerCase();
   if (!isValidEmail(cleanEmail)) {
     return res.status(400).json({ error: 'Podaj poprawny adres e-mail.' });
+  }
+  if (!isOwnerOrAdmin(req, { email: cleanEmail })) {
+    return res.status(403).json({ error: 'Brak uprawnień do historii logowania tego konta.', code: 'FORBIDDEN' });
   }
   const rawLimit = Number.parseInt(String((req.query && req.query.limit) || '20'), 10);
   const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 50) : 20;
@@ -3355,10 +3421,16 @@ app.get('/api/users/:email', async (req, res) => {
 });
 
 // POST /api/users (upsert profile)
-app.post('/api/users', async (req, res) => {
+app.post('/api/users', requireAuth(), writeApiRateLimiter, async (req, res) => {
   const profile = req.body;
   if (!profile || !profile.email || !profile.name) {
     return res.status(400).json({ error: 'Missing required user profile fields (email, name)' });
+  }
+  if (!isOwnerOrAdmin(req, { userId: profile.id, email: profile.email })) {
+    return res.status(403).json({
+      error: 'Brak uprawnień do edycji cudzego profilu.',
+      code: 'FORBIDDEN',
+    });
   }
 
   const userModResult = moderatePayload(
@@ -3399,8 +3471,8 @@ app.post('/api/users', async (req, res) => {
   const rating = profile.rating || 5.0;
   const completedExchanges = profile.completedExchanges || 0;
   const isSuperAdminEmail = checkIsSuperAdminEmail(email);
-  const isAdmin = isSuperAdminEmail || !!profile.isAdmin;
-  const isBlocked = isSuperAdminEmail ? false : !!profile.isBlocked;
+  const isAdmin = isSuperAdminEmail || (req.auth.isAdmin && !!profile.isAdmin);
+  const isBlocked = isSuperAdminEmail ? false : (req.auth.isAdmin ? !!profile.isBlocked : false);
 
   const normalizedProfile = sanitizeUserProfile({
     ...profile,
@@ -3509,7 +3581,7 @@ app.post('/api/users', async (req, res) => {
 // ── Admin API Endpoints ────────────────────────────────────────────────────────
 
 // GET /api/admin/stats
-app.get('/api/admin/stats', async (req, res) => {
+app.get('/api/admin/stats', requireAdmin, async (req, res) => {
   if (pool) {
     try {
       const listingsRes = await pool.query(`
@@ -3602,7 +3674,7 @@ app.get('/api/admin/stats', async (req, res) => {
 });
 
 // GET /api/admin/users
-app.get('/api/admin/users', async (req, res) => {
+app.get('/api/admin/users', requireAdmin, async (req, res) => {
   if (pool) {
     try {
       const { rows } = await pool.query(`
@@ -3659,7 +3731,7 @@ app.get('/api/admin/users', async (req, res) => {
 });
 
 // POST /api/admin/users/:email/toggle-block
-app.post('/api/admin/users/:email/toggle-block', async (req, res) => {
+app.post('/api/admin/users/:email/toggle-block', requireAdmin, async (req, res) => {
   const targetEmail = decodeURIComponent(req.params.email).toLowerCase().trim();
   if (checkIsSuperAdminEmail(targetEmail)) {
     return res.status(400).json({ error: 'Nie można zablokować głównego konta administratora.' });
@@ -3697,7 +3769,7 @@ app.post('/api/admin/users/:email/toggle-block', async (req, res) => {
 });
 
 // DELETE /api/admin/users/:email
-app.delete('/api/admin/users/:email', async (req, res) => {
+app.delete('/api/admin/users/:email', requireAdmin, async (req, res) => {
   const targetEmail = decodeURIComponent(req.params.email).toLowerCase().trim();
   if (checkIsSuperAdminEmail(targetEmail)) {
     return res.status(400).json({ error: 'Nie można usunąć głównego konta administratora.' });
@@ -3754,7 +3826,7 @@ app.delete('/api/admin/users/:email', async (req, res) => {
 });
 
 // DELETE /api/admin/listings/:id
-app.delete('/api/admin/listings/:id', async (req, res) => {
+app.delete('/api/admin/listings/:id', requireAdmin, async (req, res) => {
   const { id } = req.params;
   if (pool) {
     try {
@@ -3772,7 +3844,7 @@ app.delete('/api/admin/listings/:id', async (req, res) => {
 // ── Admin Moderation (Reviews & Book Discussion Comments) ───────────────────
 
 // GET /api/admin/moderation
-app.get('/api/admin/moderation', async (req, res) => {
+app.get('/api/admin/moderation', requireAdmin, async (req, res) => {
   try {
     if (pool) {
       const [reviewsRes, commentsRes] = await Promise.all([
@@ -3869,7 +3941,7 @@ app.get('/api/admin/moderation', async (req, res) => {
 });
 
 // DELETE /api/admin/moderation/reviews/:id
-app.delete('/api/admin/moderation/reviews/:id', async (req, res) => {
+app.delete('/api/admin/moderation/reviews/:id', requireAdmin, async (req, res) => {
   const { id } = req.params;
   try {
     if (pool) {
@@ -3914,7 +3986,7 @@ app.delete('/api/admin/moderation/reviews/:id', async (req, res) => {
 });
 
 // DELETE /api/admin/moderation/comments/:id
-app.delete('/api/admin/moderation/comments/:id', async (req, res) => {
+app.delete('/api/admin/moderation/comments/:id', requireAdmin, async (req, res) => {
   const { id } = req.params;
   try {
     if (pool) {
@@ -3937,7 +4009,7 @@ app.delete('/api/admin/moderation/comments/:id', async (req, res) => {
 // ── Fraud & Irregularity Reports Endpoints ──────────────────────────────────
 
 // POST /api/reports
-app.post('/api/reports', async (req, res) => {
+app.post('/api/reports', requireAuth(), writeApiRateLimiter, async (req, res) => {
   const targetType = String(req.body?.targetType || 'other').trim();
   const targetId = String(req.body?.targetId || '').trim();
   const targetLabel = String(req.body?.targetLabel || '').trim();
@@ -4037,7 +4109,7 @@ app.post('/api/reports', async (req, res) => {
 });
 
 // GET /api/admin/reports
-app.get('/api/admin/reports', async (req, res) => {
+app.get('/api/admin/reports', requireAdmin, async (req, res) => {
   try {
     if (pool) {
       const { rows } = await pool.query(
@@ -4081,7 +4153,7 @@ app.get('/api/admin/reports', async (req, res) => {
 });
 
 // PATCH /api/admin/reports/:id
-app.patch('/api/admin/reports/:id', async (req, res) => {
+app.patch('/api/admin/reports/:id', requireAdmin, async (req, res) => {
   const { id } = req.params;
   const status = String(req.body?.status || '').trim();
   const adminNote = String(req.body?.adminNote || '').trim();
@@ -4145,7 +4217,7 @@ app.patch('/api/admin/reports/:id', async (req, res) => {
 // ── Notifications API Endpoints ────────────────────────────────────────────────
 
 // POST /api/admin/notifications (send to all users or specific user)
-app.post('/api/admin/notifications', async (req, res) => {
+app.post('/api/admin/notifications', requireAdmin, async (req, res) => {
   const { targetEmail, title, message, type, senderEmail } = req.body || {};
   const cleanTitle = String(title || '').trim();
   const cleanMessage = String(message || '').trim();
@@ -4230,7 +4302,7 @@ app.post('/api/admin/notifications', async (req, res) => {
 });
 
 // GET /api/admin/notifications (admin history)
-app.get('/api/admin/notifications', async (req, res) => {
+app.get('/api/admin/notifications', requireAdmin, async (req, res) => {
   if (pool) {
     try {
       const { rows } = await pool.query(
@@ -4257,7 +4329,7 @@ app.get('/api/admin/notifications', async (req, res) => {
 });
 
 // DELETE /api/admin/notifications/:id
-app.delete('/api/admin/notifications/:id', async (req, res) => {
+app.delete('/api/admin/notifications/:id', requireAdmin, async (req, res) => {
   const { id } = req.params;
   if (pool) {
     try {
@@ -4274,7 +4346,7 @@ app.delete('/api/admin/notifications/:id', async (req, res) => {
 });
 
 // GET /api/notifications?email=...
-app.get('/api/notifications', async (req, res) => {
+app.get('/api/notifications', requireAuth(), async (req, res) => {
   const cleanEmail = String(req.query.email || '').trim().toLowerCase();
 
   if (pool) {
@@ -4328,7 +4400,7 @@ app.get('/api/notifications', async (req, res) => {
 });
 
 // POST /api/notifications/:id/read
-app.post('/api/notifications/:id/read', async (req, res) => {
+app.post('/api/notifications/:id/read', requireAuth(), async (req, res) => {
   const { id } = req.params;
   const cleanEmail = String((req.body && req.body.email) || '').trim().toLowerCase();
   if (!cleanEmail) {
@@ -4358,7 +4430,7 @@ app.post('/api/notifications/:id/read', async (req, res) => {
 });
 
 // POST /api/notifications/read-all
-app.post('/api/notifications/read-all', async (req, res) => {
+app.post('/api/notifications/read-all', requireAuth(), async (req, res) => {
   const cleanEmail = String((req.body && req.body.email) || '').trim().toLowerCase();
   if (!cleanEmail) {
     return res.status(400).json({ error: 'Wymagany adres e-mail użytkownika.' });
@@ -4462,7 +4534,7 @@ async function dispatchPushNotification({
 }
 
 // POST /api/push/register
-app.post('/api/push/register', async (req, res) => {
+app.post('/api/push/register', requireAuth(), async (req, res) => {
   const { email, token, platform } = req.body || {};
   const cleanEmail = String(email || '').trim().toLowerCase();
   const cleanToken = String(token || '').trim();
@@ -4500,7 +4572,7 @@ app.post('/api/push/register', async (req, res) => {
 });
 
 // POST /api/push/unregister
-app.post('/api/push/unregister', async (req, res) => {
+app.post('/api/push/unregister', requireAuth(), async (req, res) => {
   const { token, email } = req.body || {};
   const cleanToken = String(token || '').trim();
   const cleanEmail = String(email || '').trim().toLowerCase();
@@ -4616,7 +4688,7 @@ function mapOrderRow(r) {
 }
 
 // GET /api/orders?buyerId=...&email=...&sellerId=...
-app.get('/api/orders', async (req, res) => {
+app.get('/api/orders', requireAuth(), async (req, res) => {
   const buyerId = String(req.query.buyerId || '').trim();
   const buyerEmail = String(req.query.email || '').trim().toLowerCase();
   const sellerId = String(req.query.sellerId || '').trim();
@@ -4666,7 +4738,7 @@ app.get('/api/orders', async (req, res) => {
 });
 
 // POST /api/orders
-app.post('/api/orders', async (req, res) => {
+app.post('/api/orders', requireAuth(), writeApiRateLimiter, async (req, res) => {
   const {
     buyerId,
     buyerEmail,
@@ -5186,7 +5258,7 @@ app.get('/api/payments/embedded-checkout', (req, res) => {
 });
 
 // POST /api/orders/:id/verify-stripe — checks Stripe session status immediately after Embedded Checkout completes
-app.post('/api/orders/:id/verify-stripe', async (req, res) => {
+app.post('/api/orders/:id/verify-stripe', requireAuth(), async (req, res) => {
   if (!stripe) {
     return res.status(503).json({ error: 'Stripe nie jest skonfigurowany na serwerze.' });
   }
@@ -5244,7 +5316,7 @@ app.post('/api/orders/:id/verify-stripe', async (req, res) => {
 });
 
 // POST /api/orders/:id/resume-payment
-app.post('/api/orders/:id/resume-payment', async (req, res) => {
+app.post('/api/orders/:id/resume-payment', requireAuth(), writeApiRateLimiter, async (req, res) => {
   if (!stripe) {
     return res.status(503).json({
       error: 'Płatności online (Stripe) nie są skonfigurowane na serwerze.',
@@ -5327,7 +5399,7 @@ app.post('/api/orders/:id/resume-payment', async (req, res) => {
 });
 
 // POST /api/orders/:id/advance-delivery
-app.post('/api/orders/:id/advance-delivery', async (req, res) => {
+app.post('/api/orders/:id/advance-delivery', requireAuth(), writeApiRateLimiter, async (req, res) => {
   const orderId = String(req.params.id || '').trim();
   try {
     const order = await findOrderById(orderId);
@@ -5417,7 +5489,7 @@ app.post('/api/orders/:id/advance-delivery', async (req, res) => {
 });
 
 // POST /api/orders/:id/generate-label
-app.post('/api/orders/:id/generate-label', async (req, res) => {
+app.post('/api/orders/:id/generate-label', requireAuth(), writeApiRateLimiter, async (req, res) => {
   const orderId = String(req.params.id || '').trim();
   try {
     const order = await findOrderById(orderId);
@@ -5481,7 +5553,7 @@ app.post('/api/orders/:id/generate-label', async (req, res) => {
 });
 
 // GET /api/orders/:id/label?format=A6|A4 (downloads official PDF label from InPost ShipX)
-app.get('/api/orders/:id/label', async (req, res) => {
+app.get('/api/orders/:id/label', requireAuth({ allowQueryToken: true }), async (req, res) => {
   const orderId = String(req.params.id || '').trim();
   try {
     const order = await findOrderById(orderId);
@@ -5507,7 +5579,7 @@ app.get('/api/orders/:id/label', async (req, res) => {
 });
 
 // GET /api/orders/:id/inpost-status (syncs tracking number & delivery status from InPost ShipX)
-app.get('/api/orders/:id/inpost-status', async (req, res) => {
+app.get('/api/orders/:id/inpost-status', requireAuth(), async (req, res) => {
   const orderId = String(req.params.id || '').trim();
   try {
     const order = await findOrderById(orderId);
@@ -5632,7 +5704,7 @@ app.get('/api/inpost/points', async (req, res) => {
 });
 
 // POST /api/orders/:id/confirm-receipt
-app.post('/api/orders/:id/confirm-receipt', async (req, res) => {
+app.post('/api/orders/:id/confirm-receipt', requireAuth(), writeApiRateLimiter, async (req, res) => {
   const orderId = String(req.params.id || '').trim();
   try {
     const order = await findOrderById(orderId);
@@ -5722,7 +5794,7 @@ app.post('/api/orders/:id/confirm-receipt', async (req, res) => {
 });
 
 // POST /api/orders/:id/report-issue
-app.post('/api/orders/:id/report-issue', async (req, res) => {
+app.post('/api/orders/:id/report-issue', requireAuth(), writeApiRateLimiter, async (req, res) => {
   const orderId = String(req.params.id || '').trim();
   const reason = String(req.body?.reason || '').trim();
   const description = String(req.body?.description || '').trim();
@@ -5774,7 +5846,7 @@ app.post('/api/orders/:id/report-issue', async (req, res) => {
 });
 
 // POST /api/orders/:id/request-return
-app.post('/api/orders/:id/request-return', async (req, res) => {
+app.post('/api/orders/:id/request-return', requireAuth(), writeApiRateLimiter, async (req, res) => {
   const orderId = String(req.params.id || '').trim();
   const type = req.body?.type === 'complaint' ? 'complaint' : 'return';
   const reason = String(req.body?.reason || '').trim();
@@ -5835,7 +5907,7 @@ app.post('/api/orders/:id/request-return', async (req, res) => {
 });
 
 // POST /api/orders/:id/manage-return
-app.post('/api/orders/:id/manage-return', async (req, res) => {
+app.post('/api/orders/:id/manage-return', requireAuth(), writeApiRateLimiter, async (req, res) => {
   const orderId = String(req.params.id || '').trim();
   const action = String(req.body?.action || '').trim();
   const note = String(req.body?.note || '').trim();
@@ -5946,7 +6018,7 @@ app.post('/api/orders/:id/manage-return', async (req, res) => {
 });
 
 // POST /api/orders/clear-seller — ukrycie/wyczyszczenie sekcji w panelu sprzedawcy
-app.post('/api/orders/clear-seller', async (req, res) => {
+app.post('/api/orders/clear-seller', requireAuth(), writeApiRateLimiter, async (req, res) => {
   const sellerId = String(req.body?.sellerId || '').trim();
   const scope = String(req.body?.scope || '').trim();
   if (!sellerId) {
@@ -6071,7 +6143,7 @@ async function notifySellerFollowers(listing) {
 }
 
 // GET /api/sellers/following?userId=...
-app.get('/api/sellers/following', async (req, res) => {
+app.get('/api/sellers/following', requireAuth(), async (req, res) => {
   const userId = String(req.query.userId || '').trim();
   if (!userId) {
     return res.status(400).json({ error: 'Brak identyfikatora użytkownika.' });
@@ -6155,7 +6227,7 @@ app.get('/api/sellers/:sellerId/follow-status', async (req, res) => {
 });
 
 // POST /api/sellers/:sellerId/follow
-app.post('/api/sellers/:sellerId/follow', async (req, res) => {
+app.post('/api/sellers/:sellerId/follow', requireAuth(), writeApiRateLimiter, async (req, res) => {
   const sellerId = String(req.params.sellerId || '').trim();
   const userId = String(req.body?.userId || '').trim();
   const userEmail = String(req.body?.userEmail || '').trim().toLowerCase();
@@ -6293,7 +6365,7 @@ app.get('/api/sellers/:sellerId/reviews', async (req, res) => {
 });
 
 // POST /api/sellers/:sellerId/reviews — dodanie lub aktualizacja oceny i komentarza (tylko zarejestrowani użytkownicy)
-app.post('/api/sellers/:sellerId/reviews', async (req, res) => {
+app.post('/api/sellers/:sellerId/reviews', requireAuth(), writeApiRateLimiter, async (req, res) => {
   const sellerId = String(req.params.sellerId || '').trim();
   const reviewerId = String(req.body?.reviewerId || '').trim();
   const reviewerEmail = String(req.body?.reviewerEmail || '').trim().toLowerCase();
@@ -6669,7 +6741,7 @@ app.get('/api/books/discussions', async (req, res) => {
 });
 
 // POST /api/books/discussions
-app.post('/api/books/discussions', async (req, res) => {
+app.post('/api/books/discussions', requireAuth(), writeApiRateLimiter, async (req, res) => {
   const bookKey = String(req.body?.bookKey || '').trim();
   const bookTitle = String(req.body?.bookTitle || '').trim();
   const bookAuthor = String(req.body?.bookAuthor || '').trim();
@@ -6818,7 +6890,7 @@ app.post('/api/books/discussions', async (req, res) => {
 });
 
 // POST /api/books/discussions/:commentId/like
-app.post('/api/books/discussions/:commentId/like', async (req, res) => {
+app.post('/api/books/discussions/:commentId/like', requireAuth(), writeApiRateLimiter, async (req, res) => {
   const commentId = String(req.params.commentId || '').trim();
   const userId = String(req.body?.userId || '').trim();
   if (!commentId || !userId) {
@@ -6874,7 +6946,7 @@ app.post('/api/books/discussions/:commentId/like', async (req, res) => {
 });
 
 // DELETE /api/books/discussions/:commentId?userId=...&userEmail=...
-app.delete('/api/books/discussions/:commentId', async (req, res) => {
+app.delete('/api/books/discussions/:commentId', requireAuth(), writeApiRateLimiter, async (req, res) => {
   const commentId = String(req.params.commentId || '').trim();
   const userId = String(req.query.userId || req.body?.userId || '').trim();
   const userEmail = String(req.query.userEmail || req.body?.userEmail || '').trim().toLowerCase();
@@ -7159,7 +7231,7 @@ app.get('/api/rankings/readers', async (req, res) => {
 // ── Stripe Connect Seller Onboarding Endpoints ────────────────────────────────
 
 // POST /api/payments/connect/onboard
-app.post('/api/payments/connect/onboard', async (req, res) => {
+app.post('/api/payments/connect/onboard', requireAuth(), writeApiRateLimiter, async (req, res) => {
   if (!stripe) {
     return res.status(503).json({
       error: 'Stripe Connect nie jest jeszcze skonfigurowany (brak STRIPE_SECRET_KEY na serwerze).',
@@ -7238,7 +7310,7 @@ app.post('/api/payments/connect/onboard', async (req, res) => {
 });
 
 // GET /api/payments/connect/status?userId=...&email=...
-app.get('/api/payments/connect/status', async (req, res) => {
+app.get('/api/payments/connect/status', requireAuth(), async (req, res) => {
   const userId = String(req.query.userId || '').trim();
   const email = String(req.query.email || '').trim().toLowerCase();
   if (!stripe) {
@@ -7325,7 +7397,7 @@ function sendChatSseEvent(userIds, eventName, payload) {
 }
 
 // GET /api/conversations/stream?userId=... (Server-Sent Events for real-time chat)
-app.get('/api/conversations/stream', (req, res) => {
+app.get('/api/conversations/stream', requireAuth({ allowQueryToken: true }), (req, res) => {
   const userId = String(req.query.userId || '').trim();
   if (!userId) {
     return res.status(400).json({ error: 'Missing userId query parameter' });
@@ -7400,7 +7472,7 @@ function formatConversationForUser(conv, messages, userId, avatarByUserId = {}) 
 }
 
 // GET /api/conversations?userId=...
-app.get('/api/conversations', async (req, res) => {
+app.get('/api/conversations', requireAuth(), async (req, res) => {
   const userId = String(req.query.userId || '').trim();
   if (!userId) {
     return res.status(400).json({ error: 'Missing userId query parameter' });
@@ -7469,7 +7541,7 @@ app.get('/api/conversations', async (req, res) => {
 });
 
 // POST /api/conversations
-app.post('/api/conversations', async (req, res) => {
+app.post('/api/conversations', requireAuth(), writeApiRateLimiter, async (req, res) => {
   const body = req.body || {};
   const {
     id,
@@ -7599,7 +7671,7 @@ app.post('/api/conversations', async (req, res) => {
 });
 
 // POST /api/conversations/:id/messages
-app.post('/api/conversations/:id/messages', async (req, res) => {
+app.post('/api/conversations/:id/messages', requireAuth(), writeApiRateLimiter, async (req, res) => {
   const convId = req.params.id;
   const { id, senderId, senderName, text, proposal, timestamp } = req.body || {};
 
@@ -7745,7 +7817,7 @@ app.post('/api/conversations/:id/messages', async (req, res) => {
 });
 
 // POST /api/conversations/:id/read
-app.post('/api/conversations/:id/read', async (req, res) => {
+app.post('/api/conversations/:id/read', requireAuth(), async (req, res) => {
   const convId = req.params.id;
   const userId = String((req.body && req.body.userId) || '').trim();
   if (!userId) {
@@ -7809,7 +7881,7 @@ app.post('/api/conversations/:id/read', async (req, res) => {
 });
 
 // PATCH /api/conversations/:id/proposals/:proposalId
-app.patch('/api/conversations/:id/proposals/:proposalId', async (req, res) => {
+app.patch('/api/conversations/:id/proposals/:proposalId', requireAuth(), writeApiRateLimiter, async (req, res) => {
   const { id: convId, proposalId } = req.params;
   const { status } = req.body || {};
   if (!['pending', 'accepted', 'declined'].includes(status)) {
@@ -7861,7 +7933,7 @@ app.patch('/api/conversations/:id/proposals/:proposalId', async (req, res) => {
 });
 
 // DELETE /api/conversations/:id
-app.delete('/api/conversations/:id', async (req, res) => {
+app.delete('/api/conversations/:id', requireAuth(), writeApiRateLimiter, async (req, res) => {
   const convId = req.params.id;
   if (pool) {
     try {
@@ -8004,6 +8076,43 @@ app.use('/api/ai', createChatbotRouter({
   extractClientIp,
 }));
 
+// GET /sitemap.xml (dynamic XML sitemap with active listings for SEO)
+app.get('/sitemap.xml', async (req, res) => {
+  try {
+    const baseUrl = resolveBaseUrl(req, 'https://czytella.pl');
+    let listings = [];
+    if (pool) {
+      const { rows } = await pool.query(
+        `SELECT id, raw_json, created_at
+         FROM listings
+         WHERE COALESCE(is_sold, false) = false
+         ORDER BY created_at DESC
+         LIMIT 45000`
+      );
+      listings = rows
+        .map((r) => {
+          const raw = r.raw_json || {};
+          return {
+            ...raw,
+            id: raw.id || r.id,
+            createdAt: raw.createdAt || r.created_at,
+          };
+        })
+        .filter((l) => l && l.id);
+    } else {
+      listings = inMemoryListings.filter((l) => l && !l.isSold);
+    }
+
+    const xml = buildSitemapXml(listings, { baseUrl });
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=1800');
+    return res.send(xml);
+  } catch (err) {
+    console.error('Error generating dynamic sitemap.xml:', err.message);
+    return res.status(500).type('text/plain').send('Failed to generate sitemap');
+  }
+});
+
 // Serve static compiled assets (.js, .wasm, icons, css, etc.)
 // index: false ensures root '/' and SPA URLs reach our dynamic handler below
 app.use(express.static(publicPath, {
@@ -8041,12 +8150,8 @@ app.get('*', async (req, res) => {
   if (listingId) {
     const listing = await findListingById(listingId);
     if (listing) {
-      const forwardedProto = req.headers['x-forwarded-proto'];
-      const protocol = forwardedProto ? forwardedProto.split(',')[0].trim() : (req.secure ? 'https' : 'http');
-      const forwardedHost = req.headers['x-forwarded-host'];
-      const host = forwardedHost ? forwardedHost.split(',')[0].trim() : (req.get('host') || 'czytella.pl');
-      const baseUrl = host.includes('railway.app') ? 'https://czytella.pl' : `${protocol}://${host}`;
-      const pageUrl = `${baseUrl}/?listing=${encodeURIComponent(listing.id)}`;
+      const baseUrl = resolveBaseUrl(req, 'https://czytella.pl');
+      const pageUrl = buildListingCanonicalUrl(listing.id, baseUrl);
 
       let effectiveCoverUrl = listing.coverUrl ? listing.coverUrl.trim() : '';
       if (effectiveCoverUrl.startsWith('data:image/') || effectiveCoverUrl.startsWith('http') || effectiveCoverUrl.startsWith('//')) {
@@ -8078,11 +8183,22 @@ app.get('*', async (req, res) => {
       const title = `📚 ${listing.title} – ${listing.author} | Czytella`;
       const description = `${typeText} • Lokalizacja: ${locText} • Stan: ${conditionText}. Kliknij, aby przejść do ogłoszenia w aplikacji Czytella!`;
 
-      const injectedHtml = injectOpenGraphTags(rawHtml, {
+      const ogHtml = injectOpenGraphTags(rawHtml, {
         title,
         description,
         imageUrl: effectiveCoverUrl,
         pageUrl
+      });
+
+      const jsonLd = buildListingJsonLd(listing, {
+        baseUrl,
+        pageUrl,
+        imageUrl: effectiveCoverUrl,
+      });
+
+      const injectedHtml = injectSeoIntoHtml(ogHtml, {
+        canonicalUrl: pageUrl,
+        jsonLd,
       });
 
       res.setHeader('Content-Type', 'text/html; charset=utf-8');

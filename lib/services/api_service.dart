@@ -81,27 +81,72 @@ class AiChatResult {
   });
 }
 
+class _AuthenticatedHttpClient extends http.BaseClient {
+  final http.Client _inner = http.Client();
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) {
+    final token = ApiService.authToken;
+    if (token != null &&
+        token.isNotEmpty &&
+        !request.headers.containsKey('Authorization')) {
+      request.headers['Authorization'] = 'Bearer $token';
+    }
+    return _inner.send(request);
+  }
+}
+
 class ApiService {
   static const String _defaultProductionUrl =
       'https://czytella-production.up.railway.app';
   static const String _prefApiUrlKey = 'czytella_backend_api_url';
-  
+  static const String _prefAuthTokenKey = 'czytella_auth_token';
+
   // Default Railway production URL
   static String _baseUrl = _defaultProductionUrl;
+  static String? _authToken;
+  static final _AuthenticatedHttpClient _http = _AuthenticatedHttpClient();
 
   @visibleForTesting
   static http.Client? testHttpClient;
 
+  static String? get authToken => _authToken;
+
+  static Future<void> setAuthToken(String? token) async {
+    final clean = token?.trim();
+    _authToken = (clean != null && clean.isNotEmpty) ? clean : null;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (_authToken != null) {
+        await prefs.setString(_prefAuthTokenKey, _authToken!);
+      } else {
+        await prefs.remove(_prefAuthTokenKey);
+      }
+    } catch (e) {
+      debugPrint('ApiService.setAuthToken error: $e');
+    }
+  }
+
+  static Future<void> clearAuthToken() => setAuthToken(null);
+
+  static Map<String, String> _authHeaders({bool jsonContent = false}) {
+    return {
+      if (jsonContent) 'Content-Type': 'application/json; charset=utf-8',
+      if (_authToken != null && _authToken!.isNotEmpty)
+        'Authorization': 'Bearer $_authToken',
+    };
+  }
+
   static Future<http.Response> _postJson(Uri uri, Map<String, dynamic> body) {
     final client = testHttpClient;
-    final headers = {'Content-Type': 'application/json; charset=utf-8'};
+    final headers = _authHeaders(jsonContent: true);
     final encoded = json.encode(body);
     if (client != null) {
       return client
           .post(uri, headers: headers, body: encoded)
           .timeout(const Duration(seconds: 8));
     }
-    return http
+    return _http
         .post(uri, headers: headers, body: encoded)
         .timeout(const Duration(seconds: 8));
   }
@@ -122,6 +167,9 @@ class ApiService {
       } else {
         _baseUrl = _defaultProductionUrl;
       }
+      final savedToken = prefs.getString(_prefAuthTokenKey);
+      _authToken =
+          (savedToken != null && savedToken.trim().isNotEmpty) ? savedToken.trim() : null;
     } catch (e) {
       debugPrint('Error loading API URL: $e');
     }
@@ -180,7 +228,7 @@ class ApiService {
   static Future<Map<String, dynamic>> checkDatabaseConnection() async {
     try {
       final uri = _getUri('/api/db-check');
-      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      final res = await _http.get(uri).timeout(const Duration(seconds: 8));
       if (res.statusCode == 200) {
         return json.decode(utf8.decode(res.bodyBytes));
       } else {
@@ -206,7 +254,7 @@ class ApiService {
           ? '/api/listings?userId=${Uri.encodeQueryComponent(userId)}'
           : '/api/listings';
       final uri = _getUri(path);
-      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      final res = await _http.get(uri).timeout(const Duration(seconds: 8));
       if (res.statusCode == 200) {
         final List data = json.decode(utf8.decode(res.bodyBytes));
         return data.map((item) => Listing.fromJson(item)).toList();
@@ -224,7 +272,7 @@ class ApiService {
   }) async {
     try {
       final uri = _getUri('/api/listings/$listingId/view');
-      final res = await http
+      final res = await _http
           .post(
             uri,
             headers: {'Content-Type': 'application/json'},
@@ -248,7 +296,7 @@ class ApiService {
   }) async {
     try {
       final uri = _getUri('/api/listings/$listingId/favorite');
-      final res = await http
+      final res = await _http
           .post(
             uri,
             headers: {'Content-Type': 'application/json'},
@@ -269,7 +317,7 @@ class ApiService {
       String userId) async {
     try {
       final uri = _getUri('/api/sellers/following?userId=${Uri.encodeComponent(userId)}');
-      final res = await http.get(uri).timeout(const Duration(seconds: 6));
+      final res = await _http.get(uri).timeout(const Duration(seconds: 6));
       if (res.statusCode == 200) {
         final decoded = json.decode(utf8.decode(res.bodyBytes));
         if (decoded is Map && decoded['following'] is List) {
@@ -294,7 +342,7 @@ class ApiService {
   }) async {
     try {
       final uri = _getUri('/api/sellers/${Uri.encodeComponent(sellerId)}/follow');
-      final res = await http
+      final res = await _http
           .post(
             uri,
             headers: {'Content-Type': 'application/json'},
@@ -325,7 +373,7 @@ class ApiService {
           : '';
       final uri = _getUri(
           '/api/sellers/${Uri.encodeComponent(sellerId)}/follow-status$query');
-      final res = await http.get(uri).timeout(const Duration(seconds: 6));
+      final res = await _http.get(uri).timeout(const Duration(seconds: 6));
       if (res.statusCode == 200) {
         return json.decode(utf8.decode(res.bodyBytes));
       }
@@ -339,7 +387,7 @@ class ApiService {
   static Future<Listing?> fetchListingById(String id) async {
     try {
       final uri = _getUri('/api/listings/$id');
-      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      final res = await _http.get(uri).timeout(const Duration(seconds: 8));
       if (res.statusCode == 200) {
         final Map<String, dynamic> data = json.decode(utf8.decode(res.bodyBytes));
         return Listing.fromJson(data);
@@ -354,7 +402,7 @@ class ApiService {
   static Future<bool> createListing(Listing listing) async {
     try {
       final uri = _getUri('/api/listings');
-      final res = await http.post(
+      final res = await _http.post(
         uri,
         headers: {'Content-Type': 'application/json'},
         body: json.encode(listing.toJson()),
@@ -371,7 +419,7 @@ class ApiService {
   static Future<bool> updateListing(Listing listing) async {
     try {
       final uri = _getUri('/api/listings/${listing.id}');
-      final res = await http.put(
+      final res = await _http.put(
         uri,
         headers: {'Content-Type': 'application/json'},
         body: json.encode(listing.toJson()),
@@ -388,7 +436,7 @@ class ApiService {
   static Future<bool> deleteListing(String id) async {
     try {
       final uri = _getUri('/api/listings/$id');
-      final res = await http.delete(uri).timeout(const Duration(seconds: 8));
+      final res = await _http.delete(uri).timeout(const Duration(seconds: 8));
       return res.statusCode == 200;
     } catch (e) {
       debugPrint('ApiService.deleteListing error: $e');
@@ -400,7 +448,7 @@ class ApiService {
   static Future<List<AuctionBid>> fetchAuctionBids(String listingId) async {
     try {
       final uri = _getUri('/api/listings/$listingId/bids');
-      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      final res = await _http.get(uri).timeout(const Duration(seconds: 8));
       if (res.statusCode == 200) {
         final List<dynamic> data = json.decode(utf8.decode(res.bodyBytes));
         return data
@@ -507,6 +555,9 @@ class ApiService {
       final Map<String, dynamic> data =
           json.decode(utf8.decode(res.bodyBytes));
       if (res.statusCode == 200 && data['user'] != null) {
+        if (data['token'] is String && (data['token'] as String).isNotEmpty) {
+          await setAuthToken(data['token'] as String);
+        }
         return AuthApiResult(
           success: true,
           user: UserProfile.fromJson(Map<String, dynamic>.from(data['user'])),
@@ -575,6 +626,9 @@ class ApiService {
       final Map<String, dynamic> data =
           json.decode(utf8.decode(res.bodyBytes));
       if (res.statusCode == 200 && data['user'] != null) {
+        if (data['token'] is String && (data['token'] as String).isNotEmpty) {
+          await setAuthToken(data['token'] as String);
+        }
         return AuthApiResult(
           success: true,
           user: UserProfile.fromJson(Map<String, dynamic>.from(data['user'])),
@@ -644,6 +698,9 @@ class ApiService {
       final Map<String, dynamic> data =
           json.decode(utf8.decode(res.bodyBytes));
       if (res.statusCode == 200 && data['user'] != null) {
+        if (data['token'] is String && (data['token'] as String).isNotEmpty) {
+          await setAuthToken(data['token'] as String);
+        }
         return AuthApiResult(
           success: true,
           user: UserProfile.fromJson(Map<String, dynamic>.from(data['user'])),
@@ -815,7 +872,7 @@ class ApiService {
       final cleanEmail = Uri.encodeComponent(email.trim().toLowerCase());
       final uri = _getUri('/api/auth/login-history?email=$cleanEmail&limit=$limit');
       final client = testHttpClient;
-      final res = await (client != null ? client.get(uri) : http.get(uri))
+      final res = await (client != null ? client.get(uri) : _http.get(uri))
           .timeout(const Duration(seconds: 8));
       if (res.statusCode == 200) {
         final Map<String, dynamic> data =
@@ -838,7 +895,7 @@ class ApiService {
     try {
       final cleanEmail = Uri.encodeComponent(email.trim().toLowerCase());
       final uri = _getUri('/api/users/$cleanEmail');
-      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      final res = await _http.get(uri).timeout(const Duration(seconds: 8));
       if (res.statusCode == 200) {
         final Map<String, dynamic> data =
             json.decode(utf8.decode(res.bodyBytes));
@@ -859,7 +916,7 @@ class ApiService {
       if (previousName != null && previousName.trim().isNotEmpty) {
         data['previousName'] = previousName.trim();
       }
-      final res = await http
+      final res = await _http
           .post(
             uri,
             headers: {'Content-Type': 'application/json; charset=utf-8'},
@@ -877,7 +934,7 @@ class ApiService {
   static Future<List<Map<String, dynamic>>> fetchAdminUsers() async {
     try {
       final uri = _getUri('/api/admin/users');
-      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      final res = await _http.get(uri).timeout(const Duration(seconds: 8));
       if (res.statusCode == 200) {
         final List data = json.decode(utf8.decode(res.bodyBytes));
         return data.cast<Map<String, dynamic>>();
@@ -893,7 +950,7 @@ class ApiService {
     try {
       final clean = Uri.encodeComponent(email.trim().toLowerCase());
       final uri = _getUri('/api/admin/users/$clean/toggle-block');
-      final res = await http.post(uri).timeout(const Duration(seconds: 8));
+      final res = await _http.post(uri).timeout(const Duration(seconds: 8));
       return res.statusCode == 200;
     } catch (e) {
       debugPrint('ApiService.toggleBlockUser error: $e');
@@ -905,7 +962,7 @@ class ApiService {
   static Future<bool> adminDeleteListing(String listingId) async {
     try {
       final uri = _getUri('/api/admin/listings/$listingId');
-      final res = await http.delete(uri).timeout(const Duration(seconds: 8));
+      final res = await _http.delete(uri).timeout(const Duration(seconds: 8));
       return res.statusCode == 200;
     } catch (e) {
       debugPrint('ApiService.adminDeleteListing error: $e');
@@ -917,7 +974,7 @@ class ApiService {
   static Future<Map<String, dynamic>> fetchAdminStats() async {
     try {
       final uri = _getUri('/api/admin/stats');
-      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      final res = await _http.get(uri).timeout(const Duration(seconds: 8));
       if (res.statusCode == 200) {
         return json.decode(utf8.decode(res.bodyBytes));
       }
@@ -932,7 +989,7 @@ class ApiService {
     try {
       final clean = Uri.encodeComponent(email.trim().toLowerCase());
       final uri = _getUri('/api/admin/users/$clean');
-      final res = await http.delete(uri).timeout(const Duration(seconds: 8));
+      final res = await _http.delete(uri).timeout(const Duration(seconds: 8));
       return res.statusCode == 200;
     } catch (e) {
       debugPrint('ApiService.deleteAdminUser error: $e');
@@ -950,7 +1007,7 @@ class ApiService {
   }) async {
     try {
       final uri = _getUri('/api/admin/notifications');
-      final res = await http
+      final res = await _http
           .post(
             uri,
             headers: {'Content-Type': 'application/json'},
@@ -979,7 +1036,7 @@ class ApiService {
   static Future<List<Map<String, dynamic>>> fetchAdminNotifications() async {
     try {
       final uri = _getUri('/api/admin/notifications');
-      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      final res = await _http.get(uri).timeout(const Duration(seconds: 8));
       if (res.statusCode == 200) {
         final List data = json.decode(utf8.decode(res.bodyBytes));
         return data.cast<Map<String, dynamic>>();
@@ -994,7 +1051,7 @@ class ApiService {
   static Future<bool> deleteAdminNotification(String id) async {
     try {
       final uri = _getUri('/api/admin/notifications/$id');
-      final res = await http.delete(uri).timeout(const Duration(seconds: 8));
+      final res = await _http.delete(uri).timeout(const Duration(seconds: 8));
       return res.statusCode == 200;
     } catch (e) {
       debugPrint('ApiService.deleteAdminNotification error: $e');
@@ -1010,7 +1067,7 @@ class ApiService {
           ? '?email=${Uri.encodeQueryComponent(email.trim().toLowerCase())}'
           : '';
       final uri = _getUri('/api/notifications$query');
-      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      final res = await _http.get(uri).timeout(const Duration(seconds: 8));
       if (res.statusCode == 200) {
         final List data = json.decode(utf8.decode(res.bodyBytes));
         return data.cast<Map<String, dynamic>>();
@@ -1025,7 +1082,7 @@ class ApiService {
   static Future<bool> markNotificationRead(String id, String email) async {
     try {
       final uri = _getUri('/api/notifications/$id/read');
-      final res = await http
+      final res = await _http
           .post(
             uri,
             headers: {'Content-Type': 'application/json'},
@@ -1043,7 +1100,7 @@ class ApiService {
   static Future<bool> markAllNotificationsRead(String email) async {
     try {
       final uri = _getUri('/api/notifications/read-all');
-      final res = await http
+      final res = await _http
           .post(
             uri,
             headers: {'Content-Type': 'application/json'},
@@ -1062,7 +1119,10 @@ class ApiService {
   /// Build SSE stream URI for real-time chat updates
   static Uri getChatStreamUri(String userId) {
     final cleanId = Uri.encodeQueryComponent(userId);
-    return _getUri('/api/conversations/stream?userId=$cleanId');
+    final tokenParam = (_authToken != null && _authToken!.isNotEmpty)
+        ? '&token=${Uri.encodeQueryComponent(_authToken!)}'
+        : '';
+    return _getUri('/api/conversations/stream?userId=$cleanId$tokenParam');
   }
 
   /// Fetch all conversations and messages for the logged-in user
@@ -1070,7 +1130,7 @@ class ApiService {
     try {
       final cleanId = Uri.encodeQueryComponent(userId);
       final uri = _getUri('/api/conversations?userId=$cleanId');
-      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      final res = await _http.get(uri).timeout(const Duration(seconds: 8));
       if (res.statusCode == 200) {
         final List data = json.decode(utf8.decode(res.bodyBytes));
         return data
@@ -1100,7 +1160,7 @@ class ApiService {
   }) async {
     try {
       final uri = _getUri('/api/conversations');
-      final res = await http
+      final res = await _http
           .post(
             uri,
             headers: {'Content-Type': 'application/json; charset=utf-8'},
@@ -1135,7 +1195,7 @@ class ApiService {
       String conversationId, ChatMessage message) async {
     try {
       final uri = _getUri('/api/conversations/$conversationId/messages');
-      final res = await http
+      final res = await _http
           .post(
             uri,
             headers: {'Content-Type': 'application/json; charset=utf-8'},
@@ -1161,7 +1221,7 @@ class ApiService {
       String conversationId, String userId) async {
     try {
       final uri = _getUri('/api/conversations/$conversationId/read');
-      final res = await http
+      final res = await _http
           .post(
             uri,
             headers: {'Content-Type': 'application/json; charset=utf-8'},
@@ -1181,7 +1241,7 @@ class ApiService {
     try {
       final uri =
           _getUri('/api/conversations/$conversationId/proposals/$proposalId');
-      final res = await http
+      final res = await _http
           .patch(
             uri,
             headers: {'Content-Type': 'application/json; charset=utf-8'},
@@ -1199,7 +1259,7 @@ class ApiService {
   static Future<bool> deleteConversation(String conversationId) async {
     try {
       final uri = _getUri('/api/conversations/$conversationId');
-      final res = await http.delete(uri).timeout(const Duration(seconds: 8));
+      final res = await _http.delete(uri).timeout(const Duration(seconds: 8));
       return res.statusCode == 200;
     } catch (e) {
       debugPrint('ApiService.deleteConversation error: $e');
@@ -1216,7 +1276,7 @@ class ApiService {
       final uri = _getUri(
         '/api/orders?buyerId=${Uri.encodeQueryComponent(buyerId)}&email=${Uri.encodeQueryComponent(email)}',
       );
-      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      final res = await _http.get(uri).timeout(const Duration(seconds: 8));
       if (res.statusCode == 200) {
         final List data = json.decode(utf8.decode(res.bodyBytes));
         return data
@@ -1294,7 +1354,7 @@ class ApiService {
       final uri = _getUri(
         '/api/orders?sellerId=${Uri.encodeQueryComponent(sellerId)}',
       );
-      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      final res = await _http.get(uri).timeout(const Duration(seconds: 8));
       if (res.statusCode == 200) {
         final List data = json.decode(utf8.decode(res.bodyBytes));
         return data
@@ -1369,7 +1429,10 @@ class ApiService {
 
   /// Official InPost ShipX PDF label download URL
   static String getOrderLabelPdfUrl(String orderId, {String format = 'A6'}) {
-    return '$baseUrl/api/orders/$orderId/label?format=$format';
+    final tokenParam = (_authToken != null && _authToken!.isNotEmpty)
+        ? '&token=${Uri.encodeQueryComponent(_authToken!)}'
+        : '';
+    return '$baseUrl/api/orders/$orderId/label?format=$format$tokenParam';
   }
 
   /// Fetch InPost configuration (ShipX availability + GeoWidget token)
@@ -1379,7 +1442,7 @@ class ApiService {
       final client = testHttpClient;
       final res = await (client != null
               ? client.get(uri)
-              : http.get(uri))
+              : _http.get(uri))
           .timeout(const Duration(seconds: 6));
       final decoded = json.decode(utf8.decode(res.bodyBytes));
       if (res.statusCode >= 200 && res.statusCode < 300 && decoded is Map) {
@@ -1401,7 +1464,7 @@ class ApiService {
       final client = testHttpClient;
       final res = await (client != null
               ? client.get(uri)
-              : http.get(uri))
+              : _http.get(uri))
           .timeout(const Duration(seconds: 8));
       final decoded = json.decode(utf8.decode(res.bodyBytes));
       if (res.statusCode >= 200 && res.statusCode < 300 && decoded is Map) {
@@ -1433,7 +1496,7 @@ class ApiService {
     final client = testHttpClient;
     final res = await (client != null
             ? client.get(uri)
-            : http.get(uri))
+            : _http.get(uri))
         .timeout(const Duration(seconds: 8));
     final decoded = json.decode(utf8.decode(res.bodyBytes));
     if (res.statusCode < 200 || res.statusCode >= 300) {
@@ -1601,7 +1664,7 @@ class ApiService {
       final uri = _getUri(
         '/api/payments/connect/status?userId=${Uri.encodeQueryComponent(userId)}&email=${Uri.encodeQueryComponent(email)}',
       );
-      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      final res = await _http.get(uri).timeout(const Duration(seconds: 8));
       if (res.statusCode == 200) {
         return Map<String, dynamic>.from(
             json.decode(utf8.decode(res.bodyBytes)) as Map);
@@ -1617,7 +1680,7 @@ class ApiService {
   static Future<Map<String, dynamic>> fetchSellerReviews(String sellerId) async {
     try {
       final uri = _getUri('/api/sellers/${Uri.encodeComponent(sellerId)}/reviews');
-      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      final res = await _http.get(uri).timeout(const Duration(seconds: 8));
       final decoded = json.decode(utf8.decode(res.bodyBytes));
       if (res.statusCode == 200 && decoded is Map) {
         final rawList = (decoded['reviews'] as List<dynamic>? ?? []);
@@ -1711,6 +1774,9 @@ class ApiService {
       final request = http.MultipartRequest('POST', uri);
       request.fields['userId'] = userId;
       request.headers['x-user-id'] = userId;
+      if (_authToken != null && _authToken!.isNotEmpty) {
+        request.headers['Authorization'] = 'Bearer $_authToken';
+      }
 
       final effectiveMime = _inferImageMimeType(filename, mimeType);
       final safeName = filename.trim().isNotEmpty ? filename.trim() : 'cover.jpg';
@@ -1804,7 +1870,7 @@ class ApiService {
       final qParam =
           query.trim().isNotEmpty ? '?q=${Uri.encodeComponent(query.trim())}' : '';
       final uri = _getUri('/api/books/discussions/topics$qParam');
-      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      final res = await _http.get(uri).timeout(const Duration(seconds: 8));
       if (res.statusCode == 200) {
         final decoded = json.decode(utf8.decode(res.bodyBytes));
         if (decoded is Map && decoded['topics'] is List) {
@@ -1831,7 +1897,7 @@ class ApiService {
       final uri = _getUri(
         '/api/books/discussions?bookKey=${Uri.encodeComponent(bookKey)}$userParam',
       );
-      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      final res = await _http.get(uri).timeout(const Duration(seconds: 8));
       if (res.statusCode == 200) {
         final decoded = json.decode(utf8.decode(res.bodyBytes));
         if (decoded is Map && decoded['comments'] is List) {
@@ -1861,7 +1927,7 @@ class ApiService {
   }) async {
     try {
       final uri = _getUri('/api/books/discussions');
-      final res = await http
+      final res = await _http
           .post(
             uri,
             headers: {'Content-Type': 'application/json'},
@@ -1899,7 +1965,7 @@ class ApiService {
     try {
       final uri = _getUri(
           '/api/books/discussions/${Uri.encodeComponent(commentId)}/like');
-      final res = await http
+      final res = await _http
           .post(
             uri,
             headers: {'Content-Type': 'application/json'},
@@ -1929,7 +1995,7 @@ class ApiService {
         '?userId=${Uri.encodeComponent(userId)}'
         '&userEmail=${Uri.encodeComponent(userEmail)}',
       );
-      final res = await http.delete(uri).timeout(const Duration(seconds: 6));
+      final res = await _http.delete(uri).timeout(const Duration(seconds: 6));
       return res.statusCode == 200;
     } catch (e) {
       debugPrint('ApiService.deleteBookDiscussionComment error: $e');
@@ -1940,7 +2006,7 @@ class ApiService {
   static Future<ReaderRankingsData?> fetchReaderRankings() async {
     try {
       final uri = _getUri('/api/rankings/readers');
-      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      final res = await _http.get(uri).timeout(const Duration(seconds: 8));
       if (res.statusCode == 200) {
         final decoded = json.decode(utf8.decode(res.bodyBytes));
         if (decoded is Map) {
@@ -1960,7 +2026,7 @@ class ApiService {
       fetchAdminModerationItems() async {
     try {
       final uri = _getUri('/api/admin/moderation');
-      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      final res = await _http.get(uri).timeout(const Duration(seconds: 8));
       if (res.statusCode == 200) {
         final decoded = json.decode(utf8.decode(res.bodyBytes));
         if (decoded is Map) {
@@ -1983,7 +2049,7 @@ class ApiService {
     try {
       final uri =
           _getUri('/api/admin/moderation/reviews/${Uri.encodeComponent(reviewId)}');
-      final res = await http.delete(uri).timeout(const Duration(seconds: 8));
+      final res = await _http.delete(uri).timeout(const Duration(seconds: 8));
       return res.statusCode == 200;
     } catch (e) {
       debugPrint('ApiService.adminDeleteSellerReview error: $e');
@@ -1995,7 +2061,7 @@ class ApiService {
     try {
       final uri = _getUri(
           '/api/admin/moderation/comments/${Uri.encodeComponent(commentId)}');
-      final res = await http.delete(uri).timeout(const Duration(seconds: 8));
+      final res = await _http.delete(uri).timeout(const Duration(seconds: 8));
       return res.statusCode == 200;
     } catch (e) {
       debugPrint('ApiService.adminDeleteDiscussionComment error: $e');
@@ -2018,7 +2084,7 @@ class ApiService {
   }) async {
     try {
       final uri = _getUri('/api/reports');
-      final res = await http
+      final res = await _http
           .post(
             uri,
             headers: {'Content-Type': 'application/json'},
@@ -2047,7 +2113,7 @@ class ApiService {
   static Future<List<Map<String, dynamic>>> fetchAdminReports() async {
     try {
       final uri = _getUri('/api/admin/reports');
-      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      final res = await _http.get(uri).timeout(const Duration(seconds: 8));
       if (res.statusCode == 200) {
         final decoded = json.decode(utf8.decode(res.bodyBytes));
         if (decoded is Map && decoded['reports'] is List) {
@@ -2071,7 +2137,7 @@ class ApiService {
     try {
       final uri =
           _getUri('/api/admin/reports/${Uri.encodeComponent(reportId)}');
-      final res = await http
+      final res = await _http
           .patch(
             uri,
             headers: {'Content-Type': 'application/json'},
@@ -2105,7 +2171,7 @@ class ApiService {
       final encoded = json.encode({'messages': messages});
       final future = client != null
           ? client.post(uri, headers: headers, body: encoded)
-          : http.post(uri, headers: headers, body: encoded);
+          : _http.post(uri, headers: headers, body: encoded);
       final res = await future.timeout(const Duration(seconds: 25));
 
       final decoded = json.decode(utf8.decode(res.bodyBytes));
