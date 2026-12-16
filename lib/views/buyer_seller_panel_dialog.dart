@@ -1671,6 +1671,47 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                   );
                 },
               ),
+              IconButton(
+                tooltip: 'Usuń aukcję',
+                icon: Icon(Icons.delete_outline, color: Colors.red.shade600),
+                onPressed: () async {
+                  final ok = await showDialog<bool>(
+                    context: context,
+                    builder: (dCtx) => AlertDialog(
+                      title: const Text('Usunąć aukcję?'),
+                      content: Text(
+                        'Czy na pewno chcesz usunąć aukcję „${l.book.title}”?',
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(dCtx, false),
+                          child: const Text('Anuluj'),
+                        ),
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                              backgroundColor: Colors.red.shade700),
+                          onPressed: () => Navigator.pop(dCtx, true),
+                          child: const Text('Usuń'),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (ok == true) {
+                    final deleted = await provider.removeListing(l.id);
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          deleted
+                              ? 'Usunięto aukcję „${l.book.title}”.'
+                              : 'Nie udało się usunąć aukcji. Spróbuj ponownie.',
+                        ),
+                        backgroundColor: deleted ? null : Colors.red,
+                      ),
+                    );
+                  }
+                },
+              ),
             ],
           ),
         );
@@ -2060,7 +2101,19 @@ class _BuyerSellerPanelDialogState extends State<BuyerSellerPanelDialog> {
                                 ),
                               );
                               if (ok == true) {
-                                provider.removeListing(l.id);
+                                final deleted =
+                                    await provider.removeListing(l.id);
+                                if (!context.mounted) return;
+                                if (!deleted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Nie udało się usunąć ogłoszenia. Spróbuj ponownie.',
+                                      ),
+                                      backgroundColor: Colors.red,
+                                    ),
+                                  );
+                                }
                               }
                             },
                           ),

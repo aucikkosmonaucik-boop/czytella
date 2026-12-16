@@ -1233,7 +1233,7 @@ class CzytellaProvider with ChangeNotifier {
     }
   }
 
-  void removeListing(String listingId) {
+  void _removeListingLocally(String listingId) {
     final index = _listings.indexWhere((l) => l.id == listingId);
     if (index != -1) {
       final listing = _listings[index];
@@ -1246,8 +1246,16 @@ class CzytellaProvider with ChangeNotifier {
       _listings.removeAt(index);
       notifyListeners();
       _saveState();
-      ApiService.deleteListing(listingId);
     }
+  }
+
+  Future<bool> removeListing(String listingId) async {
+    final index = _listings.indexWhere((l) => l.id == listingId);
+    if (index == -1) return false;
+    final ok = await ApiService.deleteListing(listingId);
+    if (!ok) return false;
+    _removeListingLocally(listingId);
+    return true;
   }
 
   /// Record a view for a listing (skips owner's own views)
@@ -2236,8 +2244,11 @@ class CzytellaProvider with ChangeNotifier {
   }
 
   Future<bool> adminDeleteListing(String listingId) async {
-    removeListing(listingId);
-    return await ApiService.adminDeleteListing(listingId);
+    final ok = await ApiService.adminDeleteListing(listingId);
+    if (ok) {
+      _removeListingLocally(listingId);
+    }
+    return ok;
   }
 
   Future<Map<String, dynamic>> fetchAdminStats() async {

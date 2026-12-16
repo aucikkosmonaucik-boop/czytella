@@ -133,13 +133,23 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     );
 
     if (confirmed == true && mounted) {
-      provider.removeListing(_currentListing.id);
-      Navigator.of(this.context).pop();
-      ScaffoldMessenger.of(this.context).showSnackBar(
-        SnackBar(
-          content: Text('Usunięto ogłoszenie "${_currentListing.book.title}".'),
-        ),
-      );
+      final deleted = await provider.removeListing(_currentListing.id);
+      if (!mounted) return;
+      if (deleted) {
+        Navigator.of(this.context).pop();
+        ScaffoldMessenger.of(this.context).showSnackBar(
+          SnackBar(
+            content: Text('Usunięto ogłoszenie "${_currentListing.book.title}".'),
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(this.context).showSnackBar(
+          const SnackBar(
+            content: Text('Nie udało się usunąć ogłoszenia. Spróbuj ponownie.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     }
   }
 
