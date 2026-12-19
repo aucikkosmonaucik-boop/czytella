@@ -35,7 +35,7 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   static const MethodChannel _deepLinkChannel =
       MethodChannel('com.czytella/deep_link');
   int _currentIndex = 0;
@@ -47,6 +47,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       _deepLinkChannel.setMethodCallHandler((call) async {
         if (call.method == 'onNewLink' && call.arguments is String) {
@@ -91,7 +92,15 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      context.read<CzytellaProvider>().onAppResumed();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _inAppNotifSub?.cancel();
     _notificationBannerController.dispose();
     if (PushNotificationService.instance.onNotificationTap ==

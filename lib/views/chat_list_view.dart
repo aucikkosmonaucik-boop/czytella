@@ -19,6 +19,18 @@ class _ChatListViewState extends State<ChatListView> {
   String? _selectedConversationId;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final provider = context.read<CzytellaProvider>();
+      if (provider.isAuthenticated && !provider.sessionExpired) {
+        provider.refreshConversations();
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
@@ -389,6 +401,7 @@ class _ChatListViewState extends State<ChatListView> {
     }
 
     return ListView.separated(
+      padding: isDesktop ? null : const EdgeInsets.only(bottom: 88),
       itemCount: conversations.length,
       separatorBuilder: (_, __) =>
           Divider(height: 1, color: isDark ? const Color(0xFF27272B) : Colors.grey.shade200),
@@ -536,17 +549,24 @@ class _ChatListViewState extends State<ChatListView> {
   }
 
   String _formatTime(DateTime dt) {
+    final local = dt.toLocal();
     final now = DateTime.now();
-    final diff = now.difference(dt);
+    final diff = now.difference(local);
 
-    if (diff.inMinutes < 60) {
+    if (diff.inMinutes <= 0) {
+      return 'teraz';
+    } else if (diff.inMinutes < 60) {
       return '${diff.inMinutes} m';
     } else if (diff.inHours < 24) {
       return '${diff.inHours} h';
     } else if (diff.inDays < 7) {
       return '${diff.inDays} d';
     } else {
-      return DateFormat('d MMM', 'pl').format(dt);
+      try {
+        return DateFormat('d MMM', 'pl').format(local);
+      } catch (_) {
+        return DateFormat('dd.MM').format(local);
+      }
     }
   }
 }

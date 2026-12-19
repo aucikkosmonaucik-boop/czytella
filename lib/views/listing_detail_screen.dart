@@ -1734,11 +1734,15 @@ $shareUrl'''
                               ),
                             ),
                             onPressed: () {
-                              if (!provider.isAuthenticated) {
+                              if (!provider.isAuthenticated ||
+                                  provider.sessionExpired) {
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
+                                  SnackBar(
                                     content: Text(
-                                        'Zaloguj się, aby pisać na czacie z właścicielem oferty.'),
+                                      provider.sessionExpired
+                                          ? 'Sesja wygasła. Zaloguj się ponownie, aby pisać na czacie.'
+                                          : 'Zaloguj się, aby pisać na czacie z właścicielem oferty.',
+                                    ),
                                   ),
                                 );
                                 AuthDialog.show(context);

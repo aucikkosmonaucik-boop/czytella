@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:provider/provider.dart';
 import 'providers/czytella_provider.dart';
 import 'services/api_service.dart';
@@ -8,6 +9,7 @@ import 'views/home_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await initializeDateFormatting('pl');
   await ApiService.initialize();
   await PushNotificationService.instance.initialize();
   await CookieConsentService.instance.init();

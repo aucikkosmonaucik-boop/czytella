@@ -14,6 +14,10 @@ class _IoChatSseConnection implements ChatSseConnection {
   http.Client? _client;
   StreamSubscription<String>? _lineSub;
   Timer? _reconnectTimer;
+  Timer? _heartbeatTimer;
+
+  static const Duration _heartbeatTimeout = Duration(seconds: 45);
+  static const Duration _connectTimeout = Duration(seconds: 15);
 
   _IoChatSseConnection(
     this.uri, {
@@ -22,6 +26,17 @@ class _IoChatSseConnection implements ChatSseConnection {
     this.onUnauthorized,
   }) {
     _connect();
+  }
+
+  void _resetHeartbeatWatchdog() {
+    _heartbeatTimer?.cancel();
+    if (_closed) return;
+    _heartbeatTimer = Timer(_heartbeatTimeout, () {
+      if (_closed) return;
+      debugPrint('Chat SSE heartbeat timeout — reconnecting');
+      onConnectionChange?.call(false);
+      _scheduleReconnect();
+    });
   }
 
   Future<void> _connect() async {
@@ -35,7 +50,7 @@ class _IoChatSseConnection implements ChatSseConnection {
       request.headers['Accept'] = 'text/event-stream';
       request.headers['Cache-Control'] = 'no-cache';
 
-      final response = await client.send(request);
+      final response = await client.send(request).timeout(_connectTimeout);
       if (_closed) {
         client.close();
         return;
@@ -53,6 +68,7 @@ class _IoChatSseConnection implements ChatSseConnection {
       }
 
       onConnectionChange?.call(true);
+      _resetHeartbeatWatchdog();
       String currentEvent = 'message';
       final dataLines = <String>[];
 
@@ -62,6 +78,7 @@ class _IoChatSseConnection implements ChatSseConnection {
           .listen(
         (line) {
           if (_closed) return;
+          _resetHeartbeatWatchdog();
           if (line.isEmpty) {
             if (dataLines.isNotEmpty) {
               final rawData = dataLines.join('\n');
@@ -121,6 +138,8 @@ class _IoChatSseConnection implements ChatSseConnection {
   }
 
   void _cleanupCurrent() {
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = null;
     _lineSub?.cancel();
     _lineSub = null;
     _client?.close();

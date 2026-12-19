@@ -1139,12 +1139,13 @@ class ApiService {
     return _getUri('/api/conversations/stream?userId=$cleanId$tokenParam');
   }
 
-  /// Fetch all conversations and messages for the logged-in user
-  static Future<List<ChatConversation>> fetchConversations(String userId) async {
+  /// Fetch all conversations and messages for the logged-in user.
+  /// Returns null on network/server/auth error so callers preserve existing state.
+  static Future<List<ChatConversation>?> fetchConversations(String userId) async {
     try {
       final cleanId = Uri.encodeQueryComponent(userId);
       final uri = _getUri('/api/conversations?userId=$cleanId');
-      final res = await _http.get(uri).timeout(const Duration(seconds: 8));
+      final res = await _http.get(uri).timeout(const Duration(seconds: 12));
       if (res.statusCode == 200) {
         final List data = json.decode(utf8.decode(res.bodyBytes));
         return data
@@ -1155,7 +1156,7 @@ class ApiService {
     } catch (e) {
       debugPrint('ApiService.fetchConversations error: $e');
     }
-    return [];
+    return null;
   }
 
   /// Create or retrieve an existing conversation on the backend

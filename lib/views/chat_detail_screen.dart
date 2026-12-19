@@ -104,7 +104,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
   }
 
   void _sendMessage(CzytellaProvider provider, {String? text, ExchangeProposal? proposal}) {
-    if (!provider.isAuthenticated) {
+    if (!provider.isAuthenticated || provider.sessionExpired) {
       AuthDialog.show(context);
       return;
     }
@@ -426,9 +426,9 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
                   ),
           ),
 
-          // Chat Input Bar (or Login Banner if guest)
+          // Chat Input Bar (or Login / Session Expired Banner)
           Container(
-            padding: provider.isAuthenticated
+            padding: (provider.isAuthenticated && !provider.sessionExpired)
                 ? const EdgeInsets.fromLTRB(10, 8, 10, 14)
                 : const EdgeInsets.fromLTRB(16, 12, 16, 16),
             decoration: BoxDecoration(
@@ -467,25 +467,38 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
                         ),
                       ],
                     )
-                  : !provider.isAuthenticated
+                  : (!provider.isAuthenticated || provider.sessionExpired)
                       ? Row(
                       children: [
                         Container(
                           padding: const EdgeInsets.all(8),
                           decoration: BoxDecoration(
-                            color: theme.brightness == Brightness.dark
-                                ? Colors.green.shade900.withOpacity(0.3)
-                                : Colors.green.shade50,
+                            color: provider.sessionExpired
+                                ? (theme.brightness == Brightness.dark
+                                    ? Colors.orange.shade900.withOpacity(0.3)
+                                    : Colors.orange.shade50)
+                                : (theme.brightness == Brightness.dark
+                                    ? Colors.green.shade900.withOpacity(0.3)
+                                    : Colors.green.shade50),
                             shape: BoxShape.circle,
                           ),
-                          child: Icon(Icons.lock_outline_rounded,
-                              size: 18, color: theme.colorScheme.primary),
+                          child: Icon(
+                            provider.sessionExpired
+                                ? Icons.lock_clock_outlined
+                                : Icons.lock_outline_rounded,
+                            size: 18,
+                            color: provider.sessionExpired
+                                ? Colors.orange.shade700
+                                : theme.colorScheme.primary,
+                          ),
                         ),
                         const SizedBox(width: 12),
-                        const Expanded(
+                        Expanded(
                           child: Text(
-                            'Zaloguj się, aby pisać wiadomości i umawiać wymiany.',
-                            style: TextStyle(
+                            provider.sessionExpired
+                                ? 'Sesja wygasła. Zaloguj się ponownie, aby wysyłać wiadomości.'
+                                : 'Zaloguj się, aby pisać wiadomości i umawiać wymiany.',
+                            style: const TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w500,
                             ),
@@ -499,7 +512,11 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
                                 horizontal: 14, vertical: 10),
                           ),
                           onPressed: () => AuthDialog.show(context),
-                          child: const Text('Zaloguj się'),
+                          child: Text(
+                            provider.sessionExpired
+                                ? 'Zaloguj ponownie'
+                                : 'Zaloguj się',
+                          ),
                         ),
                       ],
                     )
@@ -837,7 +854,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
                       minimumSize: Size.zero,
                     ),
                     onPressed: () {
-                      if (!provider.isAuthenticated) {
+                      if (!provider.isAuthenticated || provider.sessionExpired) {
                         AuthDialog.show(context);
                         return;
                       }
@@ -863,7 +880,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
                       minimumSize: Size.zero,
                     ),
                     onPressed: () {
-                      if (!provider.isAuthenticated) {
+                      if (!provider.isAuthenticated || provider.sessionExpired) {
                         AuthDialog.show(context);
                         return;
                       }
@@ -886,7 +903,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
   }
 
   void _openProposalDialog(BuildContext context, CzytellaProvider provider) {
-    if (!provider.isAuthenticated) {
+    if (!provider.isAuthenticated || provider.sessionExpired) {
       AuthDialog.show(context);
       return;
     }

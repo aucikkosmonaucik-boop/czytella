@@ -217,6 +217,15 @@ class CzytellaProvider with ChangeNotifier {
     _isChatSseConnected = false;
   }
 
+  /// Called when the mobile app returns from background to foreground.
+  /// Re-establishes the SSE stream (which Android may have suspended) and syncs chat.
+  void onAppResumed() {
+    if (_currentUser == null || _sessionExpired) return;
+    _stopChatSse();
+    _startChatSse();
+    unawaited(_syncConversationsWithBackend());
+  }
+
   void _handleChatSseEvent(ChatSseEvent sseEvent) {
     if (_currentUser == null) return;
     if (sseEvent.event == 'new_message') {
@@ -1560,7 +1569,7 @@ class CzytellaProvider with ChangeNotifier {
     String text, {
     ExchangeProposal? proposal,
   }) {
-    if (!isAuthenticated || _currentUser == null) return;
+    if (!isAuthenticated || _currentUser == null || _sessionExpired) return;
 
     final mod = ContentFilterService.checkFields(
       [text, proposal?.offeredBookTitle],
@@ -1614,6 +1623,7 @@ class CzytellaProvider with ChangeNotifier {
     }
 
     Future<void> ensureAndSend() async {
+      if (_sessionExpired || _currentUser == null) return;
       await ApiService.createOrGetConversation(
         id: conv.id,
         listingId: conv.listingId,
@@ -1627,6 +1637,7 @@ class CzytellaProvider with ChangeNotifier {
         sellerName: conv.otherUserName,
         sellerCity: conv.otherUserCity,
       );
+      if (_sessionExpired) return;
       _syncedConversationIds.add(conv.id);
       final ok = await ApiService.sendChatMessage(conv.id, userMessage);
       if (ok) markDelivered();
@@ -1637,7 +1648,7 @@ class CzytellaProvider with ChangeNotifier {
       ApiService.sendChatMessage(conv.id, userMessage).then((ok) {
         if (ok) {
           markDelivered();
-        } else {
+        } else if (!_sessionExpired) {
           unawaited(ensureAndSend());
         }
       });
@@ -2589,6 +2600,7 @@ class CzytellaProvider with ChangeNotifier {
     try {
       final remoteConvs =
           await ApiService.fetchConversations(_currentUser!.id);
+      if (remoteConvs == null) return;
       if (remoteConvs.isEmpty && _conversations.isEmpty) return;
 
       final merged = <ChatConversation>[];

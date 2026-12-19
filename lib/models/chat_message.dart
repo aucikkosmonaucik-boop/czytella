@@ -141,19 +141,20 @@ class ChatMessage {
   }
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) {
+    final rawProposal = json['proposal'];
     return ChatMessage(
       id: json['id'] ?? '',
       senderId: json['senderId'] ?? '',
       senderName: json['senderName'] ?? '',
       text: json['text'] ?? '',
       timestamp: json['timestamp'] != null
-          ? DateTime.parse(json['timestamp'])
+          ? DateTime.tryParse(json['timestamp'].toString()) ?? DateTime.now()
           : DateTime.now(),
       isMe: json['isMe'] ?? false,
       isDelivered: json['isDelivered'] ?? true,
       isRead: json['isRead'] ?? false,
-      proposal: json['proposal'] != null
-          ? ExchangeProposal.fromJson(json['proposal'])
+      proposal: rawProposal is Map
+          ? ExchangeProposal.fromJson(Map<String, dynamic>.from(rawProposal))
           : null,
     );
   }
