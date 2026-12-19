@@ -78,7 +78,9 @@ class _ChatListViewState extends State<ChatListView> {
                     ),
                   ),
                   if (!provider.isAuthenticated)
-                    _buildGuestBanner(context),
+                    _buildGuestBanner(context)
+                  else if (provider.sessionExpired)
+                    _buildSessionExpiredBanner(context),
                   const SizedBox(height: 8),
                   Expanded(
                     child: _buildConversationList(
@@ -152,6 +154,20 @@ class _ChatListViewState extends State<ChatListView> {
           'Wiadomości',
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
+        actions: [
+          if (provider.isAuthenticated)
+            IconButton(
+              icon: const Icon(Icons.refresh_rounded),
+              tooltip: 'Odśwież wiadomości',
+              onPressed: () {
+                if (provider.sessionExpired) {
+                  AuthDialog.show(context);
+                } else {
+                  provider.refreshConversations();
+                }
+              },
+            ),
+        ],
       ),
       body: Column(
         children: [
@@ -160,14 +176,25 @@ class _ChatListViewState extends State<ChatListView> {
             child: SafeExchangeBadge(),
           ),
           if (!provider.isAuthenticated)
-            _buildGuestBanner(context),
+            _buildGuestBanner(context)
+          else if (provider.sessionExpired)
+            _buildSessionExpiredBanner(context),
           Expanded(
-            child: _buildConversationList(
-              context,
-              theme,
-              provider,
-              conversations,
-              isDesktop: false,
+            child: RefreshIndicator(
+              onRefresh: () async {
+                if (provider.sessionExpired) {
+                  await AuthDialog.show(context);
+                } else {
+                  await provider.refreshConversations();
+                }
+              },
+              child: _buildConversationList(
+                context,
+                theme,
+                provider,
+                conversations,
+                isDesktop: false,
+              ),
             ),
           ),
         ],
@@ -224,6 +251,55 @@ class _ChatListViewState extends State<ChatListView> {
     );
   }
 
+  Widget _buildSessionExpiredBanner(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: isDark
+            ? const Color(0xFF2B1C0E)
+            : const Color(0xFFFFF4E5),
+        borderRadius: BorderRadius.zero,
+        border: Border.all(color: Colors.orange.shade700),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.lock_clock_outlined,
+              color: Colors.orange.shade700, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Sesja wygasła. Zaloguj się ponownie, aby załadować wiadomości czatu.',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: isDark ? Colors.orange.shade200 : Colors.orange.shade900,
+              ),
+            ),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            onPressed: () => AuthDialog.show(context),
+            child: Text(
+              'Zaloguj',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: isDark ? Colors.orange.shade200 : Colors.orange.shade900,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildConversationList(
     BuildContext context,
     ThemeData theme,
@@ -234,36 +310,81 @@ class _ChatListViewState extends State<ChatListView> {
     final isDark = theme.brightness == Brightness.dark;
 
     if (conversations.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.chat_bubble_outline,
-                  size: 56,
-                  color: isDark ? const Color(0xFF27272B) : Colors.grey.shade400),
-              const SizedBox(height: 14),
-              Text(
-                'Brak aktywnych rozmów',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: isDark ? Colors.white : Colors.black87,
-                ),
+      if (provider.isAuthenticated && provider.sessionExpired) {
+        return ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 64),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.lock_reset_rounded,
+                      size: 56, color: Colors.orange.shade700),
+                  const SizedBox(height: 14),
+                  Text(
+                    'Wymagane ponowne logowanie',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: isDark ? Colors.white : Colors.black87,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Twoja sesja wygasła po aktualizacji zabezpieczeń. Zaloguj się ponownie, aby zobaczyć swoje rozmowy.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: isDark ? Colors.grey.shade400 : Colors.grey.shade600,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton.icon(
+                    onPressed: () => AuthDialog.show(context),
+                    icon: const Icon(Icons.login_rounded, size: 18),
+                    label: const Text('Zaloguj się ponownie'),
+                  ),
+                ],
               ),
-              const SizedBox(height: 6),
-              Text(
-                'Gdy znajdziesz interesującą książkę w ogłoszeniach, kliknij "Napisz na czacie", aby bezpiecznie dogadać wymianę.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: isDark ? Colors.grey.shade400 : Colors.grey.shade600,
+            ),
+          ],
+        );
+      }
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 64),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.chat_bubble_outline,
+                    size: 56,
+                    color: isDark ? const Color(0xFF27272B) : Colors.grey.shade400),
+                const SizedBox(height: 14),
+                Text(
+                  'Brak aktywnych rozmów',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: isDark ? Colors.white : Colors.black87,
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 6),
+                Text(
+                  'Gdy znajdziesz interesującą książkę w ogłoszeniach, kliknij "Napisz na czacie", aby bezpiecznie dogadać wymianę.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: isDark ? Colors.grey.shade400 : Colors.grey.shade600,
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
+        ],
       );
     }
 

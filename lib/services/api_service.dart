@@ -85,14 +85,20 @@ class _AuthenticatedHttpClient extends http.BaseClient {
   final http.Client _inner = http.Client();
 
   @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) {
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
     final token = ApiService.authToken;
     if (token != null &&
         token.isNotEmpty &&
         !request.headers.containsKey('Authorization')) {
       request.headers['Authorization'] = 'Bearer $token';
     }
-    return _inner.send(request);
+    final client = ApiService.testHttpClient ?? _inner;
+    final response = await client.send(request);
+    if (response.statusCode == 401 &&
+        !request.url.path.startsWith('/api/auth/')) {
+      ApiService.notifyUnauthorized();
+    }
+    return response;
   }
 }
 
@@ -111,6 +117,14 @@ class ApiService {
   static http.Client? testHttpClient;
 
   static String? get authToken => _authToken;
+  static bool get hasAuthToken => _authToken != null && _authToken!.isNotEmpty;
+
+  /// Callback invoked whenever a protected backend endpoint returns HTTP 401.
+  static void Function()? onUnauthorized;
+
+  static void notifyUnauthorized() {
+    onUnauthorized?.call();
+  }
 
   static Future<void> setAuthToken(String? token) async {
     final clean = token?.trim();

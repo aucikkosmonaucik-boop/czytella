@@ -95,6 +95,9 @@ class CzytellaProvider with ChangeNotifier {
   ChatSseConnection? _chatSseConnection;
   String? _chatSseUserId;
   bool _isChatSseConnected = false;
+  bool _sessionExpired = false;
+
+  bool get sessionExpired => _sessionExpired;
   final StreamController<InAppNotificationItem> _inAppNotificationController =
       StreamController<InAppNotificationItem>.broadcast();
 
@@ -132,6 +135,7 @@ class CzytellaProvider with ChangeNotifier {
   String get _followedSellersPrefKey => 'czytella_followed_sellers_$_userScope';
 
   CzytellaProvider({bool? autoSync}) {
+    ApiService.onUnauthorized = _handleUnauthorized;
     _loadInitialData();
     final shouldAutoSync = autoSync ?? !_isTestMode();
     if (shouldAutoSync) {
@@ -162,10 +166,12 @@ class CzytellaProvider with ChangeNotifier {
     _autoSyncTimer = Timer.periodic(const Duration(seconds: 10), (_) {
       _syncTick++;
       if (_currentUser != null) {
-        if (!_isChatSseConnected || _syncTick % 6 == 0) {
-          _syncConversationsWithBackend();
+        if (!_sessionExpired) {
+          if (!_isChatSseConnected || _syncTick % 6 == 0) {
+            _syncConversationsWithBackend();
+          }
+          loadOrders();
         }
-        loadOrders();
       }
       if (_syncTick % 2 == 0) {
         _syncWithBackendListings();
@@ -176,10 +182,18 @@ class CzytellaProvider with ChangeNotifier {
     });
   }
 
+  void _handleUnauthorized() {
+    if (_currentUser == null || _sessionExpired) return;
+    _sessionExpired = true;
+    _stopChatSse();
+    unawaited(ApiService.clearAuthToken());
+    notifyListeners();
+  }
+
   void _startChatSse() {
     if (_isTestMode()) return;
     final user = _currentUser;
-    if (user == null) {
+    if (user == null || _sessionExpired || !ApiService.hasAuthToken) {
       _stopChatSse();
       return;
     }
@@ -192,6 +206,7 @@ class CzytellaProvider with ChangeNotifier {
       onConnectionChange: (connected) {
         _isChatSseConnected = connected;
       },
+      onUnauthorized: _handleUnauthorized,
     );
   }
 
@@ -325,6 +340,9 @@ class CzytellaProvider with ChangeNotifier {
 
   @override
   void dispose() {
+    if (ApiService.onUnauthorized == _handleUnauthorized) {
+      ApiService.onUnauthorized = null;
+    }
     _autoSyncTimer?.cancel();
     _stopChatSse();
     _inAppNotificationController.close();
@@ -1681,6 +1699,7 @@ class CzytellaProvider with ChangeNotifier {
     final wasDifferentUser =
         _currentUser != null && _currentUser!.email != profile.email;
     _currentUser = profile;
+    _sessionExpired = false;
     _currentCity = profile.city;
     _lastAuthError = null;
     _lastAuthRequiresVerification = false;
@@ -2099,6 +2118,7 @@ class CzytellaProvider with ChangeNotifier {
     }
     await ApiService.clearAuthToken();
     _currentUser = null;
+    _sessionExpired = false;
     _stopChatSse();
     _syncedConversationIds.clear();
     _hasCompletedInitialConversationSync = false;

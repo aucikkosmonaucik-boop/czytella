@@ -8,6 +8,7 @@ class _IoChatSseConnection implements ChatSseConnection {
   final Uri uri;
   final void Function(ChatSseEvent event) onEvent;
   final void Function(bool connected)? onConnectionChange;
+  final void Function()? onUnauthorized;
 
   bool _closed = false;
   http.Client? _client;
@@ -18,6 +19,7 @@ class _IoChatSseConnection implements ChatSseConnection {
     this.uri, {
     required this.onEvent,
     this.onConnectionChange,
+    this.onUnauthorized,
   }) {
     _connect();
   }
@@ -36,6 +38,12 @@ class _IoChatSseConnection implements ChatSseConnection {
       final response = await client.send(request);
       if (_closed) {
         client.close();
+        return;
+      }
+      if (response.statusCode == 401) {
+        onConnectionChange?.call(false);
+        onUnauthorized?.call();
+        _cleanupCurrent();
         return;
       }
       if (response.statusCode != 200) {
@@ -133,10 +141,12 @@ ChatSseConnection createChatSseConnection(
   Uri uri, {
   required void Function(ChatSseEvent event) onEvent,
   void Function(bool connected)? onConnectionChange,
+  void Function()? onUnauthorized,
 }) {
   return _IoChatSseConnection(
     uri,
     onEvent: onEvent,
     onConnectionChange: onConnectionChange,
+    onUnauthorized: onUnauthorized,
   );
 }

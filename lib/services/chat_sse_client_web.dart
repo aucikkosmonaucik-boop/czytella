@@ -68,6 +68,7 @@ ChatSseConnection createChatSseConnection(
   Uri uri, {
   required void Function(ChatSseEvent event) onEvent,
   void Function(bool connected)? onConnectionChange,
+  void Function()? onUnauthorized,
 }) {
   return _WebChatSseConnection(
     uri,
