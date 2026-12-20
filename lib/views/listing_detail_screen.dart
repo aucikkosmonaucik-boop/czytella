@@ -2110,8 +2110,8 @@ $shareUrl'''
                   builder: (ctx) {
                     final isFollowing =
                         provider.isFollowingSeller(_currentListing.sellerId);
-                    return OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
+                    return TextButton.icon(
+                      style: TextButton.styleFrom(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 10, vertical: 6),
                         minimumSize: Size.zero,
@@ -2120,13 +2120,6 @@ $shareUrl'''
                             ? const Color(0xFFE4002B).withValues(alpha: 0.12)
                             : null,
                         foregroundColor: const Color(0xFFE4002B),
-                        side: BorderSide(
-                          color: isFollowing
-                              ? const Color(0xFFE4002B)
-                              : (isDark
-                                  ? Colors.grey.shade700
-                                  : Colors.grey.shade400),
-                        ),
                       ),
                       icon: Icon(
                         isFollowing
